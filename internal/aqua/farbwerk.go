@@ -540,20 +540,23 @@ func fwAllOff(cfg []byte) (saved FarbwerkLevels, lit bool) {
 	return saved, lit
 }
 
-// fwAllOn restores outputs that are fully off (both levels 0) to their saved levels, or to full
-// brightness without a usable snapshot. Outputs set since "All off" are left alone.
+// fwAllOn restores the outputs "All off" turned off: those that are fully off (both levels 0)
+// and were lit in the snapshot. Outputs set since "All off", and outputs that were already off
+// (e.g. in the Off mode, which is black), are left alone, so without a snapshot it changes
+// nothing.
 func fwAllOn(cfg []byte, snap *FarbwerkLevels) {
+	if snap == nil {
+		return
+	}
 	for n := 1; n <= fwOutputs; n++ {
 		a, b := fwLevelOffs(n)
 		if get16(cfg, a) != 0 || get16(cfg, b) != 0 {
 			continue
 		}
-		lv := [2]uint16{fwScale, fwScale}
-		if snap != nil && (snap[n-1][0] != 0 || snap[n-1][1] != 0) {
-			lv = snap[n-1]
+		if lv := snap[n-1]; lv[0] != 0 || lv[1] != 0 {
+			put16(cfg, a, lv[0])
+			put16(cfg, b, lv[1])
 		}
-		put16(cfg, a, lv[0])
-		put16(cfg, b, lv[1])
 	}
 }
 
@@ -571,7 +574,9 @@ func (f *Farbwerk) AllOff(statePath string) error {
 	})
 }
 
-// AllOn restores the outputs AllOff turned off (full brightness if nothing was saved).
+// AllOn restores the outputs AllOff turned off, from the snapshot at statePath, and then
+// removes the snapshot: it describes one "All off", and a stale one would light outputs set to
+// Off since (CoolerControl re-applies "All on" at every start).
 func (f *Farbwerk) AllOn(statePath string) error {
 	var snap *FarbwerkLevels
 	if statePath != "" {
@@ -579,10 +584,14 @@ func (f *Farbwerk) AllOn(statePath string) error {
 			snap = &s
 		}
 	}
-	return f.fwModify(func(cfg []byte) error {
+	err := f.fwModify(func(cfg []byte) error {
 		fwAllOn(cfg, snap)
 		return nil
 	})
+	if err == nil && snap != nil {
+		_ = os.Remove(statePath)
+	}
+	return err
 }
 
 func saveFarbwerkLevels(path string, l FarbwerkLevels) error {

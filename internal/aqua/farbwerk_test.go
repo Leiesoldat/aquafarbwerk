@@ -254,18 +254,53 @@ func TestFarbwerkAllOffOn(t *testing.T) {
 	if string(cfg) != string(base) {
 		t.Error("All on didn't restore the original config")
 	}
-	// Without a snapshot, off outputs come back at full brightness; lit ones are left alone.
+	// Outputs set since "All off" are left alone, and so are outputs that were already off
+	// when "All off" ran (the Off mode is black): All on mustn't light them as white.
 	cfg2 := fwCopy(base)
-	fwAllOff(cfg2)
+	a2, b2 := fwLevelOffs(2)
+	put16(cfg2, a2, 0)
+	put16(cfg2, b2, 0)
+	snap2, _ := fwAllOff(cfg2)
 	a4, _ := fwLevelOffs(4)
 	put16(cfg2, a4, 0x0123)
-	fwAllOn(cfg2, nil)
-	a1, b1 := fwLevelOffs(1)
-	if get16(cfg2, a1) != fwScale || get16(cfg2, b1) != fwScale {
-		t.Error("no snapshot: output 1 not at full brightness")
+	fwAllOn(cfg2, &snap2)
+	if get16(cfg2, a2) != 0 || get16(cfg2, b2) != 0 {
+		t.Error("output 2, off before All off, was turned on")
 	}
 	if get16(cfg2, a4) != 0x0123 {
 		t.Error("output 4, set after All off, was overwritten")
+	}
+	a1, b1 := fwLevelOffs(1)
+	if get16(cfg2, a1) != get16(base, a1) || get16(cfg2, b1) != get16(base, b1) {
+		t.Error("output 1 not restored")
+	}
+	// Without a snapshot, All on changes nothing.
+	cfg3 := fwCopy(base)
+	fwAllOff(cfg3)
+	want := fwCopy(cfg3)
+	fwAllOn(cfg3, nil)
+	if string(cfg3) != string(want) {
+		t.Error("All on without a snapshot changed the config")
+	}
+}
+
+// AllOn removes the snapshot it used, so a later start's "All on" can't light outputs set to
+// Off since.
+func TestFarbwerkAllOnConsumesSnapshot(t *testing.T) {
+	fastFWTiming(t)
+	f, _ := newFakeFW(t)
+	state := filepath.Join(t.TempDir(), "levels.json")
+	if err := f.AllOff(state); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(state); err != nil {
+		t.Fatalf("All off saved no snapshot: %v", err)
+	}
+	if err := f.AllOn(state); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(state); !os.IsNotExist(err) {
+		t.Error("All on kept the snapshot")
 	}
 }
 

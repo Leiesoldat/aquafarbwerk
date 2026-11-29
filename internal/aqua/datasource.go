@@ -14,7 +14,10 @@ package aqua
 // aquasuite sets the source's default range whenever a source is chosen. These devices get
 // no software sensor feed in any capture, so only their own sensors are offered.
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 const (
 	dsOffFlags  = 1
@@ -170,8 +173,11 @@ func dsRangeOn(blk []byte, from, to float64) error {
 	if get16(blk, dsOffSource) == dsNoSource {
 		return fmt.Errorf("this output doesn't follow a sensor; pick a sensor mode first")
 	}
+	// The device stores whole units: round first, then check, so e.g. 20.2-20.8 is refused
+	// rather than written as the empty range 20-20.
+	from, to = math.Round(from), math.Round(to)
 	if from < 0 || to > 65535 || to <= from {
-		return fmt.Errorf("bad range %g-%g (need 0 <= from < to <= 65535)", from, to)
+		return fmt.Errorf("bad range %g-%g (whole units, need 0 <= from < to <= 65535)", from, to)
 	}
 	dsSetRange(blk, uint16(from), uint16(to))
 	return nil

@@ -167,7 +167,7 @@ func (d *D5Next) SetEffect(name string, r, g, b byte) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if !d5KnownMode(d5Pump, name) {
-		return fmt.Errorf("unknown D5 Next effect %q (have %v)", name, D5NextEffects())
+		return fmt.Errorf("unknown D5 Next effect %q (have %v, sensor modes %v)", name, D5NextEffects(), modeNamesOf(D5PumpSensorModes()))
 	}
 	cfg, err := d.readConfig()
 	if err != nil {
@@ -221,7 +221,7 @@ func (d *D5Next) StripSetEffect(name string, r, g, b byte) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if !d5KnownMode(d5Strip, name) {
-		return fmt.Errorf("unknown D5 Next effect %q (have %v)", name, D5NextEffects())
+		return fmt.Errorf("unknown D5 Next RGBpx LED effect %q (have %v, sensor modes %v)", name, D5NextEffects(), modeNamesOf(D5RGBpxSensorModes()))
 	}
 	cfg, err := d.readConfig()
 	if err != nil {
