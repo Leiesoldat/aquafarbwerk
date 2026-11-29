@@ -46,7 +46,9 @@ fi
 # systemd (init_t) can't execute var_lib_t files under SELinux; label only the binary.
 # Note: this label is lost if the plugin directory is deleted and recreated.
 if command -v selinuxenabled >/dev/null 2>&1 && selinuxenabled; then
-	semanage fcontext -a -t bin_t "$dest/aquapx-plugin"
+	semanage fcontext -a -t bin_t "$dest/aquapx-plugin" 2>/dev/null ||
+		semanage fcontext -m -t bin_t "$dest/aquapx-plugin"
+	restorecon "$dest/aquapx-plugin" # apply the rule to the file just installed
 fi
 
 # Restarting coolercontrold also restarts the plugin's service (cc-plugin-aquapx), which
