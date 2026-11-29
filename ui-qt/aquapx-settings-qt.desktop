@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=aquapx settings
+Comment=Ranges for aquapx's Blend, sensor and Farbwerk lighting modes
+Exec=aquapx-settings-qt
+Icon=preferences-system
+Categories=Settings;HardwareSettings;Qt;
+Terminal=false
