@@ -125,7 +125,7 @@ type Farbwerk struct {
 
 // OpenFarbwerk opens the Farbwerk's HID interface (Enumerate+OpenPath, see OpenD5Next).
 func OpenFarbwerk() (*Farbwerk, error) {
-	if err := ghid.Init(); err != nil {
+	if err := hidInit(); err != nil {
 		return nil, fmt.Errorf("hid init: %w", err)
 	}
 	var path string
@@ -136,16 +136,16 @@ func OpenFarbwerk() (*Farbwerk, error) {
 		return nil
 	})
 	if err != nil {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("enumerate %04x:%04x: %w", fwVID, fwPID, err)
 	}
 	if path == "" {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("Farbwerk %04x:%04x not found", fwVID, fwPID)
 	}
 	dev, err := ghid.OpenPath(path)
 	if err != nil {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("open Farbwerk: %w", err)
 	}
 	return &Farbwerk{dev: dev}, nil
@@ -156,7 +156,7 @@ func (f *Farbwerk) Close() error {
 	if f.dev != nil {
 		_ = f.dev.Close()
 	}
-	return ghid.Exit()
+	return hidExit()
 }
 
 // readConfig returns the current config. The original Farbwerk sometimes stalls GET_FEATURE

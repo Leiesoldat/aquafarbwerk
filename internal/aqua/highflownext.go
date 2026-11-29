@@ -46,7 +46,7 @@ type HighFlowNext struct {
 
 // OpenHighFlowNext opens the High Flow Next (Enumerate+OpenPath — see OpenD5Next).
 func OpenHighFlowNext() (*HighFlowNext, error) {
-	if err := ghid.Init(); err != nil {
+	if err := hidInit(); err != nil {
 		return nil, fmt.Errorf("hid init: %w", err)
 	}
 	var path string
@@ -57,16 +57,16 @@ func OpenHighFlowNext() (*HighFlowNext, error) {
 		return nil
 	})
 	if err != nil {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("enumerate %04x:%04x: %w", hfnVID, hfnPID, err)
 	}
 	if path == "" {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("High Flow Next %04x:%04x not found", hfnVID, hfnPID)
 	}
 	dev, err := ghid.OpenPath(path)
 	if err != nil {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("open High Flow Next: %w", err)
 	}
 	return &HighFlowNext{dev: dev}, nil
@@ -77,7 +77,7 @@ func (f *HighFlowNext) Close() error {
 	if f.dev != nil {
 		_ = f.dev.Close()
 	}
-	return ghid.Exit()
+	return hidExit()
 }
 
 // ReadConfig returns the live config report, gated on its CRC self-checking (which also

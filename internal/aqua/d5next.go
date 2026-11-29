@@ -68,7 +68,7 @@ type D5Next struct {
 // vararg Open fails to match. The pump exposes one HID interface (its vendor interface isn't
 // a HID device), so the first enumerated path is the right one.
 func OpenD5Next() (*D5Next, error) {
-	if err := ghid.Init(); err != nil {
+	if err := hidInit(); err != nil {
 		return nil, fmt.Errorf("hid init: %w", err)
 	}
 	var path string
@@ -79,16 +79,16 @@ func OpenD5Next() (*D5Next, error) {
 		return nil
 	})
 	if err != nil {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("enumerate %04x:%04x: %w", d5nVID, d5nPID, err)
 	}
 	if path == "" {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("D5 Next %04x:%04x not found", d5nVID, d5nPID)
 	}
 	dev, err := ghid.OpenPath(path)
 	if err != nil {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("open D5 Next: %w", err)
 	}
 	return &D5Next{dev: dev}, nil
@@ -99,7 +99,7 @@ func (d *D5Next) Close() error {
 	if d.dev != nil {
 		_ = d.dev.Close()
 	}
-	return ghid.Exit()
+	return hidExit()
 }
 
 // ReadConfig returns the live 809-byte config report, after verifying its CRC self-checks

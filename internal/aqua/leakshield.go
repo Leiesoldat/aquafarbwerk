@@ -63,7 +63,7 @@ type Leakshield struct {
 // It picks the HID interface numbered lsInterface; if the platform doesn't report interface
 // numbers (InterfaceNbr == -1), it falls back to the first enumerated path.
 func OpenLeakshield() (*Leakshield, error) {
-	if err := ghid.Init(); err != nil {
+	if err := hidInit(); err != nil {
 		return nil, fmt.Errorf("hid init: %w", err)
 	}
 	var path, first string
@@ -78,19 +78,19 @@ func OpenLeakshield() (*Leakshield, error) {
 		return nil
 	})
 	if err != nil {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("enumerate %04x:%04x: %w", lsVID, lsPID, err)
 	}
 	if path == "" {
 		path, iface = first, firstIface
 	}
 	if path == "" {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("LEAKSHIELD %04x:%04x not found", lsVID, lsPID)
 	}
 	dev, err := ghid.OpenPath(path)
 	if err != nil {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("open LEAKSHIELD %s (interface %d): %w (permissions? try sudo or the udev rule)", path, iface, err)
 	}
 	return &Leakshield{dev: dev, Path: path, Interface: iface}, nil
@@ -101,7 +101,7 @@ func (l *Leakshield) Close() error {
 	if l.dev != nil {
 		_ = l.dev.Close()
 	}
-	return ghid.Exit()
+	return hidExit()
 }
 
 // ProbeResult is the raw, unvalidated result of a GET_FEATURE on the config report, for
