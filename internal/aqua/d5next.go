@@ -12,6 +12,7 @@ package aqua
 import (
 	"encoding/hex"
 	"fmt"
+	"log"
 	"math"
 	"sync"
 	"time"
@@ -63,6 +64,37 @@ type D5Next struct {
 	// feature-report access — overlapping GET_FEATUREs on one handle make the device EPIPE
 	// ("Broken pipe") and wedge until a USB reset.
 	mu sync.Mutex
+	// pausedUntil: after a request still fails once retried, the pump isn't asked again until
+	// then (guarded by mu). See d5Pause.
+	pausedUntil time.Time
+	pauseLogged bool
+}
+
+// d5Pause is how long the D5 Next is left alone after a request fails even when retried. A
+// wedged control interface (overlapping requests, e.g. with liquidctl, which sets the pump
+// speed through the same report) needs quiet time to recover, and requests every second from
+// the Blend and status loops would keep it busy.
+var d5Pause = 30 * time.Second
+
+// d5Request runs one request with retries, honouring and setting the pause. Caller holds mu.
+func (d *D5Next) d5Request(what string, do func() error) error {
+	if wait := time.Until(d.pausedUntil); wait > 0 {
+		return fmt.Errorf("%s: D5 Next not answering; leaving it alone for %v", what, wait.Round(time.Second))
+	}
+	err := d5Retry(do)
+	if err != nil {
+		d.pausedUntil = time.Now().Add(d5Pause)
+		if !d.pauseLogged {
+			log.Printf("D5 Next: %s failed after %d tries (%v); pausing requests for %v. If this keeps happening, reset it: sudo usbreset 0c70:f00e", what, d5Tries, err, d5Pause)
+			d.pauseLogged = true
+		}
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	if d.pauseLogged {
+		log.Printf("D5 Next: answering again")
+		d.pauseLogged = false
+	}
+	return nil
 }
 
 // OpenD5Next opens the D5 Next's HID interface. Uses Enumerate+OpenPath rather than
@@ -110,13 +142,14 @@ func (d *D5Next) readConfig() ([]byte, error) {
 	buf := make([]byte, d5nLen)
 	var n int
 	var err error
-	err = d5Retry(func() error {
+	err = d.d5Request("get report 0x03", func() error {
 		buf[0] = d5nReport
-		n, err = d.dev.GetFeatureReport(buf)
-		return err
+		var rerr error
+		n, rerr = d.dev.GetFeatureReport(buf)
+		return rerr
 	})
 	if err != nil {
-		return nil, fmt.Errorf("get report 0x03: %w", err)
+		return nil, err
 	}
 	if n != d5nLen {
 		return nil, fmt.Errorf("unexpected config length %d (want %d)", n, d5nLen)
@@ -141,16 +174,13 @@ func (d *D5Next) writeConfigSave(cfg []byte, save bool) error {
 	c := CRC16USB(cfg[1:offCRC])
 	cfg[offCRC] = byte(c >> 8)
 	cfg[offCRC+1] = byte(c)
-	if err := d5Retry(func() error { _, err := d.dev.SendFeatureReport(cfg); return err }); err != nil {
-		return fmt.Errorf("set report 0x03: %w", err)
+	if err := d.d5Request("set report 0x03", func() error { _, err := d.dev.SendFeatureReport(cfg); return err }); err != nil {
+		return err
 	}
 	if !save {
 		return nil
 	}
-	if err := d5Retry(func() error { _, err := d.dev.SendFeatureReport(saveReport); return err }); err != nil {
-		return fmt.Errorf("save report 0x02: %w", err)
-	}
-	return nil
+	return d.d5Request("save report 0x02", func() error { _, err := d.dev.SendFeatureReport(saveReport); return err })
 }
 
 // d5Tries and d5RetryDelay: CoolerControl sets the pump's speed through liquidctl, a separate

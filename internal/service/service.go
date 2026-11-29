@@ -110,12 +110,13 @@ func (s *Server) SetDevice(d *aqua.D5Next) {
 	}
 }
 
-// readBrightness fills the brightness cache from the device, retrying for a while if the pump
-// is busy (CoolerControl and liquidctl are both talking to it right after a start).
+// readBrightness fills the brightness cache from the device, retrying every 10 s for up to
+// 5 minutes if the pump isn't answering (CoolerControl and liquidctl are both talking to it
+// right after a start, and the D5 Next pauses requests after a failure).
 func (s *Server) readBrightness(d *aqua.D5Next) {
-	for try := 0; try < 10; try++ {
+	for try := 0; try < 30; try++ {
 		if try > 0 {
-			time.Sleep(2 * time.Second)
+			time.Sleep(10 * time.Second)
 		}
 		p, err := d.Brightness()
 		if err == nil {
@@ -126,7 +127,9 @@ func (s *Server) readBrightness(d *aqua.D5Next) {
 			s.brightMu.Unlock()
 			return
 		}
-		log.Printf("D5 Next brightness read failed (try %d): %v", try+1, err)
+		if try == 0 || try == 29 {
+			log.Printf("D5 Next brightness read failed (try %d): %v", try+1, err)
+		}
 	}
 }
 
