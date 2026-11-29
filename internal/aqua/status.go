@@ -1,6 +1,7 @@
 package aqua
 
 import (
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -55,7 +56,7 @@ func amdGPUBusy() int {
 		if drv, err := os.Readlink(filepath.Join(dev, "driver")); err != nil || filepath.Base(drv) != "amdgpu" {
 			continue
 		}
-		busy, err := readInt(f)
+		busy, err := readPercent(f)
 		if err != nil {
 			continue
 		}
@@ -64,10 +65,26 @@ func amdGPUBusy() int {
 			vram = 0
 		}
 		if vram > bestVRAM {
-			best, bestVRAM = int(busy), vram
+			best, bestVRAM = busy, vram
 		}
 	}
 	return best
+}
+
+// readPercent reads a 0..100 value; anything else is an error.
+func readPercent(path string) (int, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil {
+		return 0, err
+	}
+	if n < 0 || n > 100 {
+		return 0, fmt.Errorf("%s: %d is not a percentage", path, n)
+	}
+	return n, nil
 }
 
 func readInt(path string) (int64, error) {

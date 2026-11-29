@@ -49,6 +49,15 @@ func TestAMDGPUBusyPrefersDiscrete(t *testing.T) {
 	}
 }
 
+// A value that isn't a percentage is ignored, not converted.
+func TestAMDGPUBusyRejectsBadValue(t *testing.T) {
+	root := withDRM(t)
+	fakeCard(t, root, "card0", "amdgpu", "9999999999999", "17163091968")
+	if got := amdGPUBusy(); got != -1 {
+		t.Fatalf("busy = %d for an out-of-range value, want -1", got)
+	}
+}
+
 func TestAMDGPUBusyNone(t *testing.T) {
 	root := withDRM(t)
 	fakeCard(t, root, "card0", "nouveau", "50", "")
