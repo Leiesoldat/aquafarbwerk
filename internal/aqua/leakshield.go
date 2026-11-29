@@ -256,6 +256,30 @@ func (l *Leakshield) Read() (*LeakshieldState, []byte, error) {
 
 // ApplyLighting applies a CoolerControl lighting selection (mode + base colour) to the
 // LEAKSHIELD: "off", "static", or any onboard effect name (see LeakshieldLightingModes).
+// ApplyLightingColors applies a CoolerControl selection with all of its colours: gradient
+// modes take 2-4, everything else uses the first.
+func (l *Leakshield) ApplyLightingColors(mode string, cs [][3]byte) error {
+	m, ok := lsDSModes[mode]
+	if !ok || !m.kind.gradient {
+		var c [3]byte
+		if len(cs) > 0 {
+			c = cs[0]
+		}
+		return l.ApplyLighting(mode, c[0], c[1], c[2])
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cfg, err := l.readConfig()
+	if err != nil {
+		return err
+	}
+	if err := lsApplyEffect(cfg, mode, false, 0, 0, 0); err != nil {
+		return err
+	}
+	dsGradientColours(cfg[lsOffEffect:lsOffBlockEnd], cs)
+	return l.writeConfig(cfg)
+}
+
 func (l *Leakshield) ApplyLighting(mode string, r, g, b byte) error {
 	switch mode {
 	case "off":

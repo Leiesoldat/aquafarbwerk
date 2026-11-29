@@ -157,7 +157,9 @@ SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c70", GROUP="input", MODE="0660", TAG+="
     Choosing Single Colour or Off switches back from any running effect.
   - **Sensor-controlled modes** (testing): Single Colour with brightness or saturation
     following the pump speed or pressure, and Colour Gradient, Colour Switch and Bar Graph
-    following either (aquasuite's palettes). Range with `aquapx ls range <from> <to>`
+    following either. Colour Gradient takes 2–4 colours in CoolerControl, low end first; with
+    fewer colours than the gradient's ranges (4 by default), each colour covers an even share.
+    Colour Switch and Bar Graph keep aquasuite's palettes. Range with `aquapx ls range <from> <to>`
     (pump speed in rpm, default 0–2500; pressure in mbar, default 0–1000). A range is kept when a mode
     for the same sensor is picked again.
   - The D5 Next and LEAKSHIELD get no software sensor feed in aquasuite's USB traffic, so

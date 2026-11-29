@@ -504,7 +504,11 @@ func (s *Server) Lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 		if l == nil {
 			return &dsv1.LightingResponse{}, nil
 		}
-		if err := l.ApplyLighting(st.GetMode(), r, g, b); err != nil {
+		var cs [][3]byte
+		for _, c := range st.GetColors() {
+			cs = append(cs, [3]byte{byte(c.GetR()), byte(c.GetG()), byte(c.GetB())})
+		}
+		if err := l.ApplyLightingColors(st.GetMode(), cs); err != nil {
 			return nil, err
 		}
 		return &dsv1.LightingResponse{}, nil

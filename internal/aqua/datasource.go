@@ -55,14 +55,15 @@ type dsKind struct {
 	effect        string // captured effect block it starts from
 	flags         byte   // +1
 	colour        bool   // takes the CoolerControl colour (Single colour slot 0)
+	gradient      bool   // takes 2-4 colours into the gradient slots (dsGradientColours)
 }
 
 var (
-	dsBright = dsKind{"bright", "Brightness", "static", dsBrightness, true}
-	dsSat    = dsKind{"sat", "Saturation", "static", dsSaturation, true}
-	dsBar    = dsKind{"bar", "Bar Graph", "bargraph", 0, false}
-	dsSwitch = dsKind{"switch", "Colour Switch", "colorswitch", 0, false}
-	dsGrad   = dsKind{"gradient", "Colour Gradient", "colorgradient", 0, false}
+	dsBright = dsKind{"bright", "Brightness", "static", dsBrightness, true, false}
+	dsSat    = dsKind{"sat", "Saturation", "static", dsSaturation, true, false}
+	dsBar    = dsKind{"bar", "Bar Graph", "bargraph", 0, false, false}
+	dsSwitch = dsKind{"switch", "Colour Switch", "colorswitch", 0, false, false}
+	dsGrad   = dsKind{"gradient", "Colour Gradient", "colorgradient", 0, false, true}
 )
 
 // dsMode is one CoolerControl mode: a source and a way of using it.
@@ -85,11 +86,14 @@ func dsLightingModes(srcs []DataSource, kinds ...dsKind) []LightingMode {
 	var ms []LightingMode
 	for _, s := range srcs {
 		for _, k := range kinds {
-			var n uint32
-			if k.colour {
-				n = 1
+			var lo, hi uint32
+			switch {
+			case k.colour:
+				lo, hi = 1, 1
+			case k.gradient:
+				lo, hi = 2, dsGradMaxColours
 			}
-			ms = append(ms, LightingMode{s.Name + "-" + k.suffix, s.Label + ": " + k.label, n, n})
+			ms = append(ms, LightingMode{s.Name + "-" + k.suffix, s.Label + ": " + k.label, lo, hi})
 		}
 	}
 	return ms
@@ -171,4 +175,35 @@ func dsRangeOn(blk []byte, from, to float64) error {
 	}
 	dsSetRange(blk, uint16(from), uint16(to))
 	return nil
+}
+
+// Colour gradient palette (LEAKSHIELD capture 2026-11-28): +26 holds the number of limits L
+// (aquasuite default 3, thresholds on a 0-1000 scale of the range from +28), and the gradient
+// has L+1 colours in the regular colour slots from slot 2 (+51), [hue16][sat][val] each.
+const (
+	dsOffGradLimits  = 26
+	dsGradFirstSlot  = 2
+	dsGradMaxColours = 4 // slots 2-5 end at the block's last byte
+	dsSlotBase       = 43
+)
+
+// dsGradientColours writes cs (cold end first) into the gradient's L+1 colour slots of blk,
+// spreading fewer colours evenly: with 2 colours and 4 slots, the lower half gets the first
+// and the upper half the second.
+func dsGradientColours(blk []byte, cs [][3]byte) {
+	if len(cs) == 0 {
+		return
+	}
+	slots := int(blk[dsOffGradLimits]) + 1
+	if slots < 2 || slots > dsGradMaxColours {
+		slots = dsGradMaxColours
+	}
+	for j := 0; j < slots; j++ {
+		i := 0
+		if len(cs) > 1 {
+			i = (j*(len(cs)-1)*2 + slots - 1) / (2 * (slots - 1)) // round(j*(n-1)/(slots-1))
+		}
+		c := cs[i]
+		lsApplyColorAt(blk, dsSlotBase+4*(dsGradFirstSlot+j), c[0], c[1], c[2])
+	}
 }

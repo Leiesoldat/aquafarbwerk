@@ -145,7 +145,12 @@ func TestSensorModeLists(t *testing.T) {
 				continue
 			}
 			n++
-			if (m.MaxColors > 0) != dm.kind.colour {
+			switch {
+			case dm.kind.gradient:
+				if m.MinColors != 2 || m.MaxColors != dsGradMaxColours {
+					t.Errorf("%s %s: colours %d-%d, want 2-%d", name, m.Name, m.MinColors, m.MaxColors, dsGradMaxColours)
+				}
+			case (m.MaxColors > 0) != dm.kind.colour:
 				t.Errorf("%s %s: colours %d, colour=%v", name, m.Name, m.MaxColors, dm.kind.colour)
 			}
 		}
@@ -158,5 +163,56 @@ func TestSensorModeLists(t *testing.T) {
 	check("leakshield", LeakshieldLightingModes(), lsDSModes)
 	if _, ok := d5PumpDSModes["water-bar"]; ok {
 		t.Error("pump offers Bar graph, which aquasuite doesn't")
+	}
+}
+
+// Gradient colours land in the slots aquasuite uses (slot 2 = +51 onwards, one per range:
+// limits + 1), cold end first, and nothing outside them changes.
+func TestGradientColours(t *testing.T) {
+	fx := loadDS(t)
+	base := fx["lsgrad-11"][lsOffEffect:lsOffBlockEnd] // 3 limits, user's colour step next
+	if base[dsOffGradLimits] != 3 {
+		t.Fatalf("fixture limits = %d, want 3", base[dsOffGradLimits])
+	}
+	// The capture's colour change (lsgrad-11 -> 12) edited the second gradient colour, +55.
+	next := fx["lsgrad-12"][lsOffEffect:lsOffBlockEnd]
+	var diff []int
+	for i := range base {
+		if base[i] != next[i] {
+			diff = append(diff, i)
+		}
+	}
+	if len(diff) == 0 || diff[0] != dsSlotBase+4*(dsGradFirstSlot+1) {
+		t.Fatalf("capture's colour change at %v, want +%d", diff, dsSlotBase+4*(dsGradFirstSlot+1))
+	}
+	red, green, blue, white := [3]byte{255, 0, 0}, [3]byte{0, 255, 0}, [3]byte{0, 0, 255}, [3]byte{255, 255, 255}
+	slot := func(b []byte, j int) []byte { o := dsSlotBase + 4*(dsGradFirstSlot+j); return b[o : o+4] }
+	want := func(c [3]byte) []byte { b := make([]byte, 4); lsApplyColorAt(b, 0, c[0], c[1], c[2]); return b }
+
+	b := append([]byte(nil), base...)
+	dsGradientColours(b, [][3]byte{red, green, blue, white})
+	for j, c := range [][3]byte{red, green, blue, white} {
+		if string(slot(b, j)) != string(want(c)) {
+			t.Errorf("4 colours: slot %d = % x", j, slot(b, j))
+		}
+	}
+	for i := 0; i < dsSlotBase+4*dsGradFirstSlot; i++ {
+		if b[i] != base[i] {
+			t.Errorf("byte +%d changed outside the gradient slots", i)
+		}
+	}
+	b = append([]byte(nil), base...)
+	dsGradientColours(b, [][3]byte{blue, red})
+	for j, c := range [][3]byte{blue, blue, red, red} {
+		if string(slot(b, j)) != string(want(c)) {
+			t.Errorf("2 colours: slot %d = % x, want %v", j, slot(b, j), c)
+		}
+	}
+	b = append([]byte(nil), base...)
+	dsGradientColours(b, [][3]byte{blue, green, red})
+	for j, c := range [][3]byte{blue, green, green, red} {
+		if string(slot(b, j)) != string(want(c)) {
+			t.Errorf("3 colours: slot %d = % x, want %v", j, slot(b, j), c)
+		}
 	}
 }
