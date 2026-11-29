@@ -25,6 +25,7 @@
 #include <QPainterPath>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QTime>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -108,14 +109,17 @@ public:
         };
         const QString d5Note = QStringLiteral("The D5 Next's overall brightness (pump ring and RGBpx LEDs together) is "
                                               "CoolerControl's \"D5 Next Brightness\" channel.");
+        // Copy settings only between outputs of the same device ("fw1".."fw4"; the D5 Next's
+        // pump ring and RGBpx LED), like aquasuite.
+        auto device = [](const char *key) { return QString::fromLatin1(key).left(2); };
         for (const Spec &s : specs) {
             std::vector<std::pair<QString, QString>> others;
             for (const Spec &o : specs)
-                if (QLatin1String(o.key) != QLatin1String(s.key))
+                if (QLatin1String(o.key) != QLatin1String(s.key) && device(o.key) == device(s.key))
                     others.emplace_back(QString::fromLatin1(o.key), QString::fromLatin1(o.label));
             const QString key = QString::fromLatin1(s.key);
             auto *p = new LightingPanel(key, others, key.startsWith(QLatin1String("d5")) ? d5Note : QString());
-            p->onChanged = [this] { status(QStringLiteral("Unsaved changes")); };
+            p->onChanged = [this] { scheduleSave(); };
             p->onCopyFrom = [this, p](const QString &from) {
                 for (LightingPanel *o : panels_)
                     if (o->key() == from)
@@ -142,22 +146,28 @@ public:
         tabs->addTab(scrolled(panels_[2]), QStringLiteral("LEAKSHIELD"));
         tabs->addTab(fw, QStringLiteral("Farbwerk"));
 
-        auto *save = new QPushButton(QStringLiteral("Save"));
-        save->setDefault(true);
+        // Like aquasuite, changes apply on their own a couple of seconds after the last edit.
+        saveTimer_ = new QTimer(this);
+        saveTimer_->setSingleShot(true);
+        saveTimer_->setInterval(kApplyDelayMs);
+        connect(saveTimer_, &QTimer::timeout, this, [this] { saveSettings(); });
+
         auto *reload = new QPushButton(QStringLiteral("Reload"));
+        reload->setToolTip(QStringLiteral("Read the settings from the plugin again (changes not applied yet are dropped)"));
         status_ = new QLabel;
         status_->setWordWrap(true);
         auto *bar = new QHBoxLayout;
-        bar->addWidget(save);
-        bar->addWidget(reload);
         bar->addWidget(status_, 1);
+        bar->addWidget(reload);
 
         auto *outer = new QVBoxLayout(this);
         outer->addWidget(tabs, 1);
         outer->addLayout(bar);
 
-        connect(save, &QPushButton::clicked, this, [this] { saveSettings(); });
-        connect(reload, &QPushButton::clicked, this, [this] { load(); });
+        connect(reload, &QPushButton::clicked, this, [this] {
+            saveTimer_->stop();
+            load();
+        });
 
         // Keep the readings live without touching what's being edited.
         auto *timer = new QTimer(this);
@@ -168,6 +178,14 @@ public:
     }
 
 private:
+    static constexpr int kApplyDelayMs = 2000;
+
+    void scheduleSave()
+    {
+        status(QStringLiteral("Applying in a moment…"));
+        saveTimer_->start(); // restarts: applies once edits pause
+    }
+
     void status(const QString &text, bool error = false)
     {
         status_->setText(text);
@@ -217,7 +235,7 @@ private:
         QString err;
         const auto resp = call(QJsonObject{{QStringLiteral("op"), QStringLiteral("get")}}, &err);
         if (!resp)
-            return; // the next Save or Reload reports it
+            return; // the next change or Reload reports it
         const QJsonObject readings = resp->value(QStringLiteral("readings")).toObject();
         for (LightingPanel *p : panels_)
             p->setReadings(readings);
@@ -240,12 +258,15 @@ private:
             status(err, true);
             return;
         }
-        load();
-        status(QStringLiteral("Saved. The plugin applies it within a few seconds."));
+        // Not reloaded: that would reset what's being edited (the selected colour). The panels
+        // keep their state; this is what the plugin now has.
+        settings_ = out;
+        status(QStringLiteral("Applied %1.").arg(QTime::currentTime().toString(QStringLiteral("HH:mm:ss"))));
     }
 
     std::vector<LightingPanel *> panels_;
     QJsonObject settings_;
+    QTimer *saveTimer_ = nullptr;
     QLabel *status_ = nullptr;
 };
 

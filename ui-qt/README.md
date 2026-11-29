@@ -12,7 +12,12 @@ Output 1-4). Every output has the same panel:
 - **The mode's range**, with a bar showing the live reading: the Farbwerk temperature range,
   the Blend range (or the sensor's default) or the on-device sensor range.
 - **Farbwerk outputs**: strip type and the fading effect.
-- **Copy settings from** any other output.
+- **Copy settings from** another output of the same device (Farbwerk outputs from each other;
+  the D5 Next's pump ring and RGBpx LED from each other).
+
+Like aquasuite, changes apply on their own about 2 seconds after your last edit (the plugin
+then writes them to the device within a couple of seconds, with the save report); **Reload**
+reads the settings from the plugin again.
 
 Refresh speed, low-pass filter and optimised colours (Farbwerk) and effect speed/direction
 aren't decoded yet.
