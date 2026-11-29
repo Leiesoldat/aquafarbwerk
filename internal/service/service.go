@@ -11,8 +11,10 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,13 +24,14 @@ import (
 )
 
 // Server implements dsv1.DeviceServiceServer for the Aquacomputer RGB devices (D5 Next,
-// High Flow Next, LEAKSHIELD).
+// High Flow Next, LEAKSHIELD, Farbwerk).
 type Server struct {
 	dsv1.UnimplementedDeviceServiceServer
 	mu    sync.RWMutex
 	dev   *aqua.D5Next
 	hfn   *aqua.HighFlowNext
 	ls    *aqua.Leakshield
+	fw    *aqua.Farbwerk
 	ready chan struct{}
 	start time.Time
 
@@ -40,6 +43,10 @@ type Server struct {
 	// polling doesn't read the config report every second. -1 until first read or set.
 	brightMu   sync.Mutex
 	pumpBright int
+
+	// blendStops cancels the running blend loop per output ("leakshield", "d5pump",
+	// "d5rgbpx"); guarded by mu.
+	blendStops map[string]chan struct{}
 }
 
 // New builds a Server with no devices yet; call SetDevice/SetHFN once they're open.
@@ -69,6 +76,21 @@ func (s *Server) SetLeakshield(l *aqua.Leakshield) {
 	s.mu.Lock()
 	s.ls = l
 	s.mu.Unlock()
+}
+
+// SetFarbwerk publishes the opened Farbwerk and starts feeding its software sensors (CPU and
+// GPU temperature, plus the constant that carries solid colours) once a second.
+func (s *Server) SetFarbwerk(f *aqua.Farbwerk) {
+	s.mu.Lock()
+	s.fw = f
+	s.mu.Unlock()
+	go aqua.RunFarbwerkSensors(f, make(chan struct{}))
+}
+
+func (s *Server) getFW() *aqua.Farbwerk {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.fw
 }
 
 func (s *Server) getLS() *aqua.Leakshield {
@@ -108,6 +130,9 @@ func (s *Server) CloseDevice() {
 	if l := s.getLS(); l != nil {
 		_ = l.Close()
 	}
+	if f := s.getFW(); f != nil {
+		_ = f.Close()
+	}
 }
 
 func strp(s string) *string { return &s }
@@ -120,6 +145,29 @@ func (s *Server) stopStatusLocked() {
 	}
 }
 
+// stopBlendLocked cancels output's blend loop, if any. Caller must hold s.mu.
+func (s *Server) stopBlendLocked(output string) {
+	if c := s.blendStops[output]; c != nil {
+		close(c)
+		delete(s.blendStops, output)
+	}
+}
+
+// startBlend (re)starts output's blend loop: src mixed across cs, written live (no EEPROM
+// save) through set.
+func (s *Server) startBlend(output string, src aqua.BlendSource, cs [][3]byte, set func(r, g, b byte) error) {
+	s.mu.Lock()
+	s.stopBlendLocked(output)
+	if s.blendStops == nil {
+		s.blendStops = map[string]chan struct{}{}
+	}
+	stop := make(chan struct{})
+	s.blendStops[output] = stop
+	s.mu.Unlock()
+	log.Printf("blend %s: following %s with %d colours", output, src.Name, len(cs))
+	go aqua.RunBlend(stop, output, src, cs, aqua.BlendStatePath(), time.Second, set)
+}
+
 // startStatus (re)starts the GPU-load status loop driving both devices. Devices are put in
 // NoSave mode first so the periodic recolours never hit the EEPROM.
 func (s *Server) startStatus() {
@@ -130,6 +178,8 @@ func (s *Server) startStatus() {
 	}
 	stop := make(chan struct{})
 	s.statusStop = stop
+	s.stopBlendLocked("d5pump") // the status loop drives the pump ring and the LEAKSHIELD
+	s.stopBlendLocked("leakshield")
 	d, f, l := s.dev, s.hfn, s.ls
 	s.mu.Unlock()
 
@@ -157,6 +207,9 @@ const (
 	deviceID = "aquapx-d5next"
 	hfnID    = "aquapx-highflownext"
 	lsID     = "aquapx-leakshield"
+	fwID     = "aquapx-farbwerk"
+	// fwAllChannel turns every Farbwerk output off (brightness 0) or back on.
+	fwAllChannel = "All"
 
 	// D5 Next channel IDs. CoolerControl shows a lighting channel's ID rather than its label,
 	// so the IDs use Aquacomputer's names: "Pump" for the pump's LED ring and "RGBpx LED" for
@@ -184,7 +237,7 @@ func (s *Server) Health(_ context.Context, _ *dsv1.HealthRequest) (*dsv1.HealthR
 func (s *Server) ListDevices(_ context.Context, _ *dsv1.ListDevicesRequest) (*dsv1.ListDevicesResponse, error) {
 	_ = s.waitDev(30 * time.Second)
 	lm := &mv1.LightingModes{}
-	for _, m := range aqua.LightingModes() {
+	for _, m := range aqua.PumpLightingModes() {
 		fn := m.Label
 		lm.LightingMode = append(lm.LightingMode, &mv1.LightingModes_LightingMode{
 			Name:         m.Name,
@@ -286,6 +339,52 @@ func (s *Server) ListDevices(_ context.Context, _ *dsv1.ListDevicesRequest) (*ds
 			},
 		})
 	}
+	// Farbwerk: one lighting channel per RGB output ("RGB Output 1".."RGB Output 4", which
+	// CoolerControl title-cases to "Rgb Output N"; rename in CoolerControl) plus "All", which
+	// turns every output off or back on.
+	if s.getFW() != nil {
+		fwlm := &mv1.LightingModes{}
+		for _, m := range aqua.FarbwerkLightingModes() {
+			fn := m.Label
+			fwlm.LightingMode = append(fwlm.LightingMode, &mv1.LightingModes_LightingMode{
+				Name:         m.Name,
+				FrontendName: &fn,
+				MinColors:    m.MinColors,
+				MaxColors:    m.MaxColors,
+			})
+		}
+		chs := map[string]*mv1.ChannelInfo{}
+		for n := 1; n <= 4; n++ {
+			id := fmt.Sprintf("RGB Output %d", n)
+			chs[id] = &mv1.ChannelInfo{
+				Label:   strp(id),
+				Options: &mv1.ChannelInfo_LightingModes{LightingModes: fwlm},
+			}
+		}
+		alm := &mv1.LightingModes{}
+		for _, m := range aqua.FarbwerkAllModes() {
+			fn := m.Label
+			alm.LightingMode = append(alm.LightingMode, &mv1.LightingModes_LightingMode{
+				Name: m.Name, FrontendName: &fn, MinColors: m.MinColors, MaxColors: m.MaxColors,
+			})
+		}
+		chs[fwAllChannel] = &mv1.ChannelInfo{
+			Label:   strp(fwAllChannel),
+			Options: &mv1.ChannelInfo_LightingModes{LightingModes: alm},
+		}
+		devs = append(devs, &mv1.Device{
+			Id:   fwID,
+			Name: "Aquacomputer Farbwerk (RGB)",
+			Info: &mv1.DeviceInfo{
+				Channels: chs,
+				Model:    strp("Farbwerk"),
+				DriverInfo: &mv1.DriverInfo{
+					Name:    strp("aquapx"),
+					Version: strp("0.1.0"),
+				},
+			},
+		})
+	}
 	return &dsv1.ListDevicesResponse{Devices: devs}, nil
 }
 
@@ -360,6 +459,43 @@ func (s *Server) Lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 		r, g, b = byte(cs[0].GetR()), byte(cs[0].GetG()), byte(cs[0].GetB())
 	}
 	log.Printf("lighting: device=%s channel=%s mode=%s colors=%d", req.GetDeviceId(), req.GetChannelId(), st.GetMode(), len(st.GetColors()))
+	// Farbwerk outputs are independent of the other devices and of the status loop.
+	if req.GetDeviceId() == fwID {
+		f := s.getFW()
+		if f == nil {
+			return &dsv1.LightingResponse{}, nil
+		}
+		ch := strings.ToLower(req.GetChannelId())
+		if ch == strings.ToLower(fwAllChannel) {
+			var err error
+			switch st.GetMode() {
+			case "off":
+				err = f.AllOff(aqua.FarbwerkStatePath())
+			case "on":
+				err = f.AllOn(aqua.FarbwerkStatePath())
+			default:
+				err = fmt.Errorf("unknown Farbwerk All mode %q", st.GetMode())
+			}
+			if err != nil {
+				return nil, err
+			}
+			return &dsv1.LightingResponse{}, nil
+		}
+		var n int
+		if _, err := fmt.Sscanf(strings.TrimPrefix(ch, "rgb "), "output %d", &n); err != nil {
+			return nil, fmt.Errorf("unknown Farbwerk channel %q", req.GetChannelId())
+		}
+		var c1, c2 *[3]byte
+		if cs := reqColours(st); len(cs) > 1 {
+			c1, c2 = &cs[0], &cs[1]
+		} else if len(cs) == 1 {
+			c1 = &cs[0]
+		}
+		if err := f.Apply(n, st.GetMode(), c1, c2); err != nil {
+			return nil, err
+		}
+		return &dsv1.LightingResponse{}, nil
+	}
 	// The D5 Next's RGBpx LED output is independent of the pump ring and the status loop.
 	// (Any other D5 Next channel, including "Pump", falls through to the pump ring below.)
 	if req.GetDeviceId() == deviceID && req.GetChannelId() == stripChannel {
@@ -367,6 +503,13 @@ func (s *Server) Lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 		if dev == nil {
 			return &dsv1.LightingResponse{}, nil
 		}
+		if src, ok := aqua.BlendModeSource(st.GetMode()); ok {
+			s.startBlend("d5rgbpx", src, reqColours(st), func(r, g, b byte) error { return dev.SetColorLive(true, r, g, b) })
+			return &dsv1.LightingResponse{}, nil
+		}
+		s.mu.Lock()
+		s.stopBlendLocked("d5rgbpx")
+		s.mu.Unlock()
 		if err := dev.StripApplyLighting(st.GetMode(), r, g, b); err != nil {
 			return nil, err
 		}
@@ -390,12 +533,28 @@ func (s *Server) Lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 	if l := s.getLS(); l != nil {
 		l.NoSave = false
 	}
+	// Blend modes on the LEAKSHIELD / pump ring: the plugin mixes the colour from a sensor.
+	if out := map[string]string{lsID: "leakshield", deviceID: "d5pump"}[req.GetDeviceId()]; out != "" {
+		if src, ok := aqua.BlendModeSource(st.GetMode()); ok {
+			if out == "leakshield" {
+				if l := s.getLS(); l != nil {
+					s.startBlend(out, src, reqColours(st), l.SetColorLive)
+				}
+			} else if d := s.getDev(); d != nil {
+				s.startBlend(out, src, reqColours(st), func(r, g, b byte) error { return d.SetColorLive(false, r, g, b) })
+			}
+			return &dsv1.LightingResponse{}, nil
+		}
+		s.mu.Lock()
+		s.stopBlendLocked(out)
+		s.mu.Unlock()
+	}
 	if req.GetDeviceId() == lsID {
 		l := s.getLS()
 		if l == nil {
 			return &dsv1.LightingResponse{}, nil
 		}
-		if err := l.ApplyLighting(st.GetMode(), r, g, b); err != nil {
+		if err := l.ApplyLightingColors(st.GetMode(), reqColours(st)); err != nil {
 			return nil, err
 		}
 		return &dsv1.LightingResponse{}, nil
@@ -437,4 +596,13 @@ func (s *Server) Shutdown(_ context.Context, _ *dsv1.ShutdownRequest) (*dsv1.Shu
 		os.Exit(0)
 	}()
 	return &dsv1.ShutdownResponse{}, nil
+}
+
+// reqColours returns a lighting request's colours as RGB.
+func reqColours(st *dsv1.LightingSetting) [][3]byte {
+	var cs [][3]byte
+	for _, c := range st.GetColors() {
+		cs = append(cs, [3]byte{byte(c.GetR()), byte(c.GetG()), byte(c.GetB())})
+	}
+	return cs
 }

@@ -125,7 +125,10 @@ func (d *D5Next) readConfig() ([]byte, error) {
 
 // WriteConfig recomputes the CRC over the (already-modified) buffer and writes it back,
 // then sends the save/commit report. cfg must be a full 809-byte report 0x03 buffer.
-func (d *D5Next) writeConfig(cfg []byte) error {
+func (d *D5Next) writeConfig(cfg []byte) error { return d.writeConfigSave(cfg, !d.NoSave) }
+
+// writeConfigSave writes the config and, if save, the save report (EEPROM commit).
+func (d *D5Next) writeConfigSave(cfg []byte, save bool) error {
 	if len(cfg) != d5nLen {
 		return fmt.Errorf("bad config length %d", len(cfg))
 	}
@@ -135,7 +138,7 @@ func (d *D5Next) writeConfig(cfg []byte) error {
 	if _, err := d.dev.SendFeatureReport(cfg); err != nil {
 		return fmt.Errorf("set report 0x03: %w", err)
 	}
-	if d.NoSave {
+	if !save {
 		return nil
 	}
 	if _, err := d.dev.SendFeatureReport(saveReport); err != nil {
@@ -164,7 +167,7 @@ func (d *D5Next) SetColor(r, g, b byte) error {
 func (d *D5Next) SetEffect(name string, r, g, b byte) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if _, ok := d5EffectBlock(name); !ok {
+	if !d5KnownMode(d5Pump, name) {
 		return fmt.Errorf("unknown D5 Next effect %q (have %v)", name, D5NextEffects())
 	}
 	cfg, err := d.readConfig()
@@ -218,7 +221,7 @@ func (d *D5Next) Brightness() (int, error) {
 func (d *D5Next) StripSetEffect(name string, r, g, b byte) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if _, ok := d5EffectBlock(name); !ok {
+	if !d5KnownMode(d5Strip, name) {
 		return fmt.Errorf("unknown D5 Next effect %q (have %v)", name, D5NextEffects())
 	}
 	cfg, err := d.readConfig()
@@ -321,4 +324,56 @@ func rgbToHSV(r, g, b byte) (float64, float64, float64) {
 		}
 	}
 	return h, s, v
+}
+
+// SensorState returns the data-source settings of the pump ring (rgbpx=false) or RGBpx LED.
+func (d *D5Next) SensorState(rgbpx bool) (DataSourceState, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	cfg, err := d.readConfig()
+	if err != nil {
+		return DataSourceState{}, err
+	}
+	ch := d5Pump
+	if rgbpx {
+		ch = d5Strip
+	}
+	return dsRead(cfg[ch.blockStart:ch.blockStart+d5BlockLen], D5NextSources), nil
+}
+
+// SetSensorRange sets the sensor range (in the sensor's units) of the pump ring or RGBpx LED.
+func (d *D5Next) SetSensorRange(rgbpx bool, from, to float64) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	cfg, err := d.readConfig()
+	if err != nil {
+		return err
+	}
+	ch := d5Pump
+	if rgbpx {
+		ch = d5Strip
+	}
+	if err := dsRangeOn(cfg[ch.blockStart:ch.blockStart+d5BlockLen], from, to); err != nil {
+		return err
+	}
+	return d.writeConfig(cfg)
+}
+
+// SetColorLive sets a solid colour on the pump ring (rgbpx=false) or RGBpx LED without
+// saving it to the device's EEPROM: for colours recomputed every few seconds (blend modes).
+func (d *D5Next) SetColorLive(rgbpx bool, r, g, b byte) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	cfg, err := d.readConfig()
+	if err != nil {
+		return err
+	}
+	ch := d5Pump
+	if rgbpx {
+		ch = d5Strip
+	}
+	if err := d5ApplyEffectOn(cfg, ch, "static", true, r, g, b); err != nil {
+		return err
+	}
+	return d.writeConfigSave(cfg, false)
 }
