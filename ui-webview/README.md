@@ -12,7 +12,12 @@ sudo dnf install golang gcc webkit2gtk4.1-devel gtk3-devel
 ./build.sh
 ```
 
-`build.sh` copies the page in, fetches the webview module and builds `aquapx-settings`.
+`build.sh` copies the page in, fetches the webview module and builds `aquapx-settings`. The
+window fills the page's output list (for its Lighting section) from the plugin when it starts.
+GitHub Actions also builds it on every push to this branch (artifact `webview`).
+
+The plugin page's **Open settings window** button starts this window too if it's exported to
+`~/.local/bin/aquapx-settings` (a Qt settings window AppImage, if present, is preferred).
 
 ## Install
 

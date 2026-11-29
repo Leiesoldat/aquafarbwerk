@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strings"
 	"time"
 
 	webview "github.com/webview/webview_go"
@@ -75,7 +76,7 @@ func main() {
 	w := webview.New(false)
 	defer w.Destroy()
 	w.SetTitle("aquapx settings")
-	w.SetSize(840, 1050, webview.HintNone)
+	w.SetSize(900, 1050, webview.HintNone)
 	if err := w.Bind("aquapxGet", func() (any, error) {
 		resp, err := call(map[string]any{"op": "get"})
 		if err != nil {
@@ -94,6 +95,26 @@ func main() {
 		os.Exit(1)
 	}
 	w.Init(shim)
-	w.SetHtml(page)
+	w.SetHtml(fillOutputs(page))
 	w.Run()
+}
+
+// outputsMarker is where the page takes the outputs and their modes (install.sh fills it in
+// with "aquapx ui-page" for CoolerControl; here they come from the plugin).
+const outputsMarker = "/*AQUAPX_OUTPUTS*/null"
+
+// fillOutputs puts the plugin's output list into the page, so its Lighting section shows.
+// Without the plugin the marker stays and the page hides that section.
+func fillOutputs(page string) string {
+	resp, err := call(map[string]any{"op": "get"})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "aquapx-settings:", err)
+		return page
+	}
+	b, err := json.Marshal(resp["outputs"])
+	if err != nil || resp["outputs"] == nil {
+		return page
+	}
+	// JSON inside a <script>: escape "<" so the data can't end the script element.
+	return strings.Replace(page, outputsMarker, strings.ReplaceAll(string(b), "<", `\u003c`), 1)
 }

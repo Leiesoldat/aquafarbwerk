@@ -116,6 +116,26 @@ jobs:
           name: appimage
           path: aquapx-settings-*
 
+  # The webview settings window (ui-webview, this branch only): built to check it compiles and
+  # kept as an artifact. It isn't released; the Qt AppImage is the settings window.
+  webview:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Build dependencies
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev
+      - name: Build
+        working-directory: ui-webview
+        run: ./build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webview
+          path: ui-webview/aquapx-settings
+
   # Start the AppImage on a virtual display in a container of each major distribution: it must
   # still be running after 10 s (no missing libraries, no crash at start). It shows "can't
   # reach the aquapx plugin" there, which is expected. The containers get what any desktop

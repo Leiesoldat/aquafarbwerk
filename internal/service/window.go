@@ -14,7 +14,8 @@ import (
 
 // windowCandidates are where the Qt settings window may be, relative to the owner's home
 // directory, best first: the release AppImage as Gear Lever keeps it (~/AppImages by default),
-// the AppImage in ~/Applications, and the build exported from a distrobox (ui-qt/README.md).
+// the AppImage in ~/Applications, and the builds exported from a distrobox (ui-qt/README.md,
+// ui-webview/README.md).
 // Only these programs can be started from the plugin page's button.
 var windowCandidates = []string{
 	"AppImages/aquapx-settings*.appimage",
@@ -22,6 +23,7 @@ var windowCandidates = []string{
 	"Applications/aquapx-settings*.AppImage",
 	".local/bin/aquapx-settings*.AppImage",
 	".local/bin/aquapx-settings-qt",
+	".local/bin/aquapx-settings", // the webview window, exported from a distrobox (ui-webview)
 }
 
 // findWindowProgram returns the newest executable matching windowCandidates under home.
