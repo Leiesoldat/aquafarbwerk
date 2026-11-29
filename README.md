@@ -37,7 +37,10 @@ Download from the [releases](https://github.com/Leiesoldat/aquafarbwerk/releases
   executable. The plugin page's **Open settings window** button finds it there.
 
 Built on Ubuntu 22.04, so they run on current Debian, Fedora (including Atomic desktops such
-as Bazzite) and Arch. The AppImage doesn't need libfuse2.
+as Bazzite) and Arch; every release's AppImage is started on Debian 12, Fedora and Arch before
+it's published. The AppImage doesn't need libfuse2. Like all AppImages it uses the system's
+OpenGL (libglvnd) and text libraries (harfbuzz, fontconfig), which every desktop has. It runs
+through X11 (XWayland on Wayland desktops).
 
 ### From source
 

@@ -118,7 +118,8 @@ jobs:
 
   # Start the AppImage on a virtual display in a container of each major distribution: it must
   # still be running after 10 s (no missing libraries, no crash at start). It shows "can't
-  # reach the aquapx plugin" there, which is expected.
+  # reach the aquapx plugin" there, which is expected. The containers get what any desktop
+  # has and AppImages leave to the system: X/xcb, OpenGL (libglvnd), fontconfig, harfbuzz.
   smoke:
     needs: appimage
     runs-on: ubuntu-latest
@@ -128,13 +129,13 @@ jobs:
         include:
           - distro: debian
             image: debian:12
-            install: apt-get update && apt-get install -y xvfb libgl1 libegl1 libfontconfig1 libxkbcommon-x11-0 libxcb-cursor0 libdbus-1-3
+            install: apt-get update && apt-get install -y xvfb libgl1 libegl1 libfontconfig1 libxkbcommon-x11-0 libxcb-cursor0 libdbus-1-3 libopengl0 libharfbuzz0b
           - distro: fedora
             image: fedora:latest
-            install: dnf install -y xorg-x11-server-Xvfb mesa-libGL mesa-libEGL fontconfig libxkbcommon-x11 xcb-util-cursor dbus-libs
+            install: dnf install -y xorg-x11-server-Xvfb mesa-libGL mesa-libEGL fontconfig libxkbcommon-x11 xcb-util-cursor dbus-libs libglvnd-opengl harfbuzz
           - distro: arch
             image: archlinux:latest
-            install: pacman -Syu --noconfirm xorg-server-xvfb mesa fontconfig libxkbcommon-x11 xcb-util-cursor
+            install: pacman -Syu --noconfirm xorg-server-xvfb mesa fontconfig libxkbcommon-x11 xcb-util-cursor libglvnd harfbuzz
     container: ${{ matrix.image }}
     env:
       APPIMAGE_EXTRACT_AND_RUN: "1" # containers have no FUSE
