@@ -54,6 +54,9 @@ type uiResponse struct {
 	Readings map[string]uiReading `json:"readings,omitempty"`
 	Blend    map[string]string    `json:"blend,omitempty"`
 	Outputs  []aqua.OutputInfo    `json:"outputs,omitempty"`
+	// D5BrightnessNow is the D5 Next's master brightness as the plugin knows it (absent if
+	// unknown), for the settings window's brightness slider.
+	D5BrightnessNow *int `json:"d5_brightness_now,omitempty"`
 }
 
 // ServeUI listens on path until the listener fails. owner is the uid allowed to connect: the
@@ -125,7 +128,11 @@ func (s *Server) handleUI(req uiRequest, settingsPath string) uiResponse {
 		if err != nil {
 			return uiResponse{Error: err.Error()}
 		}
-		return uiResponse{OK: true, Settings: &st, Readings: uiReadings(), Blend: s.activeBlends(), Outputs: aqua.Outputs()}
+		resp := uiResponse{OK: true, Settings: &st, Readings: uiReadings(), Blend: s.activeBlends(), Outputs: aqua.Outputs()}
+		if b := s.cachedBrightness(); b >= 0 {
+			resp.D5BrightnessNow = &b
+		}
+		return resp
 	case "set":
 		if req.Settings == nil {
 			return uiResponse{Error: "set needs settings"}

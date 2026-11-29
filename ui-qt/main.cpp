@@ -107,8 +107,8 @@ public:
             {"fw1", "Farbwerk RGB Output 1"}, {"fw2", "Farbwerk RGB Output 2"},
             {"fw3", "Farbwerk RGB Output 3"}, {"fw4", "Farbwerk RGB Output 4"},
         };
-        const QString d5Note = QStringLiteral("The D5 Next's overall brightness (pump ring and RGBpx LEDs together) is "
-                                              "CoolerControl's \"D5 Next Brightness\" channel.");
+        const QString d5Note = QStringLiteral("The D5 Next's overall brightness (pump ring and RGBpx LEDs together) is on "
+                                              "the RGBpx LED tab, or CoolerControl's \"D5 Next Brightness\" channel.");
         // Copy settings only between outputs of the same device ("fw1".."fw4"; the D5 Next's
         // pump ring and RGBpx LED), like aquasuite.
         auto device = [](const char *key) { return QString::fromLatin1(key).left(2); };
@@ -118,7 +118,8 @@ public:
                 if (QLatin1String(o.key) != QLatin1String(s.key) && device(o.key) == device(s.key))
                     others.emplace_back(QString::fromLatin1(o.key), QString::fromLatin1(o.label));
             const QString key = QString::fromLatin1(s.key);
-            auto *p = new LightingPanel(key, others, key.startsWith(QLatin1String("d5")) ? d5Note : QString());
+            // The RGBpx LED panel has the brightness itself (aquasuite layout).
+            auto *p = new LightingPanel(key, others, key == QLatin1String("d5pump") ? d5Note : QString());
             p->onChanged = [this] { scheduleSave(); };
             p->onCopyFrom = [this, p](const QString &from) {
                 for (LightingPanel *o : panels_)
@@ -223,9 +224,11 @@ private:
         settings_ = resp->value(QStringLiteral("settings")).toObject();
         const QJsonObject readings = resp->value(QStringLiteral("readings")).toObject();
         setOutputs(resp->value(QStringLiteral("outputs")).toArray());
+        const int bright = resp->value(QStringLiteral("d5_brightness_now")).toInt(-1);
         for (LightingPanel *p : panels_) {
             p->setReadings(readings);
             p->load(settings_);
+            p->setBrightnessNow(bright);
         }
         status(QStringLiteral("Loaded."));
     }
@@ -237,8 +240,11 @@ private:
         if (!resp)
             return; // the next change or Reload reports it
         const QJsonObject readings = resp->value(QStringLiteral("readings")).toObject();
-        for (LightingPanel *p : panels_)
+        const int bright = resp->value(QStringLiteral("d5_brightness_now")).toInt(-1);
+        for (LightingPanel *p : panels_) {
             p->setReadings(readings);
+            p->setBrightnessNow(bright);
+        }
     }
 
     void saveSettings()

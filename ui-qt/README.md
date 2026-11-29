@@ -12,6 +12,13 @@ Output 1-4). Every output has the same panel:
 - **The mode's range**, with a bar showing the live reading: the Farbwerk temperature range,
   the Blend range (or the sensor's default) or the on-device sensor range.
 - **Farbwerk outputs**: strip type and the fading effect.
+- **D5 Next RGBpx LED** follows aquasuite's layout: a header with the effect's name, an LED
+  preview (an approximation of the effect) and a gear menu to choose the effect; **Data source
+  +** to make the colour follow the water temperature (the D5 Next's own sensor modes) or a
+  Blend; Speed, Colour range and Reverse direction (shown, not decoded yet); and below, the
+  **Strips** switch (off is black; the mode and colours are kept) and the D5 Next's
+  **brightness** (it dims the pump ring too; setting it here overrides CoolerControl's D5 Next
+  Brightness channel until you press "Let CoolerControl set it").
 - **Copy settings from** another output of the same device (Farbwerk outputs from each other;
   the D5 Next's pump ring and RGBpx LED from each other).
 

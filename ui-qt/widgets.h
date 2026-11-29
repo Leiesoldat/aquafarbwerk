@@ -486,3 +486,44 @@ private:
     QRect cell(int i) const { return QRect((i % 2) * (kCell + 3), (i / 2) * (kCell + 1), kCell, kCell); }
     std::vector<QColor> colours_;
 };
+
+// ---------------------------------------------------------------------------------------------
+// LedPreview: a row of LED squares showing roughly what the effect looks like.
+
+class LedPreview : public QWidget
+{
+public:
+    static constexpr int kLeds = 30;
+
+    explicit LedPreview(QWidget *parent = nullptr) : QWidget(parent)
+    {
+        setFixedHeight(kCell + 2);
+        setMinimumWidth(kLeds * (kCell + 3));
+        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        leds_.assign(kLeds, QColor(60, 60, 60));
+    }
+    void setLeds(const std::vector<QColor> &leds)
+    {
+        leds_ = leds;
+        leds_.resize(kLeds, QColor(60, 60, 60));
+        update();
+    }
+    QSize sizeHint() const override { return {kLeds * (kCell + 3), kCell + 2}; }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        for (int i = 0; i < kLeds; i++) {
+            const QRectF r(1 + i * (kCell + 3), 1, kCell, kCell);
+            p.setPen(QPen(QColor(0, 0, 0, 160), 1));
+            p.setBrush(leds_[i]);
+            p.drawRoundedRect(r, 2, 2);
+        }
+    }
+
+private:
+    static constexpr int kCell = 12;
+    std::vector<QColor> leds_;
+};

@@ -21,6 +21,9 @@
 #include <QLabel>
 #include <QLine>
 #include <QLineEdit>
+#include <QMenu>
+#include <QSlider>
+#include <QToolButton>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QRegularExpressionValidator>
@@ -55,6 +58,9 @@ public:
         : QWidget(parent), key_(key)
     {
         fw_ = key.startsWith(QLatin1String("fw")) ? key.mid(2).toInt() : 0;
+        // The RGBpx LED panel follows aquasuite's layout (header with the effect, an LED preview
+        // and a gear menu; data source; Strips switch and brightness below).
+        aq_ = key == QLatin1String("d5rgbpx");
 
         own_ = new ToggleSwitch(QStringLiteral("Set mode and colours here (CoolerControl's lighting setting for "
                                                "this output is ignored)"));
@@ -153,8 +159,13 @@ public:
         rg->addWidget(rangeHelp_, 3, 0, 1, 4);
 
         auto *right = new QVBoxLayout;
-        right->addWidget(source_);
+        if (aq_)
+            buildDataSource(right);
+        else
+            right->addWidget(source_);
         right->addWidget(rangeBox_);
+        if (aq_)
+            buildEffectControls(right);
         if (fw_) {
             fading_ = new ToggleSwitch(QStringLiteral("Fading effect"));
             right->addWidget(fading_);
@@ -175,7 +186,7 @@ public:
         auto *rightBox = new QWidget;
         rightBox->setLayout(right);
         rightBox->setMinimumWidth(320);
-        rightBox->setMaximumWidth(440);
+        rightBox->setMaximumWidth(aq_ ? 560 : 440);
 
         // The colour section (fields, wheel, brightness, palette) stays its default size; extra
         // width goes to the gap before the options column, extra height below everything.
@@ -192,12 +203,22 @@ public:
         body->addWidget(colour, 0, Qt::AlignTop);
         body->addSpacing(16);
         body->addStretch(1);
-        body->addWidget(rightBox, 0, Qt::AlignTop);
+        body->addWidget(rightBox, aq_ ? 1 : 0, Qt::AlignTop);
 
         auto *v = new QVBoxLayout(this);
-        v->addWidget(own_);
-        v->addLayout(top);
-        v->addLayout(body);
+        if (aq_) {
+            v->addWidget(buildHeader(top));
+            auto *main = new QFrame;
+            main->setFrameShape(QFrame::StyledPanel);
+            auto *mv = new QVBoxLayout(main);
+            mv->addLayout(body);
+            v->addWidget(main);
+            v->addWidget(buildStripBar());
+        } else {
+            v->addWidget(own_);
+            v->addLayout(top);
+            v->addLayout(body);
+        }
         v->addStretch(1);
 
         // Wiring.
@@ -284,6 +305,14 @@ public:
 
     const QString &key() const { return key_; }
 
+    // setBrightnessNow shows the D5 Next's current brightness (from the plugin) unless it's set
+    // here. Only the RGBpx LED panel has the brightness slider.
+    void setBrightnessNow(int pct)
+    {
+        if (aq_ && !brightOwned_ && pct >= 0)
+            setBrightnessShown(pct);
+    }
+
     void setModes(const std::vector<ModeInfo> &modes)
     {
         modes_ = modes;
@@ -318,6 +347,17 @@ public:
                 }
                 n_ = int(cs.size());
             }
+            if (stripsOn_) {
+                const QSignalBlocker b3(stripsOn_);
+                stripsOn_->setChecked(!l.value(QStringLiteral("off")).toBool());
+            }
+        }
+        if (aq_) {
+            const QJsonValue b = settings.value(QStringLiteral("d5_brightness"));
+            brightOwned_ = b.isDouble();
+            brightReset_->setVisible(brightOwned_);
+            if (brightOwned_)
+                setBrightnessShown(b.toInt());
         }
         kind_ = currentMode() ? currentMode()->kind : QString();
         // Ranges for every kind this output has.
@@ -367,8 +407,10 @@ public:
             QJsonArray cs;
             for (int k = 0; k < colourCount(); k++)
                 cs.append(col_[k].name(QColor::HexRgb));
-            lighting.insert(key_, QJsonObject{{QStringLiteral("mode"), mode_->currentData().toString()},
-                                              {QStringLiteral("colors"), cs}});
+            QJsonObject l{{QStringLiteral("mode"), mode_->currentData().toString()}, {QStringLiteral("colors"), cs}};
+            if (stripsOn_ && !stripsOn_->isChecked())
+                l.insert(QStringLiteral("off"), true);
+            lighting.insert(key_, l);
         } else {
             lighting.remove(key_);
         }
@@ -397,6 +439,13 @@ public:
                 out.remove(section);
             else
                 out.insert(section, sec);
+        }
+
+        if (aq_) {
+            if (brightOwned_)
+                out.insert(QStringLiteral("d5_brightness"), brightSlider_->value());
+            else
+                out.remove(QStringLiteral("d5_brightness"));
         }
 
         if (fw_ && hasOptions_) {
@@ -441,6 +490,250 @@ public:
 
 private:
     QString title() const { return key_; }
+
+    // --- aquasuite-style (RGBpx LED) parts ---
+
+    // The header: effect name, output name, LED preview, Set here, copy and the effect menu.
+    QWidget *buildHeader(QHBoxLayout *copyRow)
+    {
+        auto *header = new QFrame;
+        header->setFrameShape(QFrame::StyledPanel);
+        auto *hv = new QVBoxLayout(header);
+        title_ = new QLabel;
+        QFont tf = title_->font();
+        tf.setPointSizeF(tf.pointSizeF() > 0 ? tf.pointSizeF() * 1.35 : 14);
+        title_->setFont(tf);
+        auto *sub = new QLabel(QStringLiteral("RGBpx LED · D5 Next"));
+        sub->setForegroundRole(QPalette::PlaceholderText);
+        auto *titles = new QVBoxLayout;
+        titles->addWidget(title_);
+        titles->addWidget(sub);
+        gear_ = new QToolButton;
+        gear_->setText(QStringLiteral("\u2699")); // gear
+        QFont gf = gear_->font();
+        gf.setPointSizeF(gf.pointSizeF() > 0 ? gf.pointSizeF() * 1.8 : 18);
+        gear_->setFont(gf);
+        gear_->setToolTip(QStringLiteral("Choose the effect"));
+        gear_->setPopupMode(QToolButton::InstantPopup);
+        gear_->setAutoRaise(true);
+        gear_->setMenu(new QMenu(gear_));
+        own_->setText(QStringLiteral("Set here (CoolerControl's lighting setting is ignored)"));
+        auto *row = new QHBoxLayout;
+        row->addLayout(titles);
+        row->addStretch(1);
+        row->addLayout(copyRow);
+        row->addSpacing(12);
+        row->addWidget(own_);
+        row->addWidget(gear_, 0, Qt::AlignTop);
+        leds_ = new LedPreview;
+        hv->addLayout(row);
+        hv->addWidget(leds_);
+        mode_->hide(); // the gear menu and Data source choose the mode
+        return header;
+    }
+
+    // Data source: "+" to make the colour follow a sensor (on-device sensor modes) or a Blend.
+    void buildDataSource(QVBoxLayout *right)
+    {
+        auto *row = new QHBoxLayout;
+        row->addWidget(new QLabel(QStringLiteral("Data source")));
+        addSource_ = new QToolButton;
+        addSource_->setText(QStringLiteral("+"));
+        addSource_->setToolTip(QStringLiteral("Make the colour follow a sensor"));
+        addSource_->setPopupMode(QToolButton::InstantPopup);
+        addSource_->setMenu(new QMenu(addSource_));
+        sourceName_ = new QLabel;
+        removeSource_ = new QToolButton;
+        removeSource_->setText(QStringLiteral("\u2715")); // x
+        removeSource_->setToolTip(QStringLiteral("Remove the data source (back to Single Colour)"));
+        removeSource_->setAutoRaise(true);
+        connect(removeSource_, &QToolButton::clicked, this, [this] { chooseMode(QStringLiteral("static")); });
+        row->addWidget(addSource_);
+        row->addWidget(sourceName_);
+        row->addWidget(removeSource_);
+        row->addStretch(1);
+        right->addLayout(row);
+        right->addWidget(source_);
+    }
+
+    // Speed, colour range and direction: shown like aquasuite's, but not decoded yet.
+    void buildEffectControls(QVBoxLayout *right)
+    {
+        auto *grid = new QGridLayout;
+        speed_ = new QSlider(Qt::Horizontal);
+        colourRange_ = new QSlider(Qt::Horizontal);
+        for (QSlider *sl : {speed_, colourRange_}) {
+            sl->setRange(0, 100);
+            sl->setTickPosition(QSlider::TicksBelow);
+            sl->setTickInterval(5);
+            sl->setEnabled(false);
+        }
+        speed_->setValue(50);
+        colourRange_->setValue(100);
+        reverse_ = new ToggleSwitch(QStringLiteral("Reverse direction"));
+        reverse_->setEnabled(false);
+        grid->addWidget(new QLabel(QStringLiteral("Speed")), 0, 0);
+        grid->addWidget(speed_, 0, 1);
+        grid->addWidget(new QLabel(QStringLiteral("Colour range")), 1, 0);
+        grid->addWidget(colourRange_, 1, 1);
+        grid->addWidget(reverse_, 2, 0, 1, 2);
+        auto *box = new QWidget;
+        box->setLayout(grid);
+        box->setToolTip(QStringLiteral("Not decoded yet: the effect keeps aquasuite's speed, colour range and direction"));
+        right->addWidget(box);
+        auto *n = new QLabel(QStringLiteral("Speed, colour range and direction aren't decoded yet, so effects keep "
+                                            "aquasuite's settings."));
+        n->setWordWrap(true);
+        n->setForegroundRole(QPalette::PlaceholderText);
+        right->addWidget(n);
+    }
+
+    // The bar under the panel: Strips on/off and the D5 Next's brightness.
+    QWidget *buildStripBar()
+    {
+        auto *bar = new QFrame;
+        bar->setFrameShape(QFrame::StyledPanel);
+        auto *g = new QGridLayout(bar);
+        stripsOn_ = new ToggleSwitch(QStringLiteral("Strips"));
+        stripsOn_->setChecked(true);
+        brightSlider_ = new QSlider(Qt::Horizontal);
+        brightSlider_->setRange(0, 100);
+        brightSlider_->setTickPosition(QSlider::TicksBelow);
+        brightSlider_->setTickInterval(5);
+        brightValue_ = new QLabel(QStringLiteral("100 %"));
+        brightValue_->setMinimumWidth(44);
+        brightReset_ = new QPushButton(QStringLiteral("Let CoolerControl set it"));
+        brightReset_->setToolTip(QStringLiteral("Hand the brightness back to CoolerControl's D5 Next Brightness channel"));
+        auto *note = new QLabel(QStringLiteral("The D5 Next's brightness: it dims the pump ring too. Setting it here "
+                                               "overrides CoolerControl's D5 Next Brightness channel."));
+        note->setWordWrap(true);
+        note->setForegroundRole(QPalette::PlaceholderText);
+        g->addWidget(stripsOn_, 0, 0, 1, 3);
+        g->addWidget(new QLabel(QStringLiteral("Brightness")), 1, 0);
+        g->addWidget(brightValue_, 1, 1);
+        g->addWidget(brightSlider_, 1, 2);
+        g->addWidget(brightReset_, 1, 3);
+        g->addWidget(note, 2, 0, 1, 4);
+        g->setColumnStretch(2, 1);
+
+        connect(stripsOn_, &QAbstractButton::toggled, this, [this] { refresh(); changed(); });
+        connect(brightSlider_, &QSlider::valueChanged, this, [this](int v) {
+            brightValue_->setText(QStringLiteral("%1 %").arg(v));
+            if (!loadingBright_) {
+                brightOwned_ = true;
+                brightReset_->setVisible(true);
+                changed();
+            }
+        });
+        connect(brightReset_, &QPushButton::clicked, this, [this] {
+            brightOwned_ = false;
+            brightReset_->setVisible(false);
+            changed();
+        });
+        brightReset_->setVisible(false);
+        return bar;
+    }
+
+    void setBrightnessShown(int pct)
+    {
+        loadingBright_ = true;
+        brightSlider_->setValue(pct);
+        brightValue_->setText(QStringLiteral("%1 %").arg(pct));
+        loadingBright_ = false;
+    }
+
+    void chooseMode(const QString &name)
+    {
+        const int i = mode_->findData(name);
+        if (i >= 0 && i != mode_->currentIndex())
+            mode_->setCurrentIndex(i); // its handler refreshes and reports the change
+    }
+
+    // fillMenus lists the effects in the gear menu and the sources in the Data source menu.
+    void fillMenus()
+    {
+        if (!aq_)
+            return;
+        QMenu *effects = gear_->menu();
+        QMenu *sources = addSource_->menu();
+        effects->clear();
+        sources->clear();
+        const QString cur = mode_->currentData().toString();
+        bool sensorHeader = false, blendHeader = false;
+        for (const ModeInfo &m : modes_) {
+            if (m.name == QLatin1String("off"))
+                continue; // that's the Strips switch
+            QMenu *menu = effects;
+            if (m.kind == QLatin1String("sensor")) {
+                if (!sensorHeader)
+                    sources->addSection(QStringLiteral("On the D5 Next"));
+                sensorHeader = true;
+                menu = sources;
+            } else if (m.kind == QLatin1String("blend")) {
+                if (!blendHeader)
+                    sources->addSection(QStringLiteral("Blend (computed by the plugin)"));
+                blendHeader = true;
+                menu = sources;
+            }
+            QAction *a = menu->addAction(m.label);
+            a->setCheckable(true);
+            a->setChecked(m.name == cur);
+            const QString name = m.name;
+            connect(a, &QAction::triggered, this, [this, name] { chooseMode(name); });
+        }
+    }
+
+    // ledColours approximates the effect on the LED row.
+    std::vector<QColor> ledColours() const
+    {
+        std::vector<QColor> out(LedPreview::kLeds, QColor(60, 60, 60));
+        const int n = colourCount();
+        if (!stripsOn_ || !stripsOn_->isChecked())
+            return out;
+        const QString m = mode_->currentData().toString();
+        const int count = LedPreview::kLeds;
+        if (m.contains(QLatin1String("rainbow"))) {
+            for (int i = 0; i < count; i++)
+                out[i] = QColor::fromHsvF(double(i) / count, 1, 1);
+        } else if (m == QLatin1String("flame")) {
+            for (int i = 0; i < count; i++)
+                out[i] = QColor::fromHsvF(0.02 + 0.1 * (i % 7) / 7.0, 1, 0.6 + 0.4 * ((i * 37) % 10) / 10.0);
+        } else if (m == QLatin1String("colorswitch") || m == QLatin1String("bargraph") || m.endsWith(QLatin1String("-bar"))) {
+            for (int i = 0; i < count; i++)
+                out[i] = i < count * 2 / 3 ? QColor::fromHsvF(0.33 - 0.33 * i / count, 1, 1) : QColor(60, 60, 60);
+        } else if (n >= 2) {
+            for (int i = 0; i < count; i++) {
+                const double t = double(i) / (count - 1) * (n - 1);
+                const int k = std::min(int(t), n - 2);
+                const double f = t - k;
+                const QColor &a = col_[k], &b = col_[k + 1];
+                out[i] = QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * f, a.greenF() + (b.greenF() - a.greenF()) * f,
+                                          a.blueF() + (b.blueF() - a.blueF()) * f);
+            }
+        } else if (n == 1) {
+            out.assign(count, col_[0]);
+        }
+        return out;
+    }
+
+    void refreshAquasuite()
+    {
+        if (!aq_)
+            return;
+        const ModeInfo *m = currentMode();
+        title_->setText(m ? m->label : QStringLiteral("—"));
+        const bool own = own_->isChecked();
+        const bool hasSource = m && !m->kind.isEmpty();
+        sourceName_->setText(hasSource ? m->label : QString());
+        removeSource_->setVisible(hasSource);
+        addSource_->setVisible(!hasSource);
+        gear_->setEnabled(own);
+        addSource_->setEnabled(own);
+        removeSource_->setEnabled(own);
+        stripsOn_->setEnabled(own);
+        leds_->setLeds(ledColours());
+        fillMenus();
+    }
 
     const ModeInfo *currentMode() const
     {
@@ -605,6 +898,7 @@ private:
         wheel_->setColours(shown, sel_);
         preview_->setStyleSheet(QStringLiteral("background: %1;").arg(n > 0 ? c.name() : QStringLiteral("transparent")));
         refreshSource();
+        refreshAquasuite();
     }
 
     void refreshSource()
@@ -643,4 +937,14 @@ private:
     QLabel *source_ = nullptr, *rangeHelp_ = nullptr;
     QGroupBox *rangeBox_ = nullptr;
     RangeBar *rangeBar_ = nullptr;
+
+    // aquasuite-style (RGBpx LED) parts
+    bool aq_ = false;
+    QLabel *title_ = nullptr, *sourceName_ = nullptr, *brightValue_ = nullptr;
+    QToolButton *gear_ = nullptr, *addSource_ = nullptr, *removeSource_ = nullptr;
+    LedPreview *leds_ = nullptr;
+    QSlider *speed_ = nullptr, *colourRange_ = nullptr, *brightSlider_ = nullptr;
+    ToggleSwitch *reverse_ = nullptr, *stripsOn_ = nullptr;
+    QPushButton *brightReset_ = nullptr;
+    bool brightOwned_ = false, loadingBright_ = false;
 };
