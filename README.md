@@ -143,33 +143,43 @@ names in `overrides.toml`); the IDs don't change, so names and settings survive 
 
 ## CLI
 
-```
-aquapx d5 color <RRGGBB|name>          # pump ring: solid colour
-aquapx d5 effect <name> [colour]       # pump ring: effect or sensor mode (see 'effects')
-aquapx d5 off | dump | effects
-aquapx d5 brightness [0-100]           # show / set brightness (pump ring + RGBpx LEDs)
-aquapx d5 rgbpx color|effect|off|dump  # RGBpx LED output ('strip' also works)
-aquapx d5 sensor                       # sensor + range of pump ring and RGBpx LED
-aquapx d5 range pump|rgbpx <from> <to> # sensor range (water temp in °C)
+`<colour>` is a hex value (`RRGGBB`) or a colour name. Commands that change a device need
+`sudo` or the udev rule (see [Device access](#device-access)).
 
-aquapx hfn color <RRGGBB|name> | dump  # High Flow Next
-
-aquapx ls color <RRGGBB|name>          # LEAKSHIELD
-aquapx ls effect <name> [colour] | off | dump | effects
-aquapx ls sensor | range <from> <to>   # sensor + range (rpm / mbar)
-aquapx ls probe [rid] [file]           # read-only dump of a feature report
-
-aquapx fw dump                         # Farbwerk: all four outputs
-aquapx fw set <1-4> <mode> [c1] [c2]   # output mode and colours
-aquapx fw strip <1-4> [grb|brg]        # strip type (colour order)
-aquapx fw range <1-4> <from> <to>      # temperature range in °C
-aquapx fw all on|off
-aquapx fw sensors                      # CPU/GPU temps fed to the software sensors
-aquapx fw feed                         # feed the software sensors in the foreground
-
-aquapx blend sources                   # Blend mode sensor readings
-aquapx blend range <out> <from> <to>   # Blend range (needs sudo)
-```
+| Device | Command | What it does |
+|---|---|---|
+| D5 Next | `aquapx d5 color <colour>` | Pump ring: solid colour |
+| | `aquapx d5 effect <name> [colour]` | Pump ring: effect or sensor mode |
+| | `aquapx d5 effects` | List the effect and sensor mode names |
+| | `aquapx d5 off` | Pump ring off |
+| | `aquapx d5 dump` | Show the pump ring's current settings |
+| | `aquapx d5 brightness [0-100]` | Show or set brightness (pump ring and RGBpx LEDs) |
+| | `aquapx d5 rgbpx color <colour>` | RGBpx LED: solid colour (`strip` also works for `rgbpx`) |
+| | `aquapx d5 rgbpx effect <name> [colour]` | RGBpx LED: effect or sensor mode |
+| | `aquapx d5 rgbpx off` | RGBpx LED off |
+| | `aquapx d5 rgbpx dump` | Show the RGBpx LED's current settings |
+| | `aquapx d5 sensor` | Sensor and range of the pump ring and RGBpx LED |
+| | `aquapx d5 range pump <from> <to>` | Pump ring sensor range (water temp, °C) |
+| | `aquapx d5 range rgbpx <from> <to>` | RGBpx LED sensor range (water temp, °C) |
+| High Flow Next | `aquapx hfn color <colour>` | Flow indicator colour |
+| | `aquapx hfn dump` | Show the current settings |
+| LEAKSHIELD | `aquapx ls color <colour>` | Solid colour |
+| | `aquapx ls effect <name> [colour]` | Effect or sensor mode |
+| | `aquapx ls effects` | List the effect and sensor mode names |
+| | `aquapx ls off` | Lighting off |
+| | `aquapx ls dump` | Show the current settings |
+| | `aquapx ls sensor` | Sensor and range |
+| | `aquapx ls range <from> <to>` | Sensor range (rpm, or mbar for pressure) |
+| | `aquapx ls probe [rid] [file]` | Read-only dump of a feature report |
+| Farbwerk | `aquapx fw dump` | Show all four outputs |
+| | `aquapx fw set <1-4> <mode> [c1] [c2]` | Output mode and colours (cold and hot for temperature modes) |
+| | `aquapx fw strip <1-4> [grb\|brg]` | Show or set the strip type (colour order) |
+| | `aquapx fw range <1-4> <from> <to>` | Temperature range, °C |
+| | `aquapx fw all on` / `off` | All outputs on or off |
+| | `aquapx fw sensors` | Show the CPU/GPU temps fed to the software sensors |
+| | `aquapx fw feed` | Feed the software sensors in the foreground |
+| Blend modes | `aquapx blend sources` | Each sensor reading and its default range |
+| | `aquapx blend range <output> <from> <to>` | Set an output's range: `leakshield`, `d5pump` or `d5rgbpx` (needs `sudo`) |
 
 ## How it works
 
@@ -199,9 +209,16 @@ see [`re/PROTOCOL.md`](re/PROTOCOL.md). Tests replay the captured writes byte fo
 
 - **Plugin log**: `journalctl -u cc-plugin-aquapx.service -b` (it logs every lighting
   request with its channel).
-- **Farbwerk "broken pipe" on everything** (including the software sensor report): its USB
-  control interface has hung. `sudo usbreset 0c70:f00a` brings it back (or shut down fully
-  and switch the PSU off). The plugin retries the Farbwerk after a minute.
+- **A device answers "broken pipe" to everything**: its USB control interface has hung (seen
+  on the Farbwerk, which also stops taking software sensor values). Reset it with its USB ID
+  from the [device table](#aquapx), e.g. for the Farbwerk:
+
+  ```
+  sudo usbreset 0c70:f00a
+  ```
+
+  Or shut down fully and switch the PSU off. The plugin retries the Farbwerk after a minute;
+  for the other devices, restart CoolerControl (`sudo systemctl restart coolercontrold`).
 - **"permission denied"** from `aquapx blend range`: run it with
   `sudo ~/.local/bin/aquapx …`.
 - **After an update the old behaviour is still there**: check the build line above, and that
