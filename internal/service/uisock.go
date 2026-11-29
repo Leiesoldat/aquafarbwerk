@@ -133,7 +133,9 @@ func (s *Server) handleUI(req uiRequest, settingsPath string) uiResponse {
 			return uiResponse{Error: err.Error()}
 		}
 		err := aqua.UpdateSettings(settingsPath, func(st *aqua.Settings) error {
+			open := st.OpenWindow // only the plugin page's button requests a window
 			*st = *req.Settings
+			st.OpenWindow = open
 			return nil
 		})
 		if err != nil {

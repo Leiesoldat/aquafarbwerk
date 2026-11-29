@@ -3,6 +3,7 @@ package service
 import (
 	"log"
 	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -90,10 +91,15 @@ const settingsPoll = 2 * time.Second
 // running). After that, a range is written to its device only when the file changes it, so
 // the plugin doesn't touch the devices on its own. A failed write is retried after a minute.
 func (s *Server) RunSettings(stop <-chan struct{}, path string) {
-	runSettings(stop, path, settingsPoll, s.rangeTargets)
+	owner := UIOwner(filepath.Dir(path))
+	runSettings(stop, path, settingsPoll, s.rangeTargets, func() error { return launchWindow(owner) })
 }
 
-func runSettings(stop <-chan struct{}, path string, poll time.Duration, targets func() []rangeTarget) {
+// windowRequestMaxAge: a window request older than this (e.g. one saved while the plugin
+// wasn't running) is dropped instead of opening a window long after the click.
+const windowRequestMaxAge = time.Minute
+
+func runSettings(stop <-chan struct{}, path string, poll time.Duration, targets func() []rangeTarget, openWindow func() error) {
 	known := map[string][2]float64{}  // what each device has, as far as we know
 	retryAt := map[string]time.Time{} // failed writes and reads wait until then
 	var lastMod time.Time
@@ -116,6 +122,13 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, targets 
 				continue
 			}
 			cur, lastMod = st, fi.ModTime()
+			if cur.OpenWindow != 0 {
+				handleWindowRequest(path, cur.OpenWindow, openWindow)
+				cur.OpenWindow = 0
+				if fi, err := os.Stat(path); err == nil {
+					lastMod = fi.ModTime() // our own clearing write isn't a change from the page
+				}
+			}
 		}
 		var fill []rangeTarget
 		var fillVals [][2]float64
@@ -168,5 +181,28 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, targets 
 				}
 			}
 		}
+	}
+}
+
+// handleWindowRequest opens the settings window for a fresh request and clears the request.
+func handleWindowRequest(path string, at int64, openWindow func() error) {
+	age := time.Since(time.UnixMilli(at))
+	if age < windowRequestMaxAge && age > -windowRequestMaxAge {
+		if err := openWindow(); err != nil {
+			log.Printf("settings window: %v", err)
+		} else {
+			log.Printf("settings window: opened")
+		}
+	} else {
+		log.Printf("settings window: ignoring a request from %v ago", age.Round(time.Second))
+	}
+	err := aqua.UpdateSettings(path, func(st *aqua.Settings) error {
+		if st.OpenWindow == at {
+			st.OpenWindow = 0
+		}
+		return nil
+	})
+	if err != nil {
+		log.Printf("settings window: clearing the request: %v", err)
 	}
 }

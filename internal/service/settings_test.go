@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -67,7 +68,7 @@ func TestRunSettingsFillsThenApplies(t *testing.T) {
 	defer close(stop)
 	go runSettings(stop, path, 20*time.Millisecond, func() []rangeTarget {
 		return []rangeTarget{pump.target("d5pump"), ls.target("leakshield")}
-	})
+	}, func() error { return nil })
 
 	waitFor(t, "the ranges to be filled in", func() bool {
 		s, _ := aqua.LoadSettings(path)
@@ -107,6 +108,56 @@ func TestRunSettingsAppliesAtStart(t *testing.T) {
 	ls := &fakeRange{val: [2]float64{0, 1000}}
 	stop := make(chan struct{})
 	defer close(stop)
-	go runSettings(stop, path, 20*time.Millisecond, func() []rangeTarget { return []rangeTarget{ls.target("leakshield")} })
+	go runSettings(stop, path, 20*time.Millisecond, func() []rangeTarget { return []rangeTarget{ls.target("leakshield")} }, func() error { return nil })
 	waitFor(t, "the range to be applied", func() bool { v, _ := ls.get(); return v == [2]float64{0, 20} })
+}
+
+// The page's "Open settings window" button: a fresh request opens the window once and is
+// cleared; a stale one (saved while the plugin wasn't running) is cleared without opening.
+func TestRunSettingsWindowRequest(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	stale := time.Now().Add(-10 * time.Minute).UnixMilli()
+	if err := os.WriteFile(path, []byte(fmt.Sprintf(`{"open_window":%d}`, stale)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	opened := 0
+	stop := make(chan struct{})
+	defer close(stop)
+	go runSettings(stop, path, 20*time.Millisecond, func() []rangeTarget { return nil }, func() error {
+		mu.Lock()
+		opened++
+		mu.Unlock()
+		return nil
+	})
+	count := func() int { mu.Lock(); defer mu.Unlock(); return opened }
+	waitFor(t, "the stale request to be cleared", func() bool {
+		s, _ := aqua.LoadSettings(path)
+		return s.OpenWindow == 0
+	})
+	if count() != 0 {
+		t.Fatal("a stale request opened the window")
+	}
+
+	time.Sleep(20 * time.Millisecond)
+	if err := aqua.UpdateSettings(path, func(s *aqua.Settings) error {
+		s.OpenWindow = time.Now().UnixMilli()
+		s.Blend = map[string][2]float64{"d5pump": {25, 60}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the window to open", func() bool { return count() == 1 })
+	waitFor(t, "the request to be cleared", func() bool {
+		s, _ := aqua.LoadSettings(path)
+		return s.OpenWindow == 0
+	})
+	time.Sleep(100 * time.Millisecond)
+	if count() != 1 {
+		t.Fatalf("window opened %d times for one request", count())
+	}
+	if s, _ := aqua.LoadSettings(path); s.Blend["d5pump"] != [2]float64{25, 60} {
+		t.Fatalf("clearing the request lost the ranges: %+v", s)
+	}
 }

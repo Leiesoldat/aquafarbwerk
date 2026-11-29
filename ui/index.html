@@ -106,6 +106,7 @@ few seconds of saving; no restart needed.</p>
 <div class="bar">
   <button class="primary" id="save">Save</button>
   <button id="reload">Reload</button>
+  <button id="popout" hidden title="Opens aquapx's Qt settings window on this computer's desktop">Open settings window</button>
   <span id="status"></span>
 </div>
 
@@ -244,9 +245,14 @@ function render() {
   document.querySelectorAll('input').forEach(el => el.addEventListener('input', () => status('Unsaved changes')));
 }
 
+// The settings window opens on the desktop of the computer the plugin runs on, so the button
+// is only offered when CoolerControl is open on that computer.
+const LOCAL = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(document.location.hostname);
+
 // collect returns the new config, or null after marking bad inputs.
 function collect() {
   const out = JSON.parse(JSON.stringify(config));
+  delete out.open_window; // only the button below asks for a window
   let ok = true;
   document.querySelectorAll('input').forEach(el => el.classList.remove('bad'));
   for (const section of Object.keys(ROWS)) {
@@ -307,6 +313,22 @@ document.getElementById('save').onclick = async () => {
   }
 };
 document.getElementById('reload').onclick = reload;
+
+const popout = document.getElementById('popout');
+popout.hidden = !LOCAL;
+popout.onclick = async () => {
+  // Saving the request is how the page reaches the plugin: it watches config.json and opens
+  // the window (ranges edited but not saved are left out).
+  const cfg = JSON.parse(JSON.stringify(config));
+  cfg.open_window = Date.now();
+  status('Opening the settings window…');
+  try {
+    await saveConfig(cfg);
+    status('Settings window requested; it opens in a few seconds. If it doesn\'t, see the plugin log.', 'ok');
+  } catch (e) {
+    status(String(e.message || e), 'err');
+  }
+};
 
 // runPluginScript loads CoolerControl's styles before running the page (see cc-plugins).
 if (typeof runPluginScript === 'function') runPluginScript(reload);
