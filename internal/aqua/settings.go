@@ -26,6 +26,9 @@ type Settings struct {
 	Blend    map[string][2]float64 `json:"blend,omitempty"`
 	Sensor   map[string][2]float64 `json:"sensor,omitempty"`
 	Farbwerk map[string][2]float64 `json:"farbwerk,omitempty"`
+	// FarbwerkOptions: per Farbwerk output ("1".."4"), its strip type and fading effect. Like
+	// the ranges, the plugin fills in the device's current values and writes changes.
+	FarbwerkOptions map[string]FarbwerkOutputOptions `json:"farbwerk_options,omitempty"`
 	// Lighting holds the outputs whose mode and colours are set on aquapx's settings page
 	// (see OutputLighting and Outputs). The plugin applies them and ignores CoolerControl's
 	// lighting setting for those outputs; outputs not listed follow CoolerControl as usual.
@@ -34,6 +37,12 @@ type Settings struct {
 	// window" button: the plugin then opens the Qt settings window in the desktop session and
 	// clears it. Only a fixed program is started; this field can't choose what runs.
 	OpenWindow int64 `json:"open_window,omitempty"`
+}
+
+// FarbwerkOutputOptions are a Farbwerk output's options besides mode, colours and range.
+type FarbwerkOutputOptions struct {
+	Strip  string `json:"strip"`  // a FarbwerkStripTypes name: "grb" or "brg"
+	Fading bool   `json:"fading"` // aquasuite's "Fading effect"
 }
 
 // SensorOutputs are the Settings.Sensor keys.

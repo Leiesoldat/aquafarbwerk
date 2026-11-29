@@ -53,6 +53,7 @@ type uiResponse struct {
 	Settings *aqua.Settings       `json:"settings,omitempty"`
 	Readings map[string]uiReading `json:"readings,omitempty"`
 	Blend    map[string]string    `json:"blend,omitempty"`
+	Outputs  []aqua.OutputInfo    `json:"outputs,omitempty"`
 }
 
 // ServeUI listens on path until the listener fails. owner is the uid allowed to connect: the
@@ -124,7 +125,7 @@ func (s *Server) handleUI(req uiRequest, settingsPath string) uiResponse {
 		if err != nil {
 			return uiResponse{Error: err.Error()}
 		}
-		return uiResponse{OK: true, Settings: &st, Readings: uiReadings(), Blend: s.activeBlends()}
+		return uiResponse{OK: true, Settings: &st, Readings: uiReadings(), Blend: s.activeBlends(), Outputs: aqua.Outputs()}
 	case "set":
 		if req.Settings == nil {
 			return uiResponse{Error: "set needs settings"}
@@ -175,6 +176,15 @@ func ValidateSettings(st aqua.Settings) error {
 		sort.Strings(bad)
 		return fmt.Errorf("bad ranges: %s", strings.Join(bad, ", "))
 	}
+	for k, o := range st.FarbwerkOptions {
+		if k < "1" || k > "4" || len(k) != 1 || !validStrip(o.Strip) {
+			bad = append(bad, fmt.Sprintf("farbwerk_options/%s strip %q", k, o.Strip))
+		}
+	}
+	if len(bad) > 0 {
+		sort.Strings(bad)
+		return fmt.Errorf("bad settings: %s", strings.Join(bad, ", "))
+	}
 	return aqua.ValidateLighting(st.Lighting)
 }
 
@@ -187,6 +197,15 @@ func uiReadings() map[string]uiReading {
 			r.Value = &v
 		}
 		out[src.Name] = r
+	}
+	// The Farbwerk's own temperature sensors, for its "Temperature Sensor N" modes.
+	for n := 1; n <= 4; n++ {
+		r := uiReading{Unit: "°C", Label: "Farbwerk sensor " + strconv.Itoa(n)}
+		if v := aqua.FarbwerkSensorTemp(n); !math.IsNaN(v) {
+			v = math.Round(v*10) / 10
+			r.Value = &v
+		}
+		out["fwsensor"+strconv.Itoa(n)] = r
 	}
 	return out
 }

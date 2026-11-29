@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -97,6 +98,7 @@ func (s *Server) RunSettings(stop <-chan struct{}, path string) {
 	runSettings(stop, path, settingsPoll, settingsDeps{
 		targets:       s.rangeTargets,
 		openWindow:    func() error { return launchWindow(owner) },
+		fwOptions:     s.farbwerkOptions,
 		setPageOwned:  s.setPageOwned,
 		applyLighting: s.applyPageLighting,
 	})
@@ -110,6 +112,49 @@ type settingsDeps struct {
 	setPageOwned func(owned map[string]bool)
 	// applyLighting applies one output's page-set mode and colours.
 	applyLighting func(key string, l aqua.OutputLighting) error
+	// fwOptions returns the Farbwerk's options access, or nil while there's no Farbwerk.
+	fwOptions func() *optionsTarget
+}
+
+// optionsTarget reads and writes the Farbwerk outputs' options (strip type, fading).
+type optionsTarget struct {
+	read func() (map[string]aqua.FarbwerkOutputOptions, error)
+	set  func(key string, o aqua.FarbwerkOutputOptions) error
+}
+
+// farbwerkOptions is the optionsTarget for the open Farbwerk, if any.
+func (s *Server) farbwerkOptions() *optionsTarget {
+	f := s.getFW()
+	if f == nil {
+		return nil
+	}
+	return &optionsTarget{
+		read: func() (map[string]aqua.FarbwerkOutputOptions, error) {
+			outs, err := f.Read()
+			if err != nil {
+				return nil, err
+			}
+			m := map[string]aqua.FarbwerkOutputOptions{}
+			for i, o := range outs {
+				m[strconv.Itoa(i+1)] = aqua.FarbwerkOutputOptions{Strip: aqua.FarbwerkStripKey(o.StripType), Fading: o.Fading}
+			}
+			return m, nil
+		},
+		set: func(key string, o aqua.FarbwerkOutputOptions) error {
+			n, err := strconv.Atoi(key)
+			if err != nil {
+				return err
+			}
+			t, ok := aqua.FarbwerkStripTypes[o.Strip]
+			if !ok {
+				return fmt.Errorf("unknown strip type %q", o.Strip)
+			}
+			if err := f.SetStripType(n, t); err != nil {
+				return err
+			}
+			return f.SetFading(n, o.Fading)
+		},
+	}
 }
 
 // windowRequestMaxAge: a window request older than this (e.g. one saved while the plugin
@@ -117,9 +162,10 @@ type settingsDeps struct {
 const windowRequestMaxAge = time.Minute
 
 func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settingsDeps) {
-	known := map[string][2]float64{}  // what each device has, as far as we know
-	retryAt := map[string]time.Time{} // failed writes and reads wait until then
-	applied := map[string]string{}    // page-set lighting last applied per output, as JSON
+	known := map[string][2]float64{}                    // what each device has, as far as we know
+	retryAt := map[string]time.Time{}                   // failed writes and reads wait until then
+	applied := map[string]string{}                      // page-set lighting last applied per output, as JSON
+	var knownOpts map[string]aqua.FarbwerkOutputOptions // the Farbwerk's options, once read
 	var lastMod time.Time
 	var cur aqua.Settings
 	for first := true; ; first = false {
@@ -149,6 +195,16 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 			}
 		}
 		applyPageLighting(cur, applied, retryAt, d)
+		if d.fwOptions != nil {
+			if t := d.fwOptions(); t != nil {
+				if st, changed := syncFarbwerkOptions(path, cur, &knownOpts, retryAt, t); changed {
+					cur = st
+					if fi, err := os.Stat(path); err == nil {
+						lastMod = fi.ModTime()
+					}
+				}
+			}
+		}
 		var fill []rangeTarget
 		var fillVals [][2]float64
 		for _, t := range d.targets() {
@@ -264,4 +320,71 @@ func applyPageLighting(cur aqua.Settings, applied map[string]string, retryAt map
 		applied[key] = string(b)
 		log.Printf("settings: lighting %s -> %s %v (set on the aquapx page)", key, l.Mode, l.Colors)
 	}
+}
+
+// syncFarbwerkOptions does for the Farbwerk options what the loop does for ranges: read them
+// once, record those the file lacks, and write the ones the file changes. It returns the
+// settings as saved when it recorded options.
+func syncFarbwerkOptions(path string, cur aqua.Settings, known *map[string]aqua.FarbwerkOutputOptions,
+	retryAt map[string]time.Time, t *optionsTarget) (aqua.Settings, bool) {
+	const rk = "farbwerk-options"
+	if time.Now().Before(retryAt[rk]) {
+		return cur, false
+	}
+	if *known == nil {
+		m, err := t.read()
+		if err != nil {
+			log.Printf("settings: reading the Farbwerk options: %v (retrying in a minute)", err)
+			retryAt[rk] = time.Now().Add(time.Minute)
+			return cur, false
+		}
+		*known = m
+	}
+	var missing []string
+	for key, have := range *known {
+		want, ok := cur.FarbwerkOptions[key]
+		switch {
+		case !ok:
+			missing = append(missing, key)
+		case want == have:
+		case !validStrip(want.Strip):
+			// the page and window only offer known strip types; a bad hand edit is ignored
+		default:
+			if err := t.set(key, want); err != nil {
+				log.Printf("settings: Farbwerk output %s options: %v (retrying in a minute)", key, err)
+				retryAt[rk] = time.Now().Add(time.Minute)
+				return cur, false
+			}
+			log.Printf("settings: Farbwerk output %s -> strip %s, fading %v", key, want.Strip, want.Fading)
+			(*known)[key] = want
+		}
+	}
+	if len(missing) == 0 {
+		return cur, false
+	}
+	err := aqua.UpdateSettings(path, func(st *aqua.Settings) error {
+		if st.FarbwerkOptions == nil {
+			st.FarbwerkOptions = map[string]aqua.FarbwerkOutputOptions{}
+		}
+		for _, key := range missing {
+			if _, ok := st.FarbwerkOptions[key]; !ok {
+				st.FarbwerkOptions[key] = (*known)[key]
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		log.Printf("settings: recording the Farbwerk options: %v", err)
+		return cur, false
+	}
+	st, err := aqua.LoadSettings(path)
+	if err != nil {
+		return cur, false
+	}
+	return st, true
+}
+
+func validStrip(name string) bool {
+	_, ok := aqua.FarbwerkStripTypes[name]
+	return ok
 }

@@ -24,6 +24,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -695,6 +696,38 @@ func (f *Farbwerk) flush(b *fwBatch) {
 	b.err = f.writeConfig(cfg)
 	f.mu.Unlock()
 	close(b.done)
+}
+
+// SetFading turns output n's fading effect on or off (bit 7 of its mode byte).
+func (f *Farbwerk) SetFading(n int, on bool) error {
+	return f.fwModify(func(cfg []byte) error {
+		o, err := fwBlock(n)
+		if err != nil {
+			return err
+		}
+		if on {
+			cfg[o+fwOffMode] |= fwFadeBit
+		} else {
+			cfg[o+fwOffMode] &^= fwFadeBit
+		}
+		return nil
+	})
+}
+
+// FarbwerkStripKey is the FarbwerkStripTypes name of a strip type byte ("" if unknown).
+func FarbwerkStripKey(t byte) string {
+	for name, v := range FarbwerkStripTypes {
+		if v == t {
+			return name
+		}
+	}
+	return ""
+}
+
+// FarbwerkSensorTemp reads the Farbwerk's own temperature sensor n (1-4) from its kernel
+// driver, in °C (NaN if not connected).
+func FarbwerkSensorTemp(n int) float64 {
+	return hwmonLabelled("farbwerk", "temp", "sensor "+strconv.Itoa(n), 1000)
 }
 
 // SetStripType sets output n's strip type (the colour channel order of the connected strip).

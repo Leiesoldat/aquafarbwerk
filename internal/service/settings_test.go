@@ -247,3 +247,31 @@ func TestOutputKeyRoutes(t *testing.T) {
 		t.Errorf("Farbwerk All -> %q, want none", k)
 	}
 }
+
+// Farbwerk options: filled in from the device, then written when the file changes them.
+func TestSyncFarbwerkOptions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	dev := map[string]aqua.FarbwerkOutputOptions{"1": {Strip: "grb"}, "4": {Strip: "brg", Fading: true}}
+	var sets []string
+	tgt := &optionsTarget{
+		read: func() (map[string]aqua.FarbwerkOutputOptions, error) { return dev, nil },
+		set: func(k string, o aqua.FarbwerkOutputOptions) error {
+			sets = append(sets, fmt.Sprintf("%s %s %v", k, o.Strip, o.Fading))
+			return nil
+		},
+	}
+	var known map[string]aqua.FarbwerkOutputOptions
+	retry := map[string]time.Time{}
+	cur, _ := aqua.LoadSettings(path)
+	cur, changed := syncFarbwerkOptions(path, cur, &known, retry, tgt)
+	if !changed || cur.FarbwerkOptions["4"] != dev["4"] || len(sets) != 0 {
+		t.Fatalf("fill: changed=%v opts=%v sets=%v", changed, cur.FarbwerkOptions, sets)
+	}
+	cur.FarbwerkOptions["1"] = aqua.FarbwerkOutputOptions{Strip: "brg", Fading: true}
+	cur.FarbwerkOptions["4"] = aqua.FarbwerkOutputOptions{Strip: "rgb"} // unknown: ignored
+	syncFarbwerkOptions(path, cur, &known, retry, tgt)
+	syncFarbwerkOptions(path, cur, &known, retry, tgt) // no change: no second write
+	if len(sets) != 1 || sets[0] != "1 brg true" {
+		t.Fatalf("sets = %v", sets)
+	}
+}
