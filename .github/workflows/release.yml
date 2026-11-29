@@ -116,9 +116,54 @@ jobs:
           name: appimage
           path: aquapx-settings-*
 
+  # Start the AppImage on a virtual display in a container of each major distribution: it must
+  # still be running after 10 s (no missing libraries, no crash at start). It shows "can't
+  # reach the aquapx plugin" there, which is expected.
+  smoke:
+    needs: appimage
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: debian
+            image: debian:12
+            install: apt-get update && apt-get install -y xvfb libgl1 libegl1 libfontconfig1 libxkbcommon-x11-0 libxcb-cursor0 libdbus-1-3
+          - distro: fedora
+            image: fedora:latest
+            install: dnf install -y xorg-x11-server-Xvfb mesa-libGL mesa-libEGL fontconfig libxkbcommon-x11 xcb-util-cursor dbus-libs
+          - distro: arch
+            image: archlinux:latest
+            install: pacman -Syu --noconfirm xorg-server-xvfb mesa fontconfig libxkbcommon-x11 xcb-util-cursor
+    container: ${{ matrix.image }}
+    env:
+      APPIMAGE_EXTRACT_AND_RUN: "1" # containers have no FUSE
+    steps:
+      - name: Desktop libraries
+        run: ${{ matrix.install }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: appimage
+      - name: Start the settings window
+        run: |
+          app=$(ls aquapx-settings-*-x86_64.AppImage)
+          chmod +x "$app"
+          Xvfb :99 -screen 0 1280x800x24 &
+          sleep 2
+          set +e
+          DISPLAY=:99 timeout 10 "./$app" >run.log 2>&1
+          rc=$?
+          set -e
+          cat run.log
+          if [ "$rc" -ne 124 ]; then
+            echo "::error::the settings window exited with $rc on ${{ matrix.distro }} (expected to keep running)"
+            exit 1
+          fi
+          echo "still running after 10 s on ${{ matrix.distro }}"
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [version, plugin, appimage]
+    needs: [version, plugin, appimage, smoke]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
