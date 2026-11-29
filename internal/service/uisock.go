@@ -175,7 +175,7 @@ func ValidateSettings(st aqua.Settings) error {
 		sort.Strings(bad)
 		return fmt.Errorf("bad ranges: %s", strings.Join(bad, ", "))
 	}
-	return nil
+	return aqua.ValidateLighting(st.Lighting)
 }
 
 func uiReadings() map[string]uiReading {

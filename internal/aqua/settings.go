@@ -26,6 +26,10 @@ type Settings struct {
 	Blend    map[string][2]float64 `json:"blend,omitempty"`
 	Sensor   map[string][2]float64 `json:"sensor,omitempty"`
 	Farbwerk map[string][2]float64 `json:"farbwerk,omitempty"`
+	// Lighting holds the outputs whose mode and colours are set on aquapx's settings page
+	// (see OutputLighting and Outputs). The plugin applies them and ignores CoolerControl's
+	// lighting setting for those outputs; outputs not listed follow CoolerControl as usual.
+	Lighting map[string]OutputLighting `json:"lighting,omitempty"`
 	// OpenWindow is set (to the time, in ms since 1970) by the plugin page's "Open settings
 	// window" button: the plugin then opens the Qt settings window in the desktop session and
 	// clears it. Only a fixed program is started; this field can't choose what runs.

@@ -133,6 +133,15 @@ shows 80% green + 20% orange.
 - Set each output's range on the [ranges page](#ranges-page) (picked up live).
   `aquapx blend sources` shows each reading and its default range.
 
+### Settings page: lighting
+
+The same page (the plugins list → aquapx) can also set an output's mode and colours: tick **Set
+here** for the output, pick the mode and its colours, and save. While it's ticked, the plugin
+ignores CoolerControl's lighting setting for that output, so CoolerControl's own lighting panel
+keeps showing its old setting. Untick it to hand the output back to CoolerControl (the output
+keeps the page's colours until you change it there). The modes are the same as in CoolerControl;
+the list is filled into the page by `install.sh` (`aquapx ui-page`).
+
 ### Ranges page
 
 CoolerControl's lighting settings send a mode and colours but no range, so the ranges live on

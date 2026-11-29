@@ -55,12 +55,34 @@
   #status.err { color: rgb(var(--err)); }
   details { color: rgb(var(--muted)); margin-top: .5rem; }
   details table td, details table th { padding: .15rem .75rem .15rem 0; }
+  select {
+    padding: .3rem .45rem; border-radius: .35rem; font: inherit; max-width: 16rem;
+    border: 1px solid rgb(var(--border)); background: rgb(var(--bg-two)); color: rgb(var(--text));
+  }
+  select:disabled, input:disabled { opacity: .45; }
+  .lrow { display: grid; grid-template-columns: 11rem 5.5rem 16rem 1fr; gap: .5rem; align-items: center;
+          padding: .4rem 0; border-top: 1px solid rgb(var(--border) / .6); }
+  .lrow:first-of-type { border-top: none; }
+  .lrow label.own { display: flex; gap: .35rem; align-items: center; color: rgb(var(--muted)); }
+  .swatches { display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; }
+  input[type=color] { width: 2.2rem; height: 1.8rem; padding: 0; border: 1px solid rgb(var(--border));
+                      border-radius: .3rem; background: none; cursor: pointer; }
+  .swatches .hint { color: rgb(var(--muted)); font-size: .85rem; }
 </style>
 </head>
 <body>
-<h1>aquapx ranges</h1>
-<p class="lead">The sensor ranges CoolerControl's lighting settings can't send. Changes apply within a
-few seconds of saving; no restart needed.</p>
+<h1>aquapx settings</h1>
+<p class="lead">Lighting colours and the sensor ranges CoolerControl's lighting settings can't send.
+Changes apply within a few seconds of saving; no restart needed.</p>
+
+<div class="card" id="lighting-card">
+  <h2>Lighting</h2>
+  <p class="note">Set an output's mode and colours here instead of in CoolerControl's lighting
+  panel. While "Set here" is on, the plugin ignores CoolerControl's lighting setting for that
+  output (CoolerControl's panel keeps showing its own setting). Switch it off to hand the output
+  back; it keeps these colours until you change it in CoolerControl.</p>
+  <div id="lighting"></div>
+</div>
 
 <div class="card">
   <h2>Blend modes</h2>
@@ -136,6 +158,10 @@ const STEP = { blend: 'any', sensor: '1', farbwerk: '0.1' };
 
 let config = {};
 
+// The outputs and their modes; install.sh fills this in from the plugin's code.
+const OUTPUTS = /*AQUAPX_OUTPUTS*/null;
+const DEFAULT_COLOURS = ['#ffffff', '#0000ff', '#ff0000', '#00ff00'];
+
 // --- CoolerControl plugin API (cc-plugin-lib.js), with the message fallback older
 // CoolerControl versions use.
 const inCC = window.parent !== window;
@@ -205,7 +231,102 @@ function input(section, key, end, value) {
   return el;
 }
 
+// renderLighting builds one row per output: "Set here", the mode, and its colours.
+function renderLighting() {
+  const card = document.getElementById('lighting-card');
+  const box = document.getElementById('lighting');
+  box.textContent = '';
+  if (!Array.isArray(OUTPUTS)) {
+    card.hidden = true; // page not installed by install.sh (no output list)
+    return;
+  }
+  const have = config.lighting || {};
+  for (const out of OUTPUTS) {
+    const cur = have[out.key];
+    const row = document.createElement('div');
+    row.className = 'lrow';
+    row.dataset.key = out.key;
+
+    const name = document.createElement('div');
+    name.textContent = out.label;
+
+    const own = document.createElement('label');
+    own.className = 'own';
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.checked = !!cur;
+    own.append(check, document.createTextNode('Set here'));
+
+    const mode = document.createElement('select');
+    for (const m of out.modes) {
+      const o = document.createElement('option');
+      o.value = m.name;
+      o.textContent = m.label;
+      mode.appendChild(o);
+    }
+    mode.value = cur ? cur.mode : (out.modes.find(m => m.name === 'static') || out.modes[0]).name;
+
+    const swatches = document.createElement('div');
+    swatches.className = 'swatches';
+    let colours = cur && Array.isArray(cur.colors) ? cur.colors.slice() : [];
+
+    const draw = () => {
+      const m = out.modes.find(x => x.name === mode.value);
+      swatches.textContent = '';
+      if (!m || m.max === 0) {
+        const h = document.createElement('span');
+        h.className = 'hint';
+        h.textContent = 'no colours';
+        swatches.appendChild(h);
+        colours = [];
+        return;
+      }
+      let n = Math.min(Math.max(colours.length, m.min), m.max);
+      if (n === 0) n = m.max === 1 ? 1 : m.min; // a colour picker for optional single-colour modes
+      while (colours.length < n) colours.push(DEFAULT_COLOURS[colours.length % DEFAULT_COLOURS.length]);
+      colours = colours.slice(0, n);
+      colours.forEach((c, i) => {
+        const pick = document.createElement('input');
+        pick.type = 'color';
+        pick.value = c;
+        pick.disabled = !check.checked;
+        pick.title = m.max > 1 ? `Colour ${i + 1}${i === 0 ? ' (low end)' : i === n - 1 ? ' (high end)' : ''}` : 'Colour';
+        pick.addEventListener('input', () => { colours[i] = pick.value; status('Unsaved changes'); });
+        swatches.appendChild(pick);
+      });
+      if (m.max > m.min) {
+        const count = document.createElement('select');
+        count.disabled = !check.checked;
+        for (let k = Math.max(m.min, 1); k <= m.max; k++) {
+          const o = document.createElement('option');
+          o.value = String(k);
+          o.textContent = `${k} colour${k > 1 ? 's' : ''}`;
+          count.appendChild(o);
+        }
+        count.value = String(n);
+        count.addEventListener('change', () => {
+          const k = Number(count.value);
+          while (colours.length < k) colours.push(DEFAULT_COLOURS[colours.length % DEFAULT_COLOURS.length]);
+          colours = colours.slice(0, k);
+          draw();
+          status('Unsaved changes');
+        });
+        swatches.appendChild(count);
+      }
+    };
+    const enable = () => { mode.disabled = !check.checked; draw(); };
+    check.addEventListener('change', () => { enable(); status('Unsaved changes'); });
+    mode.addEventListener('change', () => { draw(); status('Unsaved changes'); });
+    row.collect = () => (check.checked ? { mode: mode.value, colors: colours.slice() } : null);
+    enable();
+
+    row.append(name, own, mode, swatches);
+    box.appendChild(row);
+  }
+}
+
 function render() {
+  renderLighting();
   for (const section of Object.keys(ROWS)) {
     const body = document.getElementById(section);
     body.textContent = '';
@@ -253,6 +374,13 @@ const LOCAL = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(document.locat
 function collect() {
   const out = JSON.parse(JSON.stringify(config));
   delete out.open_window; // only the button below asks for a window
+  const lighting = {};
+  document.querySelectorAll('#lighting .lrow').forEach(row => {
+    const l = row.collect();
+    if (l) lighting[row.dataset.key] = l;
+  });
+  if (Object.keys(lighting).length) out.lighting = lighting;
+  else delete out.lighting;
   let ok = true;
   document.querySelectorAll('input').forEach(el => el.classList.remove('bad'));
   for (const section of Object.keys(ROWS)) {

@@ -1,9 +1,11 @@
 package service
 
 import (
+	"encoding/json"
 	"log"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"time"
 
@@ -92,16 +94,32 @@ const settingsPoll = 2 * time.Second
 // the plugin doesn't touch the devices on its own. A failed write is retried after a minute.
 func (s *Server) RunSettings(stop <-chan struct{}, path string) {
 	owner := UIOwner(filepath.Dir(path))
-	runSettings(stop, path, settingsPoll, s.rangeTargets, func() error { return launchWindow(owner) })
+	runSettings(stop, path, settingsPoll, settingsDeps{
+		targets:       s.rangeTargets,
+		openWindow:    func() error { return launchWindow(owner) },
+		setPageOwned:  s.setPageOwned,
+		applyLighting: s.applyPageLighting,
+	})
+}
+
+// settingsDeps is what the settings loop acts on (separate for tests).
+type settingsDeps struct {
+	targets    func() []rangeTarget
+	openWindow func() error
+	// setPageOwned tells the plugin which outputs the settings page controls.
+	setPageOwned func(owned map[string]bool)
+	// applyLighting applies one output's page-set mode and colours.
+	applyLighting func(key string, l aqua.OutputLighting) error
 }
 
 // windowRequestMaxAge: a window request older than this (e.g. one saved while the plugin
 // wasn't running) is dropped instead of opening a window long after the click.
 const windowRequestMaxAge = time.Minute
 
-func runSettings(stop <-chan struct{}, path string, poll time.Duration, targets func() []rangeTarget, openWindow func() error) {
+func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settingsDeps) {
 	known := map[string][2]float64{}  // what each device has, as far as we know
 	retryAt := map[string]time.Time{} // failed writes and reads wait until then
+	applied := map[string]string{}    // page-set lighting last applied per output, as JSON
 	var lastMod time.Time
 	var cur aqua.Settings
 	for first := true; ; first = false {
@@ -123,16 +141,17 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, targets 
 			}
 			cur, lastMod = st, fi.ModTime()
 			if cur.OpenWindow != 0 {
-				handleWindowRequest(path, cur.OpenWindow, openWindow)
+				handleWindowRequest(path, cur.OpenWindow, d.openWindow)
 				cur.OpenWindow = 0
 				if fi, err := os.Stat(path); err == nil {
 					lastMod = fi.ModTime() // our own clearing write isn't a change from the page
 				}
 			}
 		}
+		applyPageLighting(cur, applied, retryAt, d)
 		var fill []rangeTarget
 		var fillVals [][2]float64
-		for _, t := range targets() {
+		for _, t := range d.targets() {
 			if time.Now().Before(retryAt[t.key]) {
 				continue
 			}
@@ -204,5 +223,45 @@ func handleWindowRequest(path string, at int64, openWindow func() error) {
 	})
 	if err != nil {
 		log.Printf("settings window: clearing the request: %v", err)
+	}
+}
+
+// applyPageLighting tells the plugin which outputs the page controls and applies any page-set
+// lighting that changed since it was last applied (all of it, the first time).
+func applyPageLighting(cur aqua.Settings, applied map[string]string, retryAt map[string]time.Time, d settingsDeps) {
+	valid := cur.Lighting
+	if err := aqua.ValidateLighting(cur.Lighting); err != nil {
+		log.Printf("settings: %v (ignoring the page's lighting)", err)
+		valid = nil
+	}
+	owned := map[string]bool{}
+	for key := range valid {
+		owned[key] = true
+	}
+	d.setPageOwned(owned)
+	for key := range applied {
+		if !owned[key] {
+			delete(applied, key) // back to CoolerControl; applied again if the page takes it back
+		}
+	}
+	keys := make([]string, 0, len(valid))
+	for key := range valid {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		l := valid[key]
+		b, _ := json.Marshal(l)
+		rk := "lighting/" + key
+		if applied[key] == string(b) || time.Now().Before(retryAt[rk]) {
+			continue
+		}
+		if err := d.applyLighting(key, l); err != nil {
+			log.Printf("settings: lighting %s: %v (retrying in a minute)", key, err)
+			retryAt[rk] = time.Now().Add(time.Minute)
+			continue
+		}
+		applied[key] = string(b)
+		log.Printf("settings: lighting %s -> %s %v (set on the aquapx page)", key, l.Mode, l.Colors)
 	}
 }

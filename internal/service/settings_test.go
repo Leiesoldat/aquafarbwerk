@@ -66,9 +66,9 @@ func TestRunSettingsFillsThenApplies(t *testing.T) {
 	ls := &fakeRange{val: [2]float64{0, 2500}}
 	stop := make(chan struct{})
 	defer close(stop)
-	go runSettings(stop, path, 20*time.Millisecond, func() []rangeTarget {
+	go runSettings(stop, path, 20*time.Millisecond, testDeps(func() []rangeTarget {
 		return []rangeTarget{pump.target("d5pump"), ls.target("leakshield")}
-	}, func() error { return nil })
+	}, nil))
 
 	waitFor(t, "the ranges to be filled in", func() bool {
 		s, _ := aqua.LoadSettings(path)
@@ -108,7 +108,7 @@ func TestRunSettingsAppliesAtStart(t *testing.T) {
 	ls := &fakeRange{val: [2]float64{0, 1000}}
 	stop := make(chan struct{})
 	defer close(stop)
-	go runSettings(stop, path, 20*time.Millisecond, func() []rangeTarget { return []rangeTarget{ls.target("leakshield")} }, func() error { return nil })
+	go runSettings(stop, path, 20*time.Millisecond, testDeps(func() []rangeTarget { return []rangeTarget{ls.target("leakshield")} }, nil))
 	waitFor(t, "the range to be applied", func() bool { v, _ := ls.get(); return v == [2]float64{0, 20} })
 }
 
@@ -125,12 +125,12 @@ func TestRunSettingsWindowRequest(t *testing.T) {
 	opened := 0
 	stop := make(chan struct{})
 	defer close(stop)
-	go runSettings(stop, path, 20*time.Millisecond, func() []rangeTarget { return nil }, func() error {
+	go runSettings(stop, path, 20*time.Millisecond, testDeps(func() []rangeTarget { return nil }, func() error {
 		mu.Lock()
 		opened++
 		mu.Unlock()
 		return nil
-	})
+	}))
 	count := func() int { mu.Lock(); defer mu.Unlock(); return opened }
 	waitFor(t, "the stale request to be cleared", func() bool {
 		s, _ := aqua.LoadSettings(path)
@@ -159,5 +159,91 @@ func TestRunSettingsWindowRequest(t *testing.T) {
 	}
 	if s, _ := aqua.LoadSettings(path); s.Blend["d5pump"] != [2]float64{25, 60} {
 		t.Fatalf("clearing the request lost the ranges: %+v", s)
+	}
+}
+
+// testDeps fills in no-op lighting hooks.
+func testDeps(targets func() []rangeTarget, openWindow func() error) settingsDeps {
+	if openWindow == nil {
+		openWindow = func() error { return nil }
+	}
+	return settingsDeps{
+		targets:       targets,
+		openWindow:    openWindow,
+		setPageOwned:  func(map[string]bool) {},
+		applyLighting: func(string, aqua.OutputLighting) error { return nil },
+	}
+}
+
+// Page-set lighting: applied once per change, owned outputs reported, an output taken back
+// by CoolerControl dropped, and invalid lighting ignored as a whole.
+func TestRunSettingsPageLighting(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	var mu sync.Mutex
+	var applies []string
+	owned := map[string]bool{}
+	d := testDeps(func() []rangeTarget { return nil }, nil)
+	d.setPageOwned = func(o map[string]bool) { mu.Lock(); owned = o; mu.Unlock() }
+	d.applyLighting = func(key string, l aqua.OutputLighting) error {
+		mu.Lock()
+		applies = append(applies, key+" "+l.Mode)
+		mu.Unlock()
+		return nil
+	}
+	set := func(l map[string]aqua.OutputLighting) {
+		time.Sleep(20 * time.Millisecond)
+		if err := aqua.UpdateSettings(path, func(s *aqua.Settings) error { s.Lighting = l; return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := func() ([]string, map[string]bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), applies...), owned
+	}
+	set(map[string]aqua.OutputLighting{
+		"fw1":    {Mode: "cputemp", Colors: []string{"#0000ff", "#ff0000"}},
+		"d5pump": {Mode: "static", Colors: []string{"#00ff00"}},
+	})
+	stop := make(chan struct{})
+	defer close(stop)
+	go runSettings(stop, path, 20*time.Millisecond, d)
+	waitFor(t, "both outputs applied", func() bool { a, _ := state(); return len(a) == 2 })
+	if _, o := state(); !o["fw1"] || !o["d5pump"] || o["leakshield"] {
+		t.Fatalf("owned = %v", o)
+	}
+
+	// Change one output, hand the other back to CoolerControl.
+	set(map[string]aqua.OutputLighting{"fw1": {Mode: "gputemp", Colors: []string{"#0000ff", "#ff0000"}}})
+	waitFor(t, "the change applied", func() bool { a, _ := state(); return len(a) == 3 })
+	time.Sleep(100 * time.Millisecond)
+	a, o := state()
+	if len(a) != 3 || a[2] != "fw1 gputemp" {
+		t.Fatalf("applies = %v", a)
+	}
+	if o["d5pump"] || !o["fw1"] {
+		t.Fatalf("owned after handing d5pump back = %v", o)
+	}
+
+	// Invalid lighting (wrong colour count) is ignored as a whole: nothing owned or applied.
+	set(map[string]aqua.OutputLighting{"fw2": {Mode: "cputemp", Colors: []string{"#0000ff"}}})
+	waitFor(t, "nothing owned", func() bool { _, o := state(); return len(o) == 0 })
+	if a, _ := state(); len(a) != 3 {
+		t.Fatalf("invalid lighting applied: %v", a)
+	}
+}
+
+func TestOutputKeyRoutes(t *testing.T) {
+	for _, o := range aqua.Outputs() {
+		d, c, ok := outputRoute(o.Key)
+		if !ok || outputKey(d, c) != o.Key {
+			t.Errorf("%s: route %s/%s doesn't map back", o.Key, d, c)
+		}
+	}
+	if k := outputKey(fwID, "Rgb Output 2"); k != "fw2" {
+		t.Errorf("title-cased Farbwerk channel -> %q, want fw2", k)
+	}
+	if k := outputKey(fwID, fwAllChannel); k != "" {
+		t.Errorf("Farbwerk All -> %q, want none", k)
 	}
 }

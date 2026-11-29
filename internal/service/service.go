@@ -56,6 +56,11 @@ type Server struct {
 	brightMu   sync.Mutex
 	pumpBright int
 
+	// pageOwned: the outputs (aqua.Outputs keys) whose lighting is set on aquapx's settings
+	// page; CoolerControl's lighting requests for them are ignored. Guarded by pageMu.
+	pageMu    sync.Mutex
+	pageOwned map[string]bool
+
 	// blends is the running Blend loop per output ("leakshield", "d5pump", "d5rgbpx");
 	// guarded by loopMu.
 	blends map[string]*loop
@@ -533,6 +538,10 @@ func (s *Server) FixedDuty(_ context.Context, req *dsv1.FixedDutyRequest) (*dsv1
 // Lighting applies a lighting mode and its colours from the CoolerControl UI to one output.
 // Errors are logged here as well as returned: CoolerControl shows them only in its own log.
 func (s *Server) Lighting(ctx context.Context, req *dsv1.LightingRequest) (*dsv1.LightingResponse, error) {
+	if key := outputKey(req.GetDeviceId(), req.GetChannelId()); key != "" && s.isPageOwned(key) {
+		log.Printf("lighting: %s is set on the aquapx settings page; ignoring CoolerControl's %s", key, req.GetSetting().GetMode())
+		return &dsv1.LightingResponse{}, nil
+	}
 	resp, err := s.lighting(ctx, req)
 	if err != nil {
 		log.Printf("lighting: device=%s channel=%s mode=%s failed: %v", req.GetDeviceId(), req.GetChannelId(), req.GetSetting().GetMode(), err)
