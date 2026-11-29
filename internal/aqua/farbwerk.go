@@ -92,7 +92,6 @@ const (
 	FwModeRotating  = 0x0a // rotating colour change
 )
 
-// Farbwerk is an open connection to the Farbwerk's HID interface.
 // fwDevice is the part of a HID handle the Farbwerk code uses (*ghid.Device; a fake in tests).
 type fwDevice interface {
 	GetFeatureReport(p []byte) (int, error)
@@ -107,10 +106,10 @@ type fwBatch struct {
 	err  error
 }
 
+// Farbwerk is an open connection to the Farbwerk's HID interface.
 type Farbwerk struct {
-	dev    fwDevice
-	NoSave bool
-	mu     sync.Mutex // serialises feature/output report traffic on the handle
+	dev fwDevice
+	mu  sync.Mutex // serialises feature/output report traffic on the handle
 
 	// ConfigPath overrides FarbwerkConfigPath (tests). Source is where the last config read
 	// came from: "device", "saved" or "template".
@@ -165,7 +164,7 @@ func (f *Farbwerk) Close() error {
 // sensor report, and aquasuite never reads it at all. So a read is retried a few times; if it
 // still fails, the copy saved after every write (FarbwerkConfigPath) is used, or the built-in
 // template the first time (fwTemplateHex). After fwMaxReadFails failed calls in a row the
-// device isn't asked again.
+// device isn't asked for fwReadRetryAfter (it may need a USB reset meanwhile).
 func (f *Farbwerk) readConfig() ([]byte, error) {
 	if f.readFails >= fwMaxReadFails && time.Since(f.readGaveUp) >= fwReadRetryAfter {
 		f.readFails = 0 // try the device again: it may have been reset
@@ -263,9 +262,6 @@ func (f *Farbwerk) writeConfig(cfg []byte) error {
 		if err := saveFile(p, []byte(hex.EncodeToString(cfg)+"\n")); err != nil {
 			log.Printf("farbwerk: couldn't save config copy to %s: %v", p, err)
 		}
-	}
-	if f.NoSave {
-		return nil
 	}
 	_, err = f.dev.Write(fwSaveReport)
 	f.lastSave = time.Now()
@@ -382,8 +378,8 @@ var (
 // fwEnsureRange sets a default gradient range on the block at o if its range is empty or
 // backwards (to <= from). A valid range set in aquasuite is kept.
 func fwEnsureRange(cfg []byte, o int, mode string) {
-	from := fwGet16(cfg, o+fwOffFromTemp)
-	to := fwGet16(cfg, o+fwOffToTemp)
+	from := get16(cfg, o+fwOffFromTemp)
+	to := get16(cfg, o+fwOffToTemp)
 	if to > from {
 		return
 	}
@@ -391,8 +387,8 @@ func fwEnsureRange(cfg []byte, o int, mode string) {
 	if mode == "cputemp" || mode == "gputemp" || mode == "static" || mode == "off" {
 		r = fwRangeHost
 	}
-	fwPut16(cfg, o+fwOffFromTemp, uint16(r[0]*100))
-	fwPut16(cfg, o+fwOffToTemp, uint16(r[1]*100))
+	put16(cfg, o+fwOffFromTemp, uint16(r[0]*100))
+	put16(cfg, o+fwOffToTemp, uint16(r[1]*100))
 }
 
 // fwTempModes maps CoolerControl mode names to Farbwerk temperature modes. Software sensor 1
@@ -528,21 +524,18 @@ func fwLevelOffs(n int) (int, int) {
 	return o + fwOffColor1 + 4, o + fwOffColor2 + 4
 }
 
-func fwGet16(b []byte, i int) uint16    { return uint16(b[i])<<8 | uint16(b[i+1]) }
-func fwPut16(b []byte, i int, v uint16) { b[i], b[i+1] = byte(v>>8), byte(v) }
-
 // fwAllOff zeroes every output's colour brightness, keeping modes, hues and saturations, and
 // returns the levels it replaced. lit reports whether any output was lit; if none was (already
 // off), the caller should keep its previous snapshot rather than saving zeros.
 func fwAllOff(cfg []byte) (saved FarbwerkLevels, lit bool) {
 	for n := 1; n <= fwOutputs; n++ {
 		a, b := fwLevelOffs(n)
-		saved[n-1] = [2]uint16{fwGet16(cfg, a), fwGet16(cfg, b)}
+		saved[n-1] = [2]uint16{get16(cfg, a), get16(cfg, b)}
 		if saved[n-1][0] != 0 || saved[n-1][1] != 0 {
 			lit = true
 		}
-		fwPut16(cfg, a, 0)
-		fwPut16(cfg, b, 0)
+		put16(cfg, a, 0)
+		put16(cfg, b, 0)
 	}
 	return saved, lit
 }
@@ -552,15 +545,15 @@ func fwAllOff(cfg []byte) (saved FarbwerkLevels, lit bool) {
 func fwAllOn(cfg []byte, snap *FarbwerkLevels) {
 	for n := 1; n <= fwOutputs; n++ {
 		a, b := fwLevelOffs(n)
-		if fwGet16(cfg, a) != 0 || fwGet16(cfg, b) != 0 {
+		if get16(cfg, a) != 0 || get16(cfg, b) != 0 {
 			continue
 		}
 		lv := [2]uint16{fwScale, fwScale}
 		if snap != nil && (snap[n-1][0] != 0 || snap[n-1][1] != 0) {
 			lv = snap[n-1]
 		}
-		fwPut16(cfg, a, lv[0])
-		fwPut16(cfg, b, lv[1])
+		put16(cfg, a, lv[0])
+		put16(cfg, b, lv[1])
 	}
 }
 
@@ -713,8 +706,8 @@ func (f *Farbwerk) SetRange(n int, from, to float64) error {
 		if err != nil {
 			return err
 		}
-		fwPut16(cfg, o+fwOffFromTemp, uint16(math.Round(from*100)))
-		fwPut16(cfg, o+fwOffToTemp, uint16(math.Round(to*100)))
+		put16(cfg, o+fwOffFromTemp, uint16(math.Round(from*100)))
+		put16(cfg, o+fwOffToTemp, uint16(math.Round(to*100)))
 		return nil
 	})
 }

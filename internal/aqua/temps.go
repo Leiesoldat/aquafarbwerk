@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -70,8 +71,26 @@ func CPUTemp() float64 {
 }
 
 // GPUTemp returns GPU 0's temperature (°C) from nvidia-smi, else the first amdgpu's edge
-// sensor, or NaN.
+// sensor, or NaN. Readings are cached for gpuTempTTL: nvidia-smi is a process spawn, and the
+// Farbwerk feed and every Blend: GPU Temp output ask for it.
 func GPUTemp() float64 {
+	gpuTempMu.Lock()
+	defer gpuTempMu.Unlock()
+	if time.Since(gpuTempAt) < gpuTempTTL {
+		return gpuTempVal
+	}
+	gpuTempVal, gpuTempAt = readGPUTemp(), time.Now()
+	return gpuTempVal
+}
+
+var (
+	gpuTempMu  sync.Mutex
+	gpuTempAt  time.Time
+	gpuTempVal float64
+	gpuTempTTL = 2 * time.Second
+)
+
+func readGPUTemp() float64 {
 	out, err := exec.Command("nvidia-smi", "-i", "0",
 		"--query-gpu=temperature.gpu", "--format=csv,noheader,nounits").Output()
 	if err == nil {
@@ -93,20 +112,14 @@ func FarbwerkSensors() [4]float64 {
 }
 
 // RunFarbwerkSensors feeds the Farbwerk's software sensors (FarbwerkSensors) once a second
-// until stop is closed, like aquasuite does. The GPU is queried every 5 s (nvidia-smi is a
-// process spawn); the CPU every second.
+// until stop is closed, like aquasuite does (GPUTemp is cached, so nvidia-smi runs at most
+// every couple of seconds).
 func RunFarbwerkSensors(f *Farbwerk, stop <-chan struct{}) {
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
-	gpu := GPUTemp()
-	var tick int
 	failing := false
 	for {
-		if tick%5 == 0 && tick > 0 {
-			gpu = GPUTemp()
-		}
-		tick++
-		temps := [4]float64{CPUTemp(), gpu, math.NaN(), FarbwerkSolidTemp}
+		temps := FarbwerkSensors()
 		if err := f.SetSoftwareSensors(temps); err != nil {
 			if !failing {
 				log.Printf("farbwerk: software sensors: %v (the Farbwerk may need a USB reset)", err)

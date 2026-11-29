@@ -222,7 +222,7 @@ func TestFarbwerkAllOffOn(t *testing.T) {
 	}
 	for n := 1; n <= fwOutputs; n++ {
 		a, b := fwLevelOffs(n)
-		if fwGet16(cfg, a) != 0 || fwGet16(cfg, b) != 0 {
+		if get16(cfg, a) != 0 || get16(cfg, b) != 0 {
 			t.Errorf("output %d still lit", n)
 		}
 	}
@@ -258,13 +258,13 @@ func TestFarbwerkAllOffOn(t *testing.T) {
 	cfg2 := fwCopy(base)
 	fwAllOff(cfg2)
 	a4, _ := fwLevelOffs(4)
-	fwPut16(cfg2, a4, 0x0123)
+	put16(cfg2, a4, 0x0123)
 	fwAllOn(cfg2, nil)
 	a1, b1 := fwLevelOffs(1)
-	if fwGet16(cfg2, a1) != fwScale || fwGet16(cfg2, b1) != fwScale {
+	if get16(cfg2, a1) != fwScale || get16(cfg2, b1) != fwScale {
 		t.Error("no snapshot: output 1 not at full brightness")
 	}
-	if fwGet16(cfg2, a4) != 0x0123 {
+	if get16(cfg2, a4) != 0x0123 {
 		t.Error("output 4, set after All off, was overwritten")
 	}
 }
@@ -304,19 +304,19 @@ func TestFarbwerkRangeAfterRotating(t *testing.T) {
 	fx, _ := loadFW(t)
 	o, _ := fwBlock(4)
 	rot := fx["rotating-1"]
-	if fwGet16(rot, o+fwOffToTemp) != 0 {
-		t.Fatalf("fixture: rotating gradient-to = %#x, want 0", fwGet16(rot, o+fwOffToTemp))
+	if get16(rot, o+fwOffToTemp) != 0 {
+		t.Fatalf("fixture: rotating gradient-to = %#x, want 0", get16(rot, o+fwOffToTemp))
 	}
 	got := fwCopy(rot)
 	if err := fwApply(got, 4, "cputemp", &[3]byte{0, 0, 255}, &[3]byte{255, 0, 0}); err != nil {
 		t.Fatal(err)
 	}
-	if f, to := fwGet16(got, o+fwOffFromTemp), fwGet16(got, o+fwOffToTemp); f != 3000 || to != 8000 {
+	if f, to := get16(got, o+fwOffFromTemp), get16(got, o+fwOffToTemp); f != 3000 || to != 8000 {
 		t.Errorf("cputemp after rotating: range %d-%d, want 3000-8000", f, to)
 	}
 	got = fwCopy(rot)
 	_ = fwApply(got, 4, "sensor1", &[3]byte{0, 0, 255}, nil)
-	if f, to := fwGet16(got, o+fwOffFromTemp), fwGet16(got, o+fwOffToTemp); f != 2000 || to != 5000 {
+	if f, to := get16(got, o+fwOffFromTemp), get16(got, o+fwOffToTemp); f != 2000 || to != 5000 {
 		t.Errorf("sensor1 after rotating: range %d-%d, want 2000-5000", f, to)
 	}
 	valid := fx["software-1"] // aquasuite's own 0-50 °C range

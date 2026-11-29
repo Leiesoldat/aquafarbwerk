@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -525,7 +526,7 @@ func runBlend(args []string) {
 		for _, s := range aqua.BlendSources {
 			v := s.Read()
 			r := "not found"
-			if v == v { // not NaN
+			if !math.IsNaN(v) {
 				r = fmt.Sprintf("%.1f %s", v, s.Unit)
 			}
 			fmt.Printf("%-10s %-12s now %-14s default range %g-%g\n", s.Name, s.Label, r, s.From, s.To)

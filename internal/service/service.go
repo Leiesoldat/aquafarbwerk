@@ -486,12 +486,10 @@ func (s *Server) Lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 			return nil, fmt.Errorf("unknown Farbwerk channel %q", req.GetChannelId())
 		}
 		var c1, c2 *[3]byte
-		cs := st.GetColors()
-		if len(cs) > 0 {
-			c1 = &[3]byte{byte(cs[0].GetR()), byte(cs[0].GetG()), byte(cs[0].GetB())}
-		}
-		if len(cs) > 1 {
-			c2 = &[3]byte{byte(cs[1].GetR()), byte(cs[1].GetG()), byte(cs[1].GetB())}
+		if cs := reqColours(st); len(cs) > 1 {
+			c1, c2 = &cs[0], &cs[1]
+		} else if len(cs) == 1 {
+			c1 = &cs[0]
 		}
 		if err := f.Apply(n, st.GetMode(), c1, c2); err != nil {
 			return nil, err
@@ -556,11 +554,7 @@ func (s *Server) Lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 		if l == nil {
 			return &dsv1.LightingResponse{}, nil
 		}
-		var cs [][3]byte
-		for _, c := range st.GetColors() {
-			cs = append(cs, [3]byte{byte(c.GetR()), byte(c.GetG()), byte(c.GetB())})
-		}
-		if err := l.ApplyLightingColors(st.GetMode(), cs); err != nil {
+		if err := l.ApplyLightingColors(st.GetMode(), reqColours(st)); err != nil {
 			return nil, err
 		}
 		return &dsv1.LightingResponse{}, nil
