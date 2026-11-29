@@ -8,7 +8,7 @@ CoolerControl's UI open. Start it from the app menu.
 ## Build (Fedora distrobox)
 
 ```
-sudo dnf install golang gcc webkit2gtk4.1-devel gtk3-devel
+sudo dnf install golang gcc-c++ webkit2gtk4.1-devel gtk3-devel
 ./build.sh
 ```
 
