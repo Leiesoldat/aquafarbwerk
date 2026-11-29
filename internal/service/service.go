@@ -71,6 +71,7 @@ const deviceWait = 30 * time.Second
 // loop is a running Blend or System Status goroutine.
 type loop struct {
 	stop, done chan struct{}
+	src        string // a Blend loop's source name ("cputemp", ...)
 }
 
 func startLoop(run func(stop <-chan struct{})) *loop {
@@ -242,6 +243,7 @@ func (s *Server) startBlend(output string, src aqua.BlendSource, cs [][3]byte, s
 	s.blends[output] = startLoop(func(stop <-chan struct{}) {
 		aqua.RunBlend(stop, output, src, cs, aqua.BlendStatePath(), time.Second, set)
 	})
+	s.blends[output].src = src.Name
 	s.loopMu.Unlock()
 	log.Printf("blend %s: following %s with %d colours", output, src.Name, len(cs))
 }

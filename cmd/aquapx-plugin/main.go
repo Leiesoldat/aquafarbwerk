@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"syscall"
 	"time"
@@ -93,6 +94,14 @@ func main() {
 	go func() {
 		time.Sleep(15 * time.Second)
 		svc.RunSettings(nil, aqua.SettingsPath())
+	}()
+
+	// The settings socket for aquapx's own settings windows (see service.ServeUI).
+	go func() {
+		dir := filepath.Dir(aqua.SettingsPath())
+		if err := svc.ServeUI(service.UISocketPath, aqua.SettingsPath(), service.UIOwner(dir)); err != nil {
+			log.Printf("settings socket: %v (settings windows won't connect)", err)
+		}
 	}()
 
 	log.Printf("aquapx device-service listening on %s", sock)

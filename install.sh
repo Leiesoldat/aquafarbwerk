@@ -31,6 +31,12 @@ fi
 install -d -m 0755 "$dest"
 install -m 0755 "$src/bin/aquapx-plugin" "$dest/aquapx-plugin"
 install -m 0644 "$src/manifest.toml" "$dest/manifest.toml"
+# The user allowed to use the settings socket (/run/aquapx-ui.sock) that aquapx's own
+# settings windows talk to: the user who ran sudo.
+if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+	id -u "$SUDO_USER" >"$dest/ui-owner"
+fi
+
 # The settings page CoolerControl shows for the plugin (Blend, sensor and Farbwerk ranges).
 install -d -m 0755 "$dest/ui"
 install -m 0644 "$src/ui/index.html" "$dest/ui/index.html"
