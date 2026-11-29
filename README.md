@@ -137,8 +137,9 @@ shows 80% green + 20% orange.
 ### System Status
 
 On the D5 Next pump ring, High Flow Next and LEAKSHIELD: **white when idle, orange when the
-first NVIDIA GPU (`nvidia-smi` GPU 0) averages 20% load or more**, matching coolerlink's iCUE
-fan effect. Without an NVIDIA GPU it stays white. Each device is in it independently: one loop
+GPU averages 20% load or more**, matching coolerlink's iCUE fan effect. The load comes from an
+AMD GPU (`gpu_busy_percent` of the amdgpu card with the most VRAM, so a discrete card wins over
+an integrated one), else NVIDIA GPU 0 (`nvidia-smi`). Without either it stays white. Each device is in it independently: one loop
 drives every device set to System Status, and choosing another mode on one device leaves the
 others in it. It writes only on an idle↔busy change, without saving to the device.
 

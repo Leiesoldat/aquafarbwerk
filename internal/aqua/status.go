@@ -2,6 +2,8 @@ package aqua
 
 import (
 	"log"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -21,10 +23,14 @@ var (
 // "busy". Matches the onset of coolerlink's load-proportional status rain.
 const StatusGPUThreshold = 20
 
-// gpuUtil returns NVIDIA GPU 0's utilisation (%) from nvidia-smi, or -1 if unavailable (no
-// NVIDIA GPU, or nvidia-smi not answering within nvidiaSMITimeout). It's the same signal
-// coolerlink's status rain keys off.
+// gpuUtil returns the GPU's utilisation (%), or -1 if unavailable: an AMD GPU's
+// gpu_busy_percent (the card with the most VRAM, so a discrete card wins over an integrated
+// one that the desktop keeps busy), else NVIDIA GPU 0 from nvidia-smi (if it answers within
+// nvidiaSMITimeout). It's the same signal coolerlink's status rain keys off.
 func gpuUtil() int {
+	if u := amdGPUBusy(); u >= 0 {
+		return u
+	}
 	out, err := nvidiaSMI("--query-gpu=utilization.gpu")
 	if err != nil {
 		return -1
@@ -34,6 +40,42 @@ func gpuUtil() int {
 		return -1
 	}
 	return n
+}
+
+// drmRoot is where the kernel lists GPUs (a var for tests).
+var drmRoot = "/sys/class/drm"
+
+// amdGPUBusy returns gpu_busy_percent of the amdgpu card with the most VRAM, or -1 if there's
+// no amdgpu card that reports it.
+func amdGPUBusy() int {
+	cards, _ := filepath.Glob(filepath.Join(drmRoot, "card[0-9]*", "device", "gpu_busy_percent"))
+	best, bestVRAM := -1, int64(-1)
+	for _, f := range cards {
+		dev := filepath.Dir(f)
+		if drv, err := os.Readlink(filepath.Join(dev, "driver")); err != nil || filepath.Base(drv) != "amdgpu" {
+			continue
+		}
+		busy, err := readInt(f)
+		if err != nil {
+			continue
+		}
+		vram, err := readInt(filepath.Join(dev, "mem_info_vram_total"))
+		if err != nil {
+			vram = 0
+		}
+		if vram > bestVRAM {
+			best, bestVRAM = int(busy), vram
+		}
+	}
+	return best
+}
+
+func readInt(path string) (int64, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
 }
 
 // smoothUtil folds one gpuUtil sample into an EMA (~3-4 samples of memory), mirroring
@@ -51,7 +93,7 @@ func smoothUtil(ema float64, u int) float64 {
 type StatusSetter func(r, g, b byte) error
 
 // RunStatusUntil drives the given outputs from GPU load until stop is closed: white when idle,
-// orange when GPU 0's smoothed load is at or above StatusGPUThreshold. It writes ONLY on an
+// orange when the GPU's smoothed load (see gpuUtil) is at or above StatusGPUThreshold. It writes ONLY on an
 // idle<->busy transition (a handful of writes an hour), and the setters skip the save report,
 // so status updates cause no EEPROM wear.
 func RunStatusUntil(stop <-chan struct{}, interval time.Duration, outs ...StatusSetter) {
