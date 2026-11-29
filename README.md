@@ -176,9 +176,9 @@ SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c70", GROUP="input", MODE="0660", TAG+="
   sensor once a second and writes the colour as a Single Colour **without saving** it to the
   device (like System Status), only when it visibly changes; it runs only while the plugin
   does. Water temperature and pump speed come from the D5 Next's kernel driver (the
-  LEAKSHIELD's doesn't expose pump speed), pressure (mbar) from the LEAKSHIELD's.
+  LEAKSHIELD's doesn't expose pump speed), pressure (mbar, default range 0–20) from the LEAKSHIELD's.
   - `aquapx blend sources` shows each source's current reading and default range;
-    `aquapx blend range leakshield|d5pump|d5rgbpx <from> <to>` sets an output's range
+    `sudo aquapx blend range leakshield|d5pump|d5rgbpx <from> <to>` sets an output's range
     (kept in `blend.json` in the plugin directory; the running plugin picks it up live).
 
 - **Farbwerk** (original, `0c70:f00a`, testing): the four RGB outputs as CoolerControl

@@ -35,7 +35,9 @@ var BlendSources = []BlendSource{
 	{"gputemp", "GPU Temp", "°C", 30, 80, GPUTemp},
 	{"water", "Water Temp", "°C", 20, 40, func() float64 { return hwmonLabelled("d5next", "temp", "coolant", 1000) }},
 	{"pumpspeed", "Pump Speed", "rpm", 1500, 5000, func() float64 { return hwmonLabelled("d5next", "fan", "pump", 1) }},
-	{"pressure", "Pressure", "mbar", 0, 1000, func() float64 { return hwmonLabelled("leakshield", "", "pressure", 1) }},
+	// The LEAKSHIELD driver reports pressure in thousandths of a mbar (raw 9500 = 9.5 mbar,
+	// checked against the user's loop).
+	{"pressure", "Pressure", "mbar", 0, 20, func() float64 { return hwmonLabelled("leakshield", "", "pressure", 1000) }},
 }
 
 // BlendSourceByName finds a source.
@@ -135,7 +137,13 @@ func SetBlendRange(path, output string, from, to float64) error {
 	defer blendFileMu.Unlock()
 	m[output] = [2]float64{from, to}
 	b, _ := json.MarshalIndent(m, "", "  ")
-	return saveFile(path, b)
+	if err := saveFile(path, b); err != nil {
+		if os.IsPermission(err) {
+			return fmt.Errorf("%w (the ranges file is in the plugin directory: run with sudo, e.g. sudo ~/.local/bin/aquapx blend range ...)", err)
+		}
+		return err
+	}
+	return nil
 }
 
 var blendOutputs = map[string]bool{"leakshield": true, "d5pump": true, "d5rgbpx": true}
