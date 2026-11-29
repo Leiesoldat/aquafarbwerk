@@ -1,8 +1,12 @@
 package service
 
 import (
+	"encoding/json"
+	"fmt"
 	"log"
 	"os"
+	"path/filepath"
+	"sort"
 	"strconv"
 	"time"
 
@@ -90,12 +94,92 @@ const settingsPoll = 2 * time.Second
 // running). After that, a range is written to its device only when the file changes it, so
 // the plugin doesn't touch the devices on its own. A failed write is retried after a minute.
 func (s *Server) RunSettings(stop <-chan struct{}, path string) {
-	runSettings(stop, path, settingsPoll, s.rangeTargets)
+	owner := UIOwner(filepath.Dir(path))
+	runSettings(stop, path, settingsPoll, settingsDeps{
+		targets:    s.rangeTargets,
+		openWindow: func() error { return launchWindow(owner) },
+		fwOptions:  s.farbwerkOptions,
+		brightness: &brightnessTarget{
+			current:  s.cachedBrightness,
+			set:      s.setBrightness,
+			setOwned: s.setBrightnessOwned,
+		},
+		setPageOwned:  s.setPageOwned,
+		applyLighting: s.applyPageLighting,
+	})
 }
 
-func runSettings(stop <-chan struct{}, path string, poll time.Duration, targets func() []rangeTarget) {
-	known := map[string][2]float64{}  // what each device has, as far as we know
-	retryAt := map[string]time.Time{} // failed writes and reads wait until then
+// settingsDeps is what the settings loop acts on (separate for tests).
+type settingsDeps struct {
+	targets    func() []rangeTarget
+	openWindow func() error
+	// setPageOwned tells the plugin which outputs the settings page controls.
+	setPageOwned func(owned map[string]bool)
+	// applyLighting applies one output's page-set mode and colours.
+	applyLighting func(key string, l aqua.OutputLighting) error
+	// fwOptions returns the Farbwerk's options access, or nil while there's no Farbwerk.
+	fwOptions func() *optionsTarget
+	// brightness is the D5 Next's master brightness access (nil in tests that don't use it).
+	brightness *brightnessTarget
+}
+
+// brightnessTarget sets the D5 Next's master brightness from the settings.
+type brightnessTarget struct {
+	current  func() int          // the brightness as far as the plugin knows, -1 if unknown
+	set      func(pct int) error // writes it to the D5 Next
+	setOwned func(bool)          // the settings (not CoolerControl) control it
+}
+
+// optionsTarget reads and writes the Farbwerk outputs' options (strip type, fading).
+type optionsTarget struct {
+	read func() (map[string]aqua.FarbwerkOutputOptions, error)
+	set  func(key string, o aqua.FarbwerkOutputOptions) error
+}
+
+// farbwerkOptions is the optionsTarget for the open Farbwerk, if any.
+func (s *Server) farbwerkOptions() *optionsTarget {
+	f := s.getFW()
+	if f == nil {
+		return nil
+	}
+	return &optionsTarget{
+		read: func() (map[string]aqua.FarbwerkOutputOptions, error) {
+			outs, err := f.Read()
+			if err != nil {
+				return nil, err
+			}
+			m := map[string]aqua.FarbwerkOutputOptions{}
+			for i, o := range outs {
+				m[strconv.Itoa(i+1)] = aqua.FarbwerkOutputOptions{Strip: aqua.FarbwerkStripKey(o.StripType), Fading: o.Fading}
+			}
+			return m, nil
+		},
+		set: func(key string, o aqua.FarbwerkOutputOptions) error {
+			n, err := strconv.Atoi(key)
+			if err != nil {
+				return err
+			}
+			t, ok := aqua.FarbwerkStripTypes[o.Strip]
+			if !ok {
+				return fmt.Errorf("unknown strip type %q", o.Strip)
+			}
+			if err := f.SetStripType(n, t); err != nil {
+				return err
+			}
+			return f.SetFading(n, o.Fading)
+		},
+	}
+}
+
+// windowRequestMaxAge: a window request older than this (e.g. one saved while the plugin
+// wasn't running) is dropped instead of opening a window long after the click.
+const windowRequestMaxAge = time.Minute
+
+func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settingsDeps) {
+	known := map[string][2]float64{}                    // what each device has, as far as we know
+	retryAt := map[string]time.Time{}                   // failed writes and reads wait until then
+	applied := map[string]string{}                      // page-set lighting last applied per output, as JSON
+	var knownOpts map[string]aqua.FarbwerkOutputOptions // the Farbwerk's options, once read
 	var lastMod time.Time
 	var cur aqua.Settings
 	for first := true; ; first = false {
@@ -116,10 +200,29 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, targets 
 				continue
 			}
 			cur, lastMod = st, fi.ModTime()
+			if cur.OpenWindow != 0 {
+				handleWindowRequest(path, cur.OpenWindow, d.openWindow)
+				cur.OpenWindow = 0
+				if fi, err := os.Stat(path); err == nil {
+					lastMod = fi.ModTime() // our own clearing write isn't a change from the page
+				}
+			}
+		}
+		applyPageLighting(cur, applied, retryAt, d)
+		applyBrightness(cur, retryAt, d.brightness)
+		if d.fwOptions != nil {
+			if t := d.fwOptions(); t != nil {
+				if st, changed := syncFarbwerkOptions(path, cur, &knownOpts, retryAt, t); changed {
+					cur = st
+					if fi, err := os.Stat(path); err == nil {
+						lastMod = fi.ModTime()
+					}
+				}
+			}
 		}
 		var fill []rangeTarget
 		var fillVals [][2]float64
-		for _, t := range targets() {
+		for _, t := range d.targets() {
 			if time.Now().Before(retryAt[t.key]) {
 				continue
 			}
@@ -169,4 +272,165 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, targets 
 			}
 		}
 	}
+}
+
+// handleWindowRequest opens the settings window for a fresh request and clears the request.
+func handleWindowRequest(path string, at int64, openWindow func() error) {
+	age := time.Since(time.UnixMilli(at))
+	if age < windowRequestMaxAge && age > -windowRequestMaxAge {
+		if err := openWindow(); err != nil {
+			log.Printf("settings window: %v", err)
+		} else {
+			log.Printf("settings window: opened")
+		}
+	} else {
+		log.Printf("settings window: ignoring a request from %v ago", age.Round(time.Second))
+	}
+	err := aqua.UpdateSettings(path, func(st *aqua.Settings) error {
+		if st.OpenWindow == at {
+			st.OpenWindow = 0
+		}
+		return nil
+	})
+	if err != nil {
+		log.Printf("settings window: clearing the request: %v", err)
+	}
+}
+
+// applyPageLighting tells the plugin which outputs the page controls and applies any page-set
+// lighting that changed since it was last applied (all of it, the first time).
+func applyPageLighting(cur aqua.Settings, applied map[string]string, retryAt map[string]time.Time, d settingsDeps) {
+	valid := cur.Lighting
+	if err := aqua.ValidateLighting(cur.Lighting); err != nil {
+		log.Printf("settings: %v (ignoring the page's lighting)", err)
+		valid = nil
+	}
+	owned := map[string]bool{}
+	for key := range valid {
+		owned[key] = true
+	}
+	d.setPageOwned(owned)
+	for key := range applied {
+		if !owned[key] {
+			delete(applied, key) // back to CoolerControl; applied again if the page takes it back
+		}
+	}
+	keys := make([]string, 0, len(valid))
+	for key := range valid {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		l := valid[key]
+		b, _ := json.Marshal(l)
+		rk := "lighting/" + key
+		if applied[key] == string(b) || time.Now().Before(retryAt[rk]) {
+			continue
+		}
+		apply := l
+		if l.Off {
+			apply = aqua.OutputLighting{Mode: "off"}
+		}
+		if err := d.applyLighting(key, apply); err != nil {
+			log.Printf("settings: lighting %s: %v (retrying in a minute)", key, err)
+			retryAt[rk] = time.Now().Add(time.Minute)
+			continue
+		}
+		applied[key] = string(b)
+		if l.Off {
+			log.Printf("settings: lighting %s -> off (keeping %s %v for when it's on)", key, l.Mode, l.Colors)
+		} else {
+			log.Printf("settings: lighting %s -> %s %v (set on the aquapx page)", key, l.Mode, l.Colors)
+		}
+	}
+}
+
+// syncFarbwerkOptions does for the Farbwerk options what the loop does for ranges: read them
+// once, record those the file lacks, and write the ones the file changes. It returns the
+// settings as saved when it recorded options.
+func syncFarbwerkOptions(path string, cur aqua.Settings, known *map[string]aqua.FarbwerkOutputOptions,
+	retryAt map[string]time.Time, t *optionsTarget) (aqua.Settings, bool) {
+	const rk = "farbwerk-options"
+	if time.Now().Before(retryAt[rk]) {
+		return cur, false
+	}
+	if *known == nil {
+		m, err := t.read()
+		if err != nil {
+			log.Printf("settings: reading the Farbwerk options: %v (retrying in a minute)", err)
+			retryAt[rk] = time.Now().Add(time.Minute)
+			return cur, false
+		}
+		*known = m
+	}
+	var missing []string
+	for key, have := range *known {
+		want, ok := cur.FarbwerkOptions[key]
+		switch {
+		case !ok:
+			missing = append(missing, key)
+		case want == have:
+		case !validStrip(want.Strip):
+			// the page and window only offer known strip types; a bad hand edit is ignored
+		default:
+			if err := t.set(key, want); err != nil {
+				log.Printf("settings: Farbwerk output %s options: %v (retrying in a minute)", key, err)
+				retryAt[rk] = time.Now().Add(time.Minute)
+				return cur, false
+			}
+			log.Printf("settings: Farbwerk output %s -> strip %s, fading %v", key, want.Strip, want.Fading)
+			(*known)[key] = want
+		}
+	}
+	if len(missing) == 0 {
+		return cur, false
+	}
+	err := aqua.UpdateSettings(path, func(st *aqua.Settings) error {
+		if st.FarbwerkOptions == nil {
+			st.FarbwerkOptions = map[string]aqua.FarbwerkOutputOptions{}
+		}
+		for _, key := range missing {
+			if _, ok := st.FarbwerkOptions[key]; !ok {
+				st.FarbwerkOptions[key] = (*known)[key]
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		log.Printf("settings: recording the Farbwerk options: %v", err)
+		return cur, false
+	}
+	st, err := aqua.LoadSettings(path)
+	if err != nil {
+		return cur, false
+	}
+	return st, true
+}
+
+func validStrip(name string) bool {
+	_, ok := aqua.FarbwerkStripTypes[name]
+	return ok
+}
+
+// applyBrightness writes the settings' D5 Next brightness when it differs from what the D5 Next
+// has, and tells the plugin whether the settings or CoolerControl control it.
+func applyBrightness(cur aqua.Settings, retryAt map[string]time.Time, t *brightnessTarget) {
+	if t == nil {
+		return
+	}
+	if cur.D5Brightness == nil {
+		t.setOwned(false)
+		return
+	}
+	t.setOwned(true)
+	want := *cur.D5Brightness
+	if want < 0 || want > 100 || want == t.current() || time.Now().Before(retryAt["d5-brightness"]) {
+		return
+	}
+	if err := t.set(want); err != nil {
+		log.Printf("settings: D5 Next brightness %d%%: %v (retrying in a minute)", want, err)
+		retryAt["d5-brightness"] = time.Now().Add(time.Minute)
+		return
+	}
+	log.Printf("settings: D5 Next brightness -> %d%% (set in the settings window)", want)
 }

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"os"
@@ -61,6 +62,37 @@ func effectColour(args []string, i int) [3]byte {
 
 func main() {
 	args := os.Args[1:]
+	if len(args) == 1 && args[0] == "ui-modes" {
+		// The outputs and their modes as JSON, for the settings page (install.sh writes it to
+		// the plugin's ui/modes.json).
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(aqua.Outputs()); err != nil {
+			fatal(err)
+		}
+		return
+	}
+	if len(args) == 2 && args[0] == "ui-page" {
+		// The settings page with the outputs and their modes filled in (install.sh installs
+		// this as the plugin's ui/index.html): a plugin page is sandboxed, so it gets the
+		// list in the page rather than fetching it.
+		tmpl, err := os.ReadFile(args[1])
+		if err != nil {
+			fatal(err)
+		}
+		b, err := json.Marshal(aqua.Outputs())
+		if err != nil {
+			fatal(err)
+		}
+		const marker = "/*AQUAPX_OUTPUTS*/null"
+		if !strings.Contains(string(tmpl), marker) {
+			fatal(fmt.Errorf("%s has no %s marker", args[1], marker))
+		}
+		// JSON inside a <script>: escape "<" so the data can't end the script element.
+		js := strings.ReplaceAll(string(b), "<", `<`)
+		fmt.Print(strings.Replace(string(tmpl), marker, js, 1))
+		return
+	}
 	if len(args) < 2 || (args[0] != "d5" && args[0] != "hfn" && args[0] != "ls" && args[0] != "fw" && args[0] != "blend") {
 		usage()
 	}

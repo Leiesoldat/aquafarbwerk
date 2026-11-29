@@ -39,7 +39,9 @@ fi
 
 # The settings page CoolerControl shows for the plugin (Blend, sensor and Farbwerk ranges).
 install -d -m 0755 "$dest/ui"
-install -m 0644 "$src/ui/index.html" "$dest/ui/index.html"
+# The page gets the outputs and their lighting modes (from the code) filled in by the CLI.
+"$src/bin/aquapx" ui-page "$src/ui/index.html" >"$dest/ui/index.html"
+chmod 0644 "$dest/ui/index.html"
 if [ "$cli_user" = root ]; then
 	install -d -m 0755 "$cli_dest"
 	install -m 0755 "$src/bin/aquapx" "$cli_dest/aquapx"

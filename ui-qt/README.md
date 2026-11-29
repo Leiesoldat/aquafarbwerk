@@ -1,0 +1,74 @@
+# aquapx settings (Qt6 window)
+
+A standalone Qt6 window for all of aquapx's settings, with a tab per device: **D5 Next** (Pump ring, RGBpx LED), **LEAKSHIELD** and **Farbwerk** (RGB
+Output 1-4). Every output has the same panel:
+
+- **Mode and colours** (applied while **Set mode and colours here** is on; CoolerControl's
+  lighting setting for that output is then ignored): a colour wheel, R/G/B in %, hex, a palette
+  and a brightness bar. Modes with several colours (Farbwerk temperature modes, Blend, colour
+  gradient) show them as numbered handles on the ring around the wheel, joined by the gradient
+  with arrows for its direction: click a handle to edit that colour, drag it round the ring to
+  change its hue.
+- **The mode's range**, with a bar showing the live reading: the Farbwerk temperature range,
+  the Blend range (or the sensor's default) or the on-device sensor range.
+- **Farbwerk outputs**: strip type and the fading effect.
+- **D5 Next RGBpx LED** follows aquasuite's layout: a header with the effect's name, an LED
+  preview (an approximation of the effect) and a gear menu to choose the effect; **Data source
+  +** to make the colour follow the water temperature (the D5 Next's own sensor modes) or a
+  Blend; Speed, Colour range and Reverse direction (shown, not decoded yet); and below, the
+  **Strips** switch (off is black; the mode and colours are kept) and the D5 Next's
+  **brightness** (it dims the pump ring too; setting it here overrides CoolerControl's D5 Next
+  Brightness channel until you press "Let CoolerControl set it").
+- **Copy settings from** another output of the same device (Farbwerk outputs from each other;
+  the D5 Next's pump ring and RGBpx LED from each other).
+
+Like aquasuite, changes apply on their own about 2 seconds after your last edit (the plugin
+then writes them to the device within a couple of seconds, with the save report); **Reload**
+reads the settings from the plugin again.
+
+Refresh speed, low-pass filter and optimised colours (Farbwerk) and effect speed/direction
+aren't decoded yet.
+
+The window talks to the plugin over the settings socket `/run/aquapx-ui.sock`, so it works
+without CoolerControl's UI open.
+
+## Build (Fedora distrobox)
+
+```
+sudo dnf install cmake gcc-c++ qt6-qtbase-devel
+cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+```
+
+## Install
+
+Export it from the distrobox so it runs with the container's Qt:
+
+```
+# inside the distrobox, in this directory:
+distrobox-export --bin "$(pwd)/build/aquapx-settings-qt" --export-path ~/.local/bin
+cp aquapx-settings-qt.desktop ~/.local/share/applications/
+```
+
+The plugin must be installed with `sudo bash install.sh` from your user account: that records
+your uid in the plugin directory (`ui-owner`), and the plugin makes the socket yours. The
+window finds the socket at `/run/aquapx-ui.sock`, or `/run/host/run/aquapx-ui.sock` inside a
+distrobox (override with `AQUAPX_UI_SOCKET`).
+
+## Opening it from CoolerControl
+
+aquapx's plugin page in CoolerControl has an **Open settings window** button (shown when
+CoolerControl is open on this computer). The page can't start programs, so the button saves a
+request in the plugin's `config.json`; the plugin, which watches that file, starts
+`~/.local/bin/aquapx-settings-qt` in your desktop session within about 2 seconds:
+
+```
+systemd-run --user --machine=<you>@ --collect ~/.local/bin/aquapx-settings-qt
+```
+
+Only that program, at that path, can be started this way. A request older than a minute (saved
+while the plugin wasn't running) is dropped. If nothing opens, check the plugin log:
+
+```
+journalctl -u cc-plugin-aquapx.service -b | grep "settings window"
+```

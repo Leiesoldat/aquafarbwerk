@@ -3,10 +3,10 @@ package aqua
 // LightingMode describes a lighting mode for CoolerControl's UI: how many base colours it
 // takes (0 for self-coloured effects like rainbow, 1 for a fixed/base colour).
 type LightingMode struct {
-	Name      string
-	Label     string
-	MinColors uint32
-	MaxColors uint32
+	Name      string `json:"name"`
+	Label     string `json:"label"`
+	MinColors uint32 `json:"min"`
+	MaxColors uint32 `json:"max"`
 }
 
 // LightingModes is the D5 Next's CoolerControl mode catalogue, in aquasuite's order. Effects

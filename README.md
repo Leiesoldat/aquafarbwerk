@@ -24,6 +24,26 @@ Sensors (temperatures, pump speed, pressure) keep coming from the kernel
 
 ## Install
 
+### From a release (no compiling)
+
+Download from the [releases](https://github.com/Leiesoldat/aquafarbwerk/releases):
+
+- **`aquapx-<version>-linux-x86_64.tar.gz`**: the CoolerControl plugin and the `aquapx` CLI.
+  Unpack it and, from the unpacked folder, run `sudo bash install.sh` as your normal user
+  (not from a root shell: the script installs the CLI and the settings socket for you).
+- **`aquapx-settings-<version>-x86_64.AppImage`**: the settings window. Put it in
+  `~/AppImages` (or let [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) manage
+  it there; it can keep it updated from the releases) or `~/Applications`, and make it
+  executable. The plugin page's **Open settings window** button finds it there.
+
+Built on Ubuntu 22.04, so they run on current Debian, Fedora (including Atomic desktops such
+as Bazzite) and Arch; every release's AppImage is started on Debian 12, Fedora and Arch before
+it's published. The AppImage doesn't need libfuse2. Like all AppImages it uses the system's
+OpenGL (libglvnd) and text libraries (harfbuzz, fontconfig), which every desktop has. It runs
+through X11 (XWayland on Wayland desktops).
+
+### From source
+
 Build both programs as your normal user, then install as root:
 
 ```
@@ -132,6 +152,15 @@ shows 80% green + 20% orange.
   doesn't expose pump speed); pressure (mbar) from the LEAKSHIELD's.
 - Set each output's range on the [ranges page](#ranges-page) (picked up live).
   `aquapx blend sources` shows each reading and its default range.
+
+### Settings page: lighting
+
+The same page (the plugins list → aquapx) can also set an output's mode and colours: tick **Set
+here** for the output, pick the mode and its colours, and save. While it's ticked, the plugin
+ignores CoolerControl's lighting setting for that output, so CoolerControl's own lighting panel
+keeps showing its old setting. Untick it to hand the output back to CoolerControl (the output
+keeps the page's colours until you change it there). The modes are the same as in CoolerControl;
+the list is filled into the page by `install.sh` (`aquapx ui-page`).
 
 ### Ranges page
 

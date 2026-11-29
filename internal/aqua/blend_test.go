@@ -131,3 +131,26 @@ func TestBlendRangesLegacyFile(t *testing.T) {
 		t.Fatalf("ranges after a change: %v", m)
 	}
 }
+
+func TestOutputModeKinds(t *testing.T) {
+	want := map[string]map[string][2]string{
+		"d5pump":     {"blend-cputemp": {"blend", "cputemp"}, "water-bright": {"sensor", "water"}, "static": {"", ""}},
+		"leakshield": {"pressure-gradient": {"sensor", "pressure"}, "pumpspeed-bar": {"sensor", "pumpspeed"}},
+		"fw2":        {"gputemp": {"temp", "gputemp"}, "sensor3": {"temp", "fwsensor3"}, "rotating": {"", ""}},
+	}
+	for _, o := range Outputs() {
+		for _, m := range o.Modes {
+			if w, ok := want[o.Key][m.Name]; ok {
+				if m.Kind != w[0] || m.Source != w[1] {
+					t.Errorf("%s/%s: kind %q source %q, want %q %q", o.Key, m.Name, m.Kind, m.Source, w[0], w[1])
+				}
+				delete(want[o.Key], m.Name)
+			}
+		}
+	}
+	for k, rest := range want {
+		if len(rest) > 0 {
+			t.Errorf("%s: modes not found: %v", k, rest)
+		}
+	}
+}

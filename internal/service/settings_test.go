@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -65,9 +66,9 @@ func TestRunSettingsFillsThenApplies(t *testing.T) {
 	ls := &fakeRange{val: [2]float64{0, 2500}}
 	stop := make(chan struct{})
 	defer close(stop)
-	go runSettings(stop, path, 20*time.Millisecond, func() []rangeTarget {
+	go runSettings(stop, path, 20*time.Millisecond, testDeps(func() []rangeTarget {
 		return []rangeTarget{pump.target("d5pump"), ls.target("leakshield")}
-	})
+	}, nil))
 
 	waitFor(t, "the ranges to be filled in", func() bool {
 		s, _ := aqua.LoadSettings(path)
@@ -107,6 +108,245 @@ func TestRunSettingsAppliesAtStart(t *testing.T) {
 	ls := &fakeRange{val: [2]float64{0, 1000}}
 	stop := make(chan struct{})
 	defer close(stop)
-	go runSettings(stop, path, 20*time.Millisecond, func() []rangeTarget { return []rangeTarget{ls.target("leakshield")} })
+	go runSettings(stop, path, 20*time.Millisecond, testDeps(func() []rangeTarget { return []rangeTarget{ls.target("leakshield")} }, nil))
 	waitFor(t, "the range to be applied", func() bool { v, _ := ls.get(); return v == [2]float64{0, 20} })
+}
+
+// The page's "Open settings window" button: a fresh request opens the window once and is
+// cleared; a stale one (saved while the plugin wasn't running) is cleared without opening.
+func TestRunSettingsWindowRequest(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	stale := time.Now().Add(-10 * time.Minute).UnixMilli()
+	if err := os.WriteFile(path, []byte(fmt.Sprintf(`{"open_window":%d}`, stale)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	opened := 0
+	stop := make(chan struct{})
+	defer close(stop)
+	go runSettings(stop, path, 20*time.Millisecond, testDeps(func() []rangeTarget { return nil }, func() error {
+		mu.Lock()
+		opened++
+		mu.Unlock()
+		return nil
+	}))
+	count := func() int { mu.Lock(); defer mu.Unlock(); return opened }
+	waitFor(t, "the stale request to be cleared", func() bool {
+		s, _ := aqua.LoadSettings(path)
+		return s.OpenWindow == 0
+	})
+	if count() != 0 {
+		t.Fatal("a stale request opened the window")
+	}
+
+	time.Sleep(20 * time.Millisecond)
+	if err := aqua.UpdateSettings(path, func(s *aqua.Settings) error {
+		s.OpenWindow = time.Now().UnixMilli()
+		s.Blend = map[string][2]float64{"d5pump": {25, 60}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the window to open", func() bool { return count() == 1 })
+	waitFor(t, "the request to be cleared", func() bool {
+		s, _ := aqua.LoadSettings(path)
+		return s.OpenWindow == 0
+	})
+	time.Sleep(100 * time.Millisecond)
+	if count() != 1 {
+		t.Fatalf("window opened %d times for one request", count())
+	}
+	if s, _ := aqua.LoadSettings(path); s.Blend["d5pump"] != [2]float64{25, 60} {
+		t.Fatalf("clearing the request lost the ranges: %+v", s)
+	}
+}
+
+// testDeps fills in no-op lighting hooks.
+func testDeps(targets func() []rangeTarget, openWindow func() error) settingsDeps {
+	if openWindow == nil {
+		openWindow = func() error { return nil }
+	}
+	return settingsDeps{
+		targets:       targets,
+		openWindow:    openWindow,
+		setPageOwned:  func(map[string]bool) {},
+		applyLighting: func(string, aqua.OutputLighting) error { return nil },
+	}
+}
+
+// Page-set lighting: applied once per change, owned outputs reported, an output taken back
+// by CoolerControl dropped, and invalid lighting ignored as a whole.
+func TestRunSettingsPageLighting(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	var mu sync.Mutex
+	var applies []string
+	owned := map[string]bool{}
+	d := testDeps(func() []rangeTarget { return nil }, nil)
+	d.setPageOwned = func(o map[string]bool) { mu.Lock(); owned = o; mu.Unlock() }
+	d.applyLighting = func(key string, l aqua.OutputLighting) error {
+		mu.Lock()
+		applies = append(applies, key+" "+l.Mode)
+		mu.Unlock()
+		return nil
+	}
+	set := func(l map[string]aqua.OutputLighting) {
+		time.Sleep(20 * time.Millisecond)
+		if err := aqua.UpdateSettings(path, func(s *aqua.Settings) error { s.Lighting = l; return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := func() ([]string, map[string]bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), applies...), owned
+	}
+	set(map[string]aqua.OutputLighting{
+		"fw1":    {Mode: "cputemp", Colors: []string{"#0000ff", "#ff0000"}},
+		"d5pump": {Mode: "static", Colors: []string{"#00ff00"}},
+	})
+	stop := make(chan struct{})
+	defer close(stop)
+	go runSettings(stop, path, 20*time.Millisecond, d)
+	waitFor(t, "both outputs applied", func() bool { a, _ := state(); return len(a) == 2 })
+	if _, o := state(); !o["fw1"] || !o["d5pump"] || o["leakshield"] {
+		t.Fatalf("owned = %v", o)
+	}
+
+	// Change one output, hand the other back to CoolerControl.
+	set(map[string]aqua.OutputLighting{"fw1": {Mode: "gputemp", Colors: []string{"#0000ff", "#ff0000"}}})
+	waitFor(t, "the change applied", func() bool { a, _ := state(); return len(a) == 3 })
+	time.Sleep(100 * time.Millisecond)
+	a, o := state()
+	if len(a) != 3 || a[2] != "fw1 gputemp" {
+		t.Fatalf("applies = %v", a)
+	}
+	if o["d5pump"] || !o["fw1"] {
+		t.Fatalf("owned after handing d5pump back = %v", o)
+	}
+
+	// Invalid lighting (wrong colour count) is ignored as a whole: nothing owned or applied.
+	set(map[string]aqua.OutputLighting{"fw2": {Mode: "cputemp", Colors: []string{"#0000ff"}}})
+	waitFor(t, "nothing owned", func() bool { _, o := state(); return len(o) == 0 })
+	if a, _ := state(); len(a) != 3 {
+		t.Fatalf("invalid lighting applied: %v", a)
+	}
+}
+
+func TestOutputKeyRoutes(t *testing.T) {
+	for _, o := range aqua.Outputs() {
+		d, c, ok := outputRoute(o.Key)
+		if !ok || outputKey(d, c) != o.Key {
+			t.Errorf("%s: route %s/%s doesn't map back", o.Key, d, c)
+		}
+	}
+	if k := outputKey(fwID, "Rgb Output 2"); k != "fw2" {
+		t.Errorf("title-cased Farbwerk channel -> %q, want fw2", k)
+	}
+	if k := outputKey(fwID, fwAllChannel); k != "" {
+		t.Errorf("Farbwerk All -> %q, want none", k)
+	}
+}
+
+// Farbwerk options: filled in from the device, then written when the file changes them.
+func TestSyncFarbwerkOptions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	dev := map[string]aqua.FarbwerkOutputOptions{"1": {Strip: "grb"}, "4": {Strip: "brg", Fading: true}}
+	var sets []string
+	tgt := &optionsTarget{
+		read: func() (map[string]aqua.FarbwerkOutputOptions, error) { return dev, nil },
+		set: func(k string, o aqua.FarbwerkOutputOptions) error {
+			sets = append(sets, fmt.Sprintf("%s %s %v", k, o.Strip, o.Fading))
+			return nil
+		},
+	}
+	var known map[string]aqua.FarbwerkOutputOptions
+	retry := map[string]time.Time{}
+	cur, _ := aqua.LoadSettings(path)
+	cur, changed := syncFarbwerkOptions(path, cur, &known, retry, tgt)
+	if !changed || cur.FarbwerkOptions["4"] != dev["4"] || len(sets) != 0 {
+		t.Fatalf("fill: changed=%v opts=%v sets=%v", changed, cur.FarbwerkOptions, sets)
+	}
+	cur.FarbwerkOptions["1"] = aqua.FarbwerkOutputOptions{Strip: "brg", Fading: true}
+	cur.FarbwerkOptions["4"] = aqua.FarbwerkOutputOptions{Strip: "rgb"} // unknown: ignored
+	syncFarbwerkOptions(path, cur, &known, retry, tgt)
+	syncFarbwerkOptions(path, cur, &known, retry, tgt) // no change: no second write
+	if len(sets) != 1 || sets[0] != "1 brg true" {
+		t.Fatalf("sets = %v", sets)
+	}
+}
+
+// D5 brightness from the settings: owned while set, written only when it differs.
+func TestApplyBrightness(t *testing.T) {
+	cur, owned := 40, false
+	var writes []int
+	bt := &brightnessTarget{
+		current:  func() int { return cur },
+		set:      func(p int) error { writes = append(writes, p); cur = p; return nil },
+		setOwned: func(o bool) { owned = o },
+	}
+	retry := map[string]time.Time{}
+	applyBrightness(aqua.Settings{}, retry, bt)
+	if owned || len(writes) != 0 {
+		t.Fatalf("unset: owned=%v writes=%v", owned, writes)
+	}
+	v := 75
+	applyBrightness(aqua.Settings{D5Brightness: &v}, retry, bt)
+	applyBrightness(aqua.Settings{D5Brightness: &v}, retry, bt)
+	if !owned || len(writes) != 1 || writes[0] != 75 {
+		t.Fatalf("set: owned=%v writes=%v", owned, writes)
+	}
+	applyBrightness(aqua.Settings{}, retry, bt)
+	if owned {
+		t.Fatal("still owned after the setting was removed")
+	}
+}
+
+// Strips off: the output gets its "off" mode; on again restores the kept mode and colours.
+func TestPageLightingOff(t *testing.T) {
+	var got []string
+	d := testDeps(func() []rangeTarget { return nil }, nil)
+	d.applyLighting = func(key string, l aqua.OutputLighting) error {
+		got = append(got, l.Mode+fmt.Sprint(l.Colors))
+		return nil
+	}
+	applied, retry := map[string]string{}, map[string]time.Time{}
+	on := aqua.OutputLighting{Mode: "static", Colors: []string{"#ff0000"}}
+	off := on
+	off.Off = true
+	applyPageLighting(aqua.Settings{Lighting: map[string]aqua.OutputLighting{"d5rgbpx": off}}, applied, retry, d)
+	applyPageLighting(aqua.Settings{Lighting: map[string]aqua.OutputLighting{"d5rgbpx": on}}, applied, retry, d)
+	if len(got) != 2 || got[0] != "off[]" || got[1] != "static[#ff0000]" {
+		t.Fatalf("applied %v", got)
+	}
+}
+
+func TestFindWindowProgram(t *testing.T) {
+	home := t.TempDir()
+	if _, err := findWindowProgram(home); err == nil {
+		t.Fatal("found a window in an empty home")
+	}
+	mk := func(rel string, mode os.FileMode, age time.Duration) string {
+		p := filepath.Join(home, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), mode); err != nil {
+			t.Fatal(err)
+		}
+		tm := time.Now().Add(-age)
+		_ = os.Chtimes(p, tm, tm)
+		return p
+	}
+	mk(".local/bin/aquapx-settings-qt", 0o755, 0)
+	old := mk("AppImages/aquapx-settings-0.2.0-x86_64.appimage", 0o755, time.Hour)
+	mk("AppImages/aquapx-settings-notexec.appimage", 0o644, 0)
+	got, err := findWindowProgram(home)
+	if err != nil || got != old {
+		t.Fatalf("got %q, %v; want the Gear Lever AppImage %q", got, err, old)
+	}
+	newer := mk("AppImages/aquapx-settings-0.3.0-x86_64.appimage", 0o755, 0)
+	if got, _ := findWindowProgram(home); got != newer {
+		t.Fatalf("got %q, want the newest %q", got, newer)
+	}
 }
