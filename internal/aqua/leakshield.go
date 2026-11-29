@@ -12,9 +12,9 @@ package aqua
 // 0x0202), not a feature report, so writeConfig replays it with Write (hidraw write; IF1 has no
 // interrupt-OUT endpoint, so the kernel issues it as a control SET_REPORT(Output)).
 //
-// NOT yet confirmed: that a live GET_FEATURE(0x03) returns this same 750-byte layout (the
-// captures only contain writes). readConfig's length + CRC self-check gates every write on
-// that, and Probe/ProbeConfig exist to capture the raw read for decoding if it doesn't match.
+// The captures only contain writes; a live GET_FEATURE(0x03) was verified on hardware
+// (2026-11-26) to return the same 750-byte layout. readConfig's length + CRC self-check still
+// gates every write, and Probe captures a raw read for diagnostics.
 
 import (
 	"fmt"
@@ -47,11 +47,10 @@ const (
 	lsProbeLen = 1024
 )
 
-// Leakshield is an open connection to the LEAKSHIELD's config HID interface. NoSave skips the
-// save/commit report (applies live without persisting) — see D5Next.NoSave.
+// Leakshield is an open connection to the LEAKSHIELD's config HID interface. Live colours go
+// through SetColorLive (no save report) — see D5Next.
 type Leakshield struct {
-	dev    *ghid.Device
-	NoSave bool
+	dev *ghid.Device
 	// Path and Interface identify the opened hidraw node (for probe diagnostics).
 	Path      string
 	Interface int
@@ -64,7 +63,7 @@ type Leakshield struct {
 // It picks the HID interface numbered lsInterface; if the platform doesn't report interface
 // numbers (InterfaceNbr == -1), it falls back to the first enumerated path.
 func OpenLeakshield() (*Leakshield, error) {
-	if err := ghid.Init(); err != nil {
+	if err := hidInit(); err != nil {
 		return nil, fmt.Errorf("hid init: %w", err)
 	}
 	var path, first string
@@ -79,19 +78,19 @@ func OpenLeakshield() (*Leakshield, error) {
 		return nil
 	})
 	if err != nil {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("enumerate %04x:%04x: %w", lsVID, lsPID, err)
 	}
 	if path == "" {
 		path, iface = first, firstIface
 	}
 	if path == "" {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("LEAKSHIELD %04x:%04x not found", lsVID, lsPID)
 	}
 	dev, err := ghid.OpenPath(path)
 	if err != nil {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("open LEAKSHIELD %s (interface %d): %w (permissions? try sudo or the udev rule)", path, iface, err)
 	}
 	return &Leakshield{dev: dev, Path: path, Interface: iface}, nil
@@ -102,7 +101,7 @@ func (l *Leakshield) Close() error {
 	if l.dev != nil {
 		_ = l.dev.Close()
 	}
-	return ghid.Exit()
+	return hidExit()
 }
 
 // ProbeResult is the raw, unvalidated result of a GET_FEATURE on the config report, for
@@ -172,7 +171,7 @@ func (l *Leakshield) readConfig() ([]byte, error) {
 
 // writeConfig recomputes the CRC over the (already-modified) buffer and writes it back,
 // then sends the save/commit report. cfg must be a full 750-byte report 0x03 buffer.
-func (l *Leakshield) writeConfig(cfg []byte) error { return l.writeConfigSave(cfg, !l.NoSave) }
+func (l *Leakshield) writeConfig(cfg []byte) error { return l.writeConfigSave(cfg, true) }
 
 // writeConfigSave writes the config and, if save, the save report.
 func (l *Leakshield) writeConfigSave(cfg []byte, save bool) error {
@@ -257,8 +256,6 @@ func (l *Leakshield) Read() (*LeakshieldState, []byte, error) {
 	return s, cfg, nil
 }
 
-// ApplyLighting applies a CoolerControl lighting selection (mode + base colour) to the
-// LEAKSHIELD: "off", "static", or any onboard effect name (see LeakshieldLightingModes).
 // ApplyLightingColors applies a CoolerControl selection with all of its colours: gradient
 // modes take 2-4, everything else uses the first.
 func (l *Leakshield) ApplyLightingColors(mode string, cs [][3]byte) error {
@@ -283,6 +280,9 @@ func (l *Leakshield) ApplyLightingColors(mode string, cs [][3]byte) error {
 	return l.writeConfig(cfg)
 }
 
+// ApplyLighting applies a CoolerControl lighting selection (mode + base colour) to the
+// LEAKSHIELD: "off", "static", or any onboard effect or sensor mode (see
+// LeakshieldLightingModes).
 func (l *Leakshield) ApplyLighting(mode string, r, g, b byte) error {
 	switch mode {
 	case "off":

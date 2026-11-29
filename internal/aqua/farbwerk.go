@@ -5,9 +5,9 @@ package aqua
 //
 //   - Config: HID feature report 0x03, 237 bytes, CRC-16/USB over [1:235] big-endian at 235,
 //     then the save report 0x02 as an OUTPUT report (like the LEAKSHIELD), with 0x03 where the
-//     D5 Next's has 0x02. Unlike the other devices, the original Farbwerk stalls a read of
-//     report 0x03 (aquasuite never reads it), so aquapx keeps the last written config in a
-//     file and modifies that (see readConfig).
+//     D5 Next's has 0x02. Unlike the other devices, the original Farbwerk often stalls a read
+//     of report 0x03 (aquasuite never reads it), so aquapx keeps the last written config in a
+//     file and uses that when the device doesn't answer (see readConfig).
 //   - Four 48-byte blocks, one per RGB output, at 18, 66, 114, 162 (see fwOff* below).
 //   - Software sensors: aquasuite sends output report 0x04 once a second with four
 //     temperatures (°C x 100). The "Temperature controlled by software sensor" modes follow
@@ -125,7 +125,7 @@ type Farbwerk struct {
 
 // OpenFarbwerk opens the Farbwerk's HID interface (Enumerate+OpenPath, see OpenD5Next).
 func OpenFarbwerk() (*Farbwerk, error) {
-	if err := ghid.Init(); err != nil {
+	if err := hidInit(); err != nil {
 		return nil, fmt.Errorf("hid init: %w", err)
 	}
 	var path string
@@ -136,16 +136,16 @@ func OpenFarbwerk() (*Farbwerk, error) {
 		return nil
 	})
 	if err != nil {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("enumerate %04x:%04x: %w", fwVID, fwPID, err)
 	}
 	if path == "" {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("Farbwerk %04x:%04x not found", fwVID, fwPID)
 	}
 	dev, err := ghid.OpenPath(path)
 	if err != nil {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("open Farbwerk: %w", err)
 	}
 	return &Farbwerk{dev: dev}, nil
@@ -156,7 +156,7 @@ func (f *Farbwerk) Close() error {
 	if f.dev != nil {
 		_ = f.dev.Close()
 	}
-	return ghid.Exit()
+	return hidExit()
 }
 
 // readConfig returns the current config. The original Farbwerk sometimes stalls GET_FEATURE
@@ -218,6 +218,10 @@ func fwStoredConfig(path string, src *string) ([]byte, error) {
 		return nil, fmt.Errorf("built-in Farbwerk template is invalid")
 	}
 	*src = "template"
+	// The template is one captured Farbwerk's whole config: every setting of this unit that
+	// the write doesn't change (other outputs' modes, ranges, strip types) becomes the
+	// template's.
+	log.Printf("farbwerk: no saved config copy; starting from the built-in template, so this write also sets the other outputs to the template's settings")
 	return cfg, nil
 }
 
@@ -540,20 +544,23 @@ func fwAllOff(cfg []byte) (saved FarbwerkLevels, lit bool) {
 	return saved, lit
 }
 
-// fwAllOn restores outputs that are fully off (both levels 0) to their saved levels, or to full
-// brightness without a usable snapshot. Outputs set since "All off" are left alone.
+// fwAllOn restores the outputs "All off" turned off: those that are fully off (both levels 0)
+// and were lit in the snapshot. Outputs set since "All off", and outputs that were already off
+// (e.g. in the Off mode, which is black), are left alone, so without a snapshot it changes
+// nothing.
 func fwAllOn(cfg []byte, snap *FarbwerkLevels) {
+	if snap == nil {
+		return
+	}
 	for n := 1; n <= fwOutputs; n++ {
 		a, b := fwLevelOffs(n)
 		if get16(cfg, a) != 0 || get16(cfg, b) != 0 {
 			continue
 		}
-		lv := [2]uint16{fwScale, fwScale}
-		if snap != nil && (snap[n-1][0] != 0 || snap[n-1][1] != 0) {
-			lv = snap[n-1]
+		if lv := snap[n-1]; lv[0] != 0 || lv[1] != 0 {
+			put16(cfg, a, lv[0])
+			put16(cfg, b, lv[1])
 		}
-		put16(cfg, a, lv[0])
-		put16(cfg, b, lv[1])
 	}
 }
 
@@ -571,7 +578,9 @@ func (f *Farbwerk) AllOff(statePath string) error {
 	})
 }
 
-// AllOn restores the outputs AllOff turned off (full brightness if nothing was saved).
+// AllOn restores the outputs AllOff turned off, from the snapshot at statePath, and then
+// removes the snapshot: it describes one "All off", and a stale one would light outputs set to
+// Off since (CoolerControl re-applies "All on" at every start).
 func (f *Farbwerk) AllOn(statePath string) error {
 	var snap *FarbwerkLevels
 	if statePath != "" {
@@ -579,10 +588,14 @@ func (f *Farbwerk) AllOn(statePath string) error {
 			snap = &s
 		}
 	}
-	return f.fwModify(func(cfg []byte) error {
+	err := f.fwModify(func(cfg []byte) error {
 		fwAllOn(cfg, snap)
 		return nil
 	})
+	if err == nil && snap != nil {
+		_ = os.Remove(statePath)
+	}
+	return err
 }
 
 func saveFarbwerkLevels(path string, l FarbwerkLevels) error {

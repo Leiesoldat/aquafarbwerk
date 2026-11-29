@@ -1,8 +1,9 @@
-// Package aqua controls the RGB of Aquacomputer devices (D5 Next pump, and later the
-// High Flow Next) over USB HID, by read-modify-write of their config feature report.
+// Package aqua controls the RGB of Aquacomputer devices (D5 Next pump, High Flow Next,
+// LEAKSHIELD and the original Farbwerk) over USB HID, by read-modify-write of their config
+// feature report.
 //
-// Protocol reverse-engineered 2026-08 (see ~/src/aquapx-re/PROTOCOL.md): the LED settings
-// live inside the device's big config report (D5 Next: report 0x03, 809 bytes) which also
+// Protocol reverse-engineered from aquasuite captures and on hardware (see re/PROTOCOL.md):
+// the LED settings live inside the device's big config report (D5 Next: report 0x03, 809 bytes) which also
 // holds pump/fan config, so writes are always read-modify-write touching ONLY the LED fields,
 // with a fresh CRC-16/USB. A read's CRC is self-checked first — that both guards against a
 // bad read and confirms our field offsets match this unit's framing before we ever write.
@@ -11,8 +12,10 @@ package aqua
 import (
 	"encoding/hex"
 	"fmt"
+	"log"
 	"math"
 	"sync"
+	"time"
 
 	ghid "github.com/sstallion/go-hid"
 )
@@ -52,16 +55,46 @@ var Effects = func() map[string]byte {
 	return m
 }()
 
-// D5Next is an open connection to the pump's HID interface. Set NoSave to skip the
-// save/commit report — the colour still applies live, but isn't persisted to the device's
-// EEPROM. Use it for frequently-updated things (the status daemon) to avoid flash wear.
+// D5Next is an open connection to the pump's HID interface. Frequently-updated colours (the
+// status and Blend loops) go through SetColorLive, which skips the save report so they cause
+// no EEPROM wear; every other write is saved.
 type D5Next struct {
-	dev    *ghid.Device
-	NoSave bool
+	dev *ghid.Device
 	// mu serialises whole read-modify-write cycles. hidapi handles are NOT safe for concurrent
 	// feature-report access — overlapping GET_FEATUREs on one handle make the device EPIPE
 	// ("Broken pipe") and wedge until a USB reset.
 	mu sync.Mutex
+	// pausedUntil: after a request still fails once retried, the pump isn't asked again until
+	// then (guarded by mu). See d5Pause.
+	pausedUntil time.Time
+	pauseLogged bool
+}
+
+// d5Pause is how long the D5 Next is left alone after a request fails even when retried. A
+// wedged control interface (overlapping requests, e.g. with liquidctl, which sets the pump
+// speed through the same report) needs quiet time to recover, and requests every second from
+// the Blend and status loops would keep it busy.
+var d5Pause = 30 * time.Second
+
+// d5Request runs one request with retries, honouring and setting the pause. Caller holds mu.
+func (d *D5Next) d5Request(what string, do func() error) error {
+	if wait := time.Until(d.pausedUntil); wait > 0 {
+		return fmt.Errorf("%s: D5 Next not answering; leaving it alone for %v", what, wait.Round(time.Second))
+	}
+	err := d5Retry(do)
+	if err != nil {
+		d.pausedUntil = time.Now().Add(d5Pause)
+		if !d.pauseLogged {
+			log.Printf("D5 Next: %s failed after %d tries (%v); pausing requests for %v. If this keeps happening, reset it: sudo usbreset 0c70:f00e", what, d5Tries, err, d5Pause)
+			d.pauseLogged = true
+		}
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	if d.pauseLogged {
+		log.Printf("D5 Next: answering again")
+		d.pauseLogged = false
+	}
+	return nil
 }
 
 // OpenD5Next opens the D5 Next's HID interface. Uses Enumerate+OpenPath rather than
@@ -69,7 +102,7 @@ type D5Next struct {
 // vararg Open fails to match. The pump exposes one HID interface (its vendor interface isn't
 // a HID device), so the first enumerated path is the right one.
 func OpenD5Next() (*D5Next, error) {
-	if err := ghid.Init(); err != nil {
+	if err := hidInit(); err != nil {
 		return nil, fmt.Errorf("hid init: %w", err)
 	}
 	var path string
@@ -80,16 +113,16 @@ func OpenD5Next() (*D5Next, error) {
 		return nil
 	})
 	if err != nil {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("enumerate %04x:%04x: %w", d5nVID, d5nPID, err)
 	}
 	if path == "" {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("D5 Next %04x:%04x not found", d5nVID, d5nPID)
 	}
 	dev, err := ghid.OpenPath(path)
 	if err != nil {
-		_ = ghid.Exit()
+		_ = hidExit()
 		return nil, fmt.Errorf("open D5 Next: %w", err)
 	}
 	return &D5Next{dev: dev}, nil
@@ -100,17 +133,23 @@ func (d *D5Next) Close() error {
 	if d.dev != nil {
 		_ = d.dev.Close()
 	}
-	return ghid.Exit()
+	return hidExit()
 }
 
 // ReadConfig returns the live 809-byte config report, after verifying its CRC self-checks
 // (which also confirms our field offsets line up with this unit's report framing).
 func (d *D5Next) readConfig() ([]byte, error) {
 	buf := make([]byte, d5nLen)
-	buf[0] = d5nReport
-	n, err := d.dev.GetFeatureReport(buf)
+	var n int
+	var err error
+	err = d.d5Request("get report 0x03", func() error {
+		buf[0] = d5nReport
+		var rerr error
+		n, rerr = d.dev.GetFeatureReport(buf)
+		return rerr
+	})
 	if err != nil {
-		return nil, fmt.Errorf("get report 0x03: %w", err)
+		return nil, err
 	}
 	if n != d5nLen {
 		return nil, fmt.Errorf("unexpected config length %d (want %d)", n, d5nLen)
@@ -123,9 +162,9 @@ func (d *D5Next) readConfig() ([]byte, error) {
 	return buf, nil
 }
 
-// WriteConfig recomputes the CRC over the (already-modified) buffer and writes it back,
+// writeConfig recomputes the CRC over the (already-modified) buffer and writes it back,
 // then sends the save/commit report. cfg must be a full 809-byte report 0x03 buffer.
-func (d *D5Next) writeConfig(cfg []byte) error { return d.writeConfigSave(cfg, !d.NoSave) }
+func (d *D5Next) writeConfig(cfg []byte) error { return d.writeConfigSave(cfg, true) }
 
 // writeConfigSave writes the config and, if save, the save report (EEPROM commit).
 func (d *D5Next) writeConfigSave(cfg []byte, save bool) error {
@@ -135,16 +174,35 @@ func (d *D5Next) writeConfigSave(cfg []byte, save bool) error {
 	c := CRC16USB(cfg[1:offCRC])
 	cfg[offCRC] = byte(c >> 8)
 	cfg[offCRC+1] = byte(c)
-	if _, err := d.dev.SendFeatureReport(cfg); err != nil {
-		return fmt.Errorf("set report 0x03: %w", err)
+	if err := d.d5Request("set report 0x03", func() error { _, err := d.dev.SendFeatureReport(cfg); return err }); err != nil {
+		return err
 	}
 	if !save {
 		return nil
 	}
-	if _, err := d.dev.SendFeatureReport(saveReport); err != nil {
-		return fmt.Errorf("save report 0x02: %w", err)
+	return d.d5Request("save report 0x02", func() error { _, err := d.dev.SendFeatureReport(saveReport); return err })
+}
+
+// d5Tries and d5RetryDelay: CoolerControl sets the pump's speed through liquidctl, a separate
+// process using the same config report, and the D5 Next refuses a request ("broken pipe")
+// that overlaps one of liquidctl's. Such a refusal clears within milliseconds, so a request is
+// retried a few times. (Resending the same report is harmless: it's the whole report.)
+var (
+	d5Tries      = 4
+	d5RetryDelay = 60 * time.Millisecond
+)
+
+func d5Retry(do func() error) error {
+	var err error
+	for try := 0; try < d5Tries; try++ {
+		if try > 0 {
+			time.Sleep(d5RetryDelay)
+		}
+		if err = do(); err == nil {
+			return nil
+		}
 	}
-	return nil
+	return err
 }
 
 // SetColor sets a solid colour (static effect, on) from 8-bit RGB.
@@ -168,7 +226,7 @@ func (d *D5Next) SetEffect(name string, r, g, b byte) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if !d5KnownMode(d5Pump, name) {
-		return fmt.Errorf("unknown D5 Next effect %q (have %v)", name, D5NextEffects())
+		return fmt.Errorf("unknown D5 Next effect %q (have %v, sensor modes %v)", name, D5NextEffects(), modeNamesOf(D5PumpSensorModes()))
 	}
 	cfg, err := d.readConfig()
 	if err != nil {
@@ -222,7 +280,7 @@ func (d *D5Next) StripSetEffect(name string, r, g, b byte) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if !d5KnownMode(d5Strip, name) {
-		return fmt.Errorf("unknown D5 Next effect %q (have %v)", name, D5NextEffects())
+		return fmt.Errorf("unknown D5 Next RGBpx LED effect %q (have %v, sensor modes %v)", name, D5NextEffects(), modeNamesOf(D5RGBpxSensorModes()))
 	}
 	cfg, err := d.readConfig()
 	if err != nil {

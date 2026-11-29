@@ -29,28 +29,34 @@ Aquacomputer RGB yet — this is new.**
 | 674–689 | effect params | speed / direction / etc. (per-mode) |
 | **706–707** (0x2c2) | **hue** (uint16 BE) | scale ≈ 1536/360°: red=0x0000, green=0x01ff(≈120°), blue=0x03ff(≈240°) |
 | **708** (0x2c4) | **saturation** | 0xff=full colour, 0x00=white |
+| **709** (0x2c5) | **value** (brightness of this colour) | 0xff=full |
 | 807–808 (0x327) | CRC-16/USB | see above |
 
-Colour model = **HSV**: hue16@706, sat@708, value=brightness@237. To set an arbitrary RGB:
-convert RGB→HSV, write those three fields + effect=0x01 (static), recompute CRC, SET report 0x03, save report 0x02.
+Colour model = **HSV in one 4-byte record** `[hue16][sat][val]` at 706–709 (colour slot 0 of the
+effect block; same record shape as the LEAKSHIELD's). The master brightness at 237 is separate:
+it dims everything (pump ring and RGBpx LEDs) on top of each colour's own value. aquapx sets a
+colour by writing the record and leaves 237 to the brightness channel.
 
-## Write procedure (Phase 1 — NOT YET DONE, requires a write)
-1. hidraw `GET_FEATURE(0x03)` → 809 bytes (live baseline).
-2. Patch brightness/effect/hue/sat only.
+## Write procedure (as implemented and verified on hardware)
+1. hidraw `GET_FEATURE(0x03)` → 809 bytes (live baseline); refuse to continue unless its CRC
+   checks out.
+2. Patch only the lighting bytes (effect block, brightness).
 3. CRC-16/USB over [1:807] → big-endian @807–808.
 4. hidraw `SET_FEATURE(0x03)`.
-5. hidraw `SET_FEATURE(0x02)` save report (decode its 11-byte layout first).
+5. Save report `0x02` (11 bytes, constant `02 00 00 00 02 00 00 00 00 34 c6`; `34c6` =
+   CRC-16/USB of [1:9]; the Farbwerk has its own, see its section). The D5 Next and High
+   Flow Next take it as a **feature** report; the LEAKSHIELD and Farbwerk only as an **output**
+   report (as aquasuite sends it to them). Each was verified on its own device. Leaving it out applies the change live without persisting it
+   (aquapx does that for the System Status and Blend recolours).
 
 ## Open items
-- Decode the save report `0x02` (11 bytes: `02 00 00 00 02 00 00 00 00 <crc16>`) — its CRC coverage.
 - Per-LED direct addressing (64 LEDs): these effect captures store a single HSV, not a per-LED
-  array — direct/AMBIENTpx likely uses the vendor IF0 (EP 0x02). Out of scope for v1 (fixed colour + onboard effects).
+  array — direct/AMBIENTpx likely uses the vendor IF0 (EP 0x02). Out of scope.
 - Effect param semantics at 674–689 (speed/direction) for animated modes.
-- **High Flow Next** (`0c70:f012`): separate device, own report layout — repeat this method.
 
 ## Toolkit
 - `decode.py` — pcapng + USBPcap parser, extracts host→device payloads.
-- `captures/` — 21 mode captures from OpenRGB #2111.
+- The 21 mode captures are attached to OpenRGB issue #2111; they aren't in this repo.
 - Live baseline: `python3 -c "import hid;h=hid.device();h.open(0x0c70,0xf00e);print(bytes(h.get_feature_report(3,0x32a)).hex())"`
 
 ---
@@ -70,20 +76,20 @@ probing candidate fields and observing the LEDs.
   into the sat/val bytes.)
 - **Saturation is required for white**: white is hue-less (sat 0). Writing hue alone renders
   "white" as hue 0 = RED.
-- **Value (brightness) must be PRESERVED, not overwritten**: the rotating spinner is rendered by
-  brightness CONTRAST between records (dim background entries ~0x03-0x3c vs bright 0xff
-  highlights). Flattening every record to one value makes the indicator a uniform block and the
-  spinner vanishes. aquapx scales each record's own value instead.
-- **TWO colour layers** (this is the gotcha): the effect **palette** entries are 4-byte
-  `[hue16][0xffff]` pairs (mostly at +44,+48,+52,+56,+60), and a separate **base/background**
-  colour sits in the earlier slots (+40/+42) which are *not* marker-terminated. Writing only the
-  palette gives a recoloured spinner over base-coloured LEDs (observed: blue spinner, red LEDs).
-  aquapx therefore treats a slot as a hue if it is marker-terminated **or** currently holds a
-  value < 1536 — 51 slots on this unit.
+- **Value (brightness) ratios must be kept**: the rotating spinner is rendered by brightness
+  CONTRAST between records (dim background entries ~0x03-0x3c vs bright 0xff highlights).
+  Flattening every record to one value makes the indicator a uniform block and the spinner
+  vanishes. aquapx gives the brightest record the colour's value and scales the others with it
+  (scaling each record from its own current value compounded on every write).
+- **Two colour layers**: the six records of a block cover both the base/background colour and
+  the spinner palette, so all 48 (8 blocks × 6) are written. Writing only some gives e.g. a
+  blue spinner over red LEDs. (An earlier decode read the window as 2-byte hues terminated by
+  0xffff "markers" and found 51 slots; that wrote hues into the saturation and value bytes.)
 - Hue, saturation and per-record brightness are decoded; effect-selection is not, so the device keeps
   running its onboard flow-indicator effect (speed tracks flow) in the chosen colour.
 - **Sensors are unaffected** by these writes (verified: flow, water temp, quality all sane after).
-- Restore baseline: `re/`-saved `hfn_original_config.bin` (write it back + save report).
+- Keep a baseline before experimenting: `aquapx hfn dump` (or the live read above with PID
+  `0xf012`).
 
 ---
 
@@ -121,8 +127,8 @@ brightness full→50%→full, pastel green (50% saturation).
 From one aquasuite capture stepping through every effect in order (base colour red). Only
 **[577:644]** changes between effects; every write's CRC validated.
 
-- **Effect selector = byte 577 (0x241)**, with the **same values as the D5 Next** (@663) plus three
-  LEAKSHIELD-only effects.
+- **Effect selector = byte 577 (0x241)**, with the **same values as the D5 Next** (@663). Colour
+  gradient (0x21) is LEAKSHIELD-only; Colour switch and Bar graph exist on the D5 Next too.
 - 579 = effect sub-parameter (0x04 colour change, 0x06 blinking/bar graph, 0x07 colour gradient,
   else 0x00). 586–619 = per-effect parameters (speed/timing; not individually decoded).
 - From **620**: a list of 4-byte HSV **colour slots** `[hue16 BE][sat][val]` (slot *k* at 620+4*k*).
@@ -150,8 +156,28 @@ From one aquasuite capture stepping through every effect in order (base colour r
 | **Bar graph** | `bargraph` | **0x0d** | — (5-colour palette; source/range params at 579+) |
 | **Color gradient** | `colorgradient` | **0x21** | — (gradient stops) |
 
-- Not yet decoded: the individual parameter fields (speed, direction, bar-graph data source and
-  range), and editing the extra palette colours. Those need captures that change one at a time.
+- Not yet decoded: the individual parameter fields (speed, direction) and editing the extra
+  palette colours. The data source and range are decoded (next section).
+
+## Data-source (sensor-controlled) effects (decoded 2026-11-28)
+
+Six aquasuite captures (`internal/aqua/testdata/datasource_writes.txt`). The D5 Next pump
+block (663), RGBpx block (243) and LEAKSHIELD block (577) share one layout; offsets are
+relative to the block start:
+
+| Offset | Field |
+|---|---|
+| +1 | flags: 0x40 = brightness follows the source (Bar graph: rotation), 0x80 = saturation follows it |
+| +3..4 | data source ID, u16 BE (0xffff = none). D5 Next water temp 0x0000; LEAKSHIELD pressure 0x0000, pump speed 0x0004 |
+| +7..10 | range from / to, u16 BE, whole units of the source (°C, rpm, mbar) |
+| +13..16 | second copy of the range (aquasuite always writes both) |
+| +20 | Colour switch: number of limits L; its L+1 colours are slots 0..L |
+| +26 | Colour gradient: number of limits L (default 3); its L+1 colours are slots 2..2+L |
+
+aquasuite writes the source's default range whenever a source is chosen: water 20–70 °C,
+pump speed 0–2500 rpm, pressure 0–1000 mbar. A LEAKSHIELD's pressure normally sits near
+10 mbar, far below that default, so set a narrower range. None of these devices received
+software-sensor values (CPU/GPU) in any capture, so only their own sensors are offered.
 
 ## Concurrency (learned the hard way)
 
@@ -159,7 +185,9 @@ hidapi handles are **not safe for concurrent feature-report access**. Two gorout
 overlapping `GET_FEATURE` on one handle made both devices return `EPIPE` ("Broken pipe") and
 stay wedged (sensors kept working via the kernel driver, but every feature report failed) until
 a **USBDEVFS_RESET + ~25s settle** cleared it. aquapx serialises whole read-modify-write cycles
-behind a per-device mutex, and the plugin runs a single status loop for both devices.
+behind a per-device mutex, and the plugin runs a single status loop for all its devices. The
+mutex only covers one process: the CLI and the plugin don't coordinate, so avoid running CLI
+commands that write to a device in rapid succession while the plugin is also writing to it.
 
 ## D5 Next effects (decoded 2026-11-27)
 

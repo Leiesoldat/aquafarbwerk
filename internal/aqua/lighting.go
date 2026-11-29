@@ -78,3 +78,12 @@ func (d *D5Next) StripApplyLighting(mode string, r, g, b byte) error {
 		return d.StripSetEffect(mode, r, g, b)
 	}
 }
+
+// modeNamesOf returns the modes' names, for error messages.
+func modeNamesOf(ms []LightingMode) []string {
+	out := make([]string, len(ms))
+	for i, m := range ms {
+		out[i] = m.Name
+	}
+	return out
+}

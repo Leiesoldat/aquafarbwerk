@@ -6,7 +6,7 @@ Offsets decoded 2026-11-25 from aquasuite USB captures (see PROTOCOL.md):
   CRC-16/USB over [1:748] big-endian @748, then the constant save report 0x02 — which
   aquasuite sends as an OUTPUT report (SET_REPORT wValue 0x0202), not a feature report.
 
-The captures only contain WRITES, so the live GET_REPORT(0x03) layout is unconfirmed. This
+The captures only contain WRITES; a live GET_REPORT(0x03) was later verified on hardware. This
 script therefore always saves the raw read (leakshield_report03.bin) and prints a hexdump,
 and refuses to write unless the read is exactly 750 bytes AND its CRC self-validates.
 Dry-run unless --write. Optional colour: --color RRGGBB (default pure green).

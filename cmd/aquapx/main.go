@@ -35,6 +35,19 @@ func parseColor(s string) ([3]byte, error) {
 	return [3]byte{}, fmt.Errorf("bad colour %q (use RRGGBB hex or a name)", s)
 }
 
+// effectColour returns args[i] as an effect's base colour (white if absent); a colour that
+// doesn't parse is an error.
+func effectColour(args []string, i int) [3]byte {
+	if len(args) <= i {
+		return [3]byte{255, 255, 255}
+	}
+	c, err := parseColor(args[i])
+	if err != nil {
+		fatal(err)
+	}
+	return c
+}
+
 func main() {
 	args := os.Args[1:]
 	if len(args) < 2 || (args[0] != "d5" && args[0] != "hfn" && args[0] != "ls" && args[0] != "fw" && args[0] != "blend") {
@@ -82,12 +95,7 @@ func main() {
 		if len(args) < 3 {
 			fatal(fmt.Errorf("usage: aquapx d5 effect <name> [RRGGBB|name]"))
 		}
-		col := [3]byte{255, 255, 255}
-		if len(args) >= 4 {
-			if c, err := parseColor(args[3]); err == nil {
-				col = c
-			}
-		}
+		col := effectColour(args, 3)
 		if err := d.SetEffect(args[2], col[0], col[1], col[2]); err != nil {
 			fatal(err)
 		}
@@ -147,7 +155,7 @@ func main() {
 		if err := d.SetSensorRange(args[2] == "rgbpx", from, to); err != nil {
 			fatal(err)
 		}
-		fmt.Printf("D5 Next %s sensor range -> %g-%g\n", args[2], from, to)
+		fmt.Printf("D5 Next %s sensor range -> %g-%g\n", args[2], math.Round(from), math.Round(to))
 	case "effects":
 		var es []string
 		for n := range aqua.Effects {
@@ -240,18 +248,13 @@ func runLeakshield(args []string) {
 		if err := l.SetSensorRange(from, to); err != nil {
 			fatal(err)
 		}
-		fmt.Printf("LEAKSHIELD sensor range -> %g-%g\n", from, to)
+		fmt.Printf("LEAKSHIELD sensor range -> %g-%g\n", math.Round(from), math.Round(to))
 
 	case "effect":
 		if len(args) < 2 {
 			fatal(fmt.Errorf("usage: aquapx ls effect <name> [RRGGBB|name]  (see 'aquapx ls effects')"))
 		}
-		c := [3]byte{0xff, 0x00, 0x00}
-		if len(args) >= 3 {
-			if c, err = parseColor(args[2]); err != nil {
-				fatal(err)
-			}
-		}
+		c := effectColour(args, 2)
 		if err := l.SetEffect(args[1], c[0], c[1], c[2]); err != nil {
 			fatal(err)
 		}
@@ -259,11 +262,15 @@ func runLeakshield(args []string) {
 
 	case "effects":
 		for _, m := range aqua.LeakshieldLightingModes() {
-			if m.Name == "off" || m.Name == "status" {
+			// off has its own command; System Status and Blend run only inside the plugin.
+			if _, blend := aqua.BlendModeSource(m.Name); m.Name == "off" || m.Name == "status" || blend {
 				continue
 			}
 			note := "self-coloured"
-			if m.MinColors > 0 {
+			switch {
+			case m.MaxColors > 1:
+				note = "takes 2-4 colours: set them in CoolerControl"
+			case m.MinColors > 0:
 				note = "takes a base colour"
 			}
 			fmt.Printf("  %-15s %-18s %s\n", m.Name, m.Label, note)
@@ -355,14 +362,7 @@ func runStrip(d *aqua.D5Next, args []string) {
 		if len(args) < 2 {
 			fatal(fmt.Errorf("usage: aquapx d5 rgbpx effect <name> [RRGGBB|name]"))
 		}
-		col := [3]byte{255, 255, 255}
-		if len(args) >= 3 {
-			c, err := parseColor(args[2])
-			if err != nil {
-				fatal(err)
-			}
-			col = c
-		}
+		col := effectColour(args, 2)
 		if err := d.StripSetEffect(args[1], col[0], col[1], col[2]); err != nil {
 			fatal(err)
 		}
@@ -602,7 +602,7 @@ usage:
   aquapx d5  rgbpx off                 RGBpx LED output: colour at brightness 0
   aquapx d5  rgbpx dump                RGBpx LED output: show effect/colour
   aquapx hfn color <RRGGBB|name>       recolour the flow indicator
-  aquapx hfn dump                      show palette hues
+  aquapx hfn dump                      show the colour records (hue, sat, val)
   aquapx ls  color <RRGGBB|name>       LEAKSHIELD colour (hue/sat/brightness)
   aquapx ls  effect <name> [color]     LEAKSHIELD onboard effect (base colour default red)
   aquapx ls  effects                   list LEAKSHIELD effects and sensor modes

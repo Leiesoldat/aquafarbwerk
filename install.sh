@@ -36,7 +36,9 @@ if [ "$cli_user" = root ]; then
 	install -m 0755 "$src/bin/aquapx" "$cli_dest/aquapx"
 else
 	cli_group="$(id -gn "$cli_user")"
-	install -d -m 0755 -o "$cli_user" -g "$cli_group" "$cli_dest"
+	# Create ~/.local and ~/.local/bin as the user: install -d -o only sets the owner of the
+	# last directory, which would leave a new ~/.local owned by root.
+	sudo -u "$cli_user" mkdir -p "$cli_dest"
 	install -m 0755 -o "$cli_user" -g "$cli_group" "$src/bin/aquapx" "$cli_dest/aquapx"
 fi
 if command -v restorecon >/dev/null 2>&1; then
@@ -46,9 +48,16 @@ fi
 # systemd (init_t) can't execute var_lib_t files under SELinux; label only the binary.
 # Note: this label is lost if the plugin directory is deleted and recreated.
 if command -v selinuxenabled >/dev/null 2>&1 && selinuxenabled; then
-	semanage fcontext -a -t bin_t "$dest/aquapx-plugin" 2>/dev/null ||
-		semanage fcontext -m -t bin_t "$dest/aquapx-plugin"
-	restorecon "$dest/aquapx-plugin" # apply the rule to the file just installed
+	if command -v semanage >/dev/null 2>&1; then
+		semanage fcontext -a -t bin_t "$dest/aquapx-plugin" 2>/dev/null ||
+			semanage fcontext -m -t bin_t "$dest/aquapx-plugin"
+		restorecon "$dest/aquapx-plugin" # apply the rule to the file just installed
+	else
+		# No semanage (policycoreutils-python-utils): label the file directly. A relabel of
+		# /var/lib would undo this; install semanage to make it permanent.
+		echo "semanage not found; labelling the plugin with chcon (not permanent)" >&2
+		chcon -t bin_t "$dest/aquapx-plugin"
+	fi
 fi
 
 # Restarting coolercontrold also restarts the plugin's service (cc-plugin-aquapx), which
