@@ -504,6 +504,7 @@ func (s *Server) FixedDuty(_ context.Context, req *dsv1.FixedDutyRequest) (*dsv1
 	}
 	pct := int(req.GetDuty())
 	if err := dev.SetBrightness(pct); err != nil {
+		log.Printf("fixed duty: brightness %d%% failed: %v", pct, err)
 		return nil, err
 	}
 	s.brightMu.Lock()
@@ -513,7 +514,16 @@ func (s *Server) FixedDuty(_ context.Context, req *dsv1.FixedDutyRequest) (*dsv1
 }
 
 // Lighting applies a lighting mode and its colours from the CoolerControl UI to one output.
-func (s *Server) Lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.LightingResponse, error) {
+// Errors are logged here as well as returned: CoolerControl shows them only in its own log.
+func (s *Server) Lighting(ctx context.Context, req *dsv1.LightingRequest) (*dsv1.LightingResponse, error) {
+	resp, err := s.lighting(ctx, req)
+	if err != nil {
+		log.Printf("lighting: device=%s channel=%s mode=%s failed: %v", req.GetDeviceId(), req.GetChannelId(), req.GetSetting().GetMode(), err)
+	}
+	return resp, err
+}
+
+func (s *Server) lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.LightingResponse, error) {
 	st := req.GetSetting()
 	if st == nil {
 		return &dsv1.LightingResponse{}, nil
