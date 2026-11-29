@@ -104,6 +104,9 @@ func TestLeakshieldEffectSelectors(t *testing.T) {
 	}
 	for _, m := range LeakshieldLightingModes() {
 		_, ds := lsDSModes[m.Name]
+		if _, blend := BlendModeSource(m.Name); blend {
+			ds = true // computed by the plugin, no effect block
+		}
 		if _, ok := lsEffectBlocks[m.Name]; !ok && !ds && m.Name != "off" && m.Name != "status" {
 			t.Errorf("mode %s has no effect block", m.Name)
 		}

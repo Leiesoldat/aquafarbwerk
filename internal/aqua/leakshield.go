@@ -172,7 +172,10 @@ func (l *Leakshield) readConfig() ([]byte, error) {
 
 // writeConfig recomputes the CRC over the (already-modified) buffer and writes it back,
 // then sends the save/commit report. cfg must be a full 750-byte report 0x03 buffer.
-func (l *Leakshield) writeConfig(cfg []byte) error {
+func (l *Leakshield) writeConfig(cfg []byte) error { return l.writeConfigSave(cfg, !l.NoSave) }
+
+// writeConfigSave writes the config and, if save, the save report.
+func (l *Leakshield) writeConfigSave(cfg []byte, save bool) error {
 	if len(cfg) != lsLen {
 		return fmt.Errorf("bad config length %d", len(cfg))
 	}
@@ -182,7 +185,7 @@ func (l *Leakshield) writeConfig(cfg []byte) error {
 	if _, err := l.dev.SendFeatureReport(cfg); err != nil {
 		return fmt.Errorf("set report 0x03: %w", err)
 	}
-	if l.NoSave {
+	if !save {
 		return nil
 	}
 	if _, err := l.dev.Write(saveReport); err != nil {
@@ -304,4 +307,18 @@ func lsApplyColorAt(cfg []byte, off int, r, g, b byte) {
 	cfg[off+1] = byte(hue)
 	cfg[off+2] = byte(math.Round(s * 255))
 	cfg[off+3] = byte(math.Round(v * 255))
+}
+
+// SetColorLive sets a solid colour without saving it to the device (blend modes).
+func (l *Leakshield) SetColorLive(r, g, b byte) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cfg, err := l.readConfig()
+	if err != nil {
+		return err
+	}
+	if err := lsApplyEffect(cfg, "static", true, r, g, b); err != nil {
+		return err
+	}
+	return l.writeConfigSave(cfg, false)
 }

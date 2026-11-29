@@ -43,6 +43,10 @@ type Server struct {
 	// polling doesn't read the config report every second. -1 until first read or set.
 	brightMu   sync.Mutex
 	pumpBright int
+
+	// blendStops cancels the running blend loop per output ("leakshield", "d5pump",
+	// "d5rgbpx"); guarded by mu.
+	blendStops map[string]chan struct{}
 }
 
 // New builds a Server with no devices yet; call SetDevice/SetHFN once they're open.
@@ -141,6 +145,29 @@ func (s *Server) stopStatusLocked() {
 	}
 }
 
+// stopBlendLocked cancels output's blend loop, if any. Caller must hold s.mu.
+func (s *Server) stopBlendLocked(output string) {
+	if c := s.blendStops[output]; c != nil {
+		close(c)
+		delete(s.blendStops, output)
+	}
+}
+
+// startBlend (re)starts output's blend loop: src mixed across cs, written live (no EEPROM
+// save) through set.
+func (s *Server) startBlend(output string, src aqua.BlendSource, cs [][3]byte, set func(r, g, b byte) error) {
+	s.mu.Lock()
+	s.stopBlendLocked(output)
+	if s.blendStops == nil {
+		s.blendStops = map[string]chan struct{}{}
+	}
+	stop := make(chan struct{})
+	s.blendStops[output] = stop
+	s.mu.Unlock()
+	log.Printf("blend %s: following %s with %d colours", output, src.Name, len(cs))
+	go aqua.RunBlend(stop, output, src, cs, aqua.BlendStatePath(), time.Second, set)
+}
+
 // startStatus (re)starts the GPU-load status loop driving both devices. Devices are put in
 // NoSave mode first so the periodic recolours never hit the EEPROM.
 func (s *Server) startStatus() {
@@ -151,6 +178,8 @@ func (s *Server) startStatus() {
 	}
 	stop := make(chan struct{})
 	s.statusStop = stop
+	s.stopBlendLocked("d5pump") // the status loop drives the pump ring and the LEAKSHIELD
+	s.stopBlendLocked("leakshield")
 	d, f, l := s.dev, s.hfn, s.ls
 	s.mu.Unlock()
 
@@ -476,6 +505,13 @@ func (s *Server) Lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 		if dev == nil {
 			return &dsv1.LightingResponse{}, nil
 		}
+		if src, ok := aqua.BlendModeSource(st.GetMode()); ok {
+			s.startBlend("d5rgbpx", src, reqColours(st), func(r, g, b byte) error { return dev.SetColorLive(true, r, g, b) })
+			return &dsv1.LightingResponse{}, nil
+		}
+		s.mu.Lock()
+		s.stopBlendLocked("d5rgbpx")
+		s.mu.Unlock()
 		if err := dev.StripApplyLighting(st.GetMode(), r, g, b); err != nil {
 			return nil, err
 		}
@@ -498,6 +534,22 @@ func (s *Server) Lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 	}
 	if l := s.getLS(); l != nil {
 		l.NoSave = false
+	}
+	// Blend modes on the LEAKSHIELD / pump ring: the plugin mixes the colour from a sensor.
+	if out := map[string]string{lsID: "leakshield", deviceID: "d5pump"}[req.GetDeviceId()]; out != "" {
+		if src, ok := aqua.BlendModeSource(st.GetMode()); ok {
+			if out == "leakshield" {
+				if l := s.getLS(); l != nil {
+					s.startBlend(out, src, reqColours(st), l.SetColorLive)
+				}
+			} else if d := s.getDev(); d != nil {
+				s.startBlend(out, src, reqColours(st), func(r, g, b byte) error { return d.SetColorLive(false, r, g, b) })
+			}
+			return &dsv1.LightingResponse{}, nil
+		}
+		s.mu.Lock()
+		s.stopBlendLocked(out)
+		s.mu.Unlock()
 	}
 	if req.GetDeviceId() == lsID {
 		l := s.getLS()
@@ -550,4 +602,13 @@ func (s *Server) Shutdown(_ context.Context, _ *dsv1.ShutdownRequest) (*dsv1.Shu
 		os.Exit(0)
 	}()
 	return &dsv1.ShutdownResponse{}, nil
+}
+
+// reqColours returns a lighting request's colours as RGB.
+func reqColours(st *dsv1.LightingSetting) [][3]byte {
+	var cs [][3]byte
+	for _, c := range st.GetColors() {
+		cs = append(cs, [3]byte{byte(c.GetR()), byte(c.GetG()), byte(c.GetB())})
+	}
+	return cs
 }

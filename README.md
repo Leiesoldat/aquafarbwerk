@@ -169,6 +169,18 @@ SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c70", GROUP="input", MODE="0660", TAG+="
   - CLI: `aquapx ls effects` lists them, `aquapx ls effect <name> [colour]` sets one, and
     `aquapx ls probe` does a read-only dump of the config report.
 
+- **Blend modes** (testing): on the LEAKSHIELD, D5 Next pump ring and RGBpx LED, "Blend: CPU
+  Temp / GPU Temp / Water Temp / Pump Speed / Pressure" take 2–4 colours spread evenly across a
+  range (low end first) and show the mix for the current reading, e.g. 2900 rpm on a
+  1500–5000 rpm blue/green/orange/red blend is 80% green + 20% orange. The plugin reads the
+  sensor once a second and writes the colour as a Single Colour **without saving** it to the
+  device (like System Status), only when it visibly changes; it runs only while the plugin
+  does. Water temperature and pump speed come from the D5 Next's kernel driver (the
+  LEAKSHIELD's doesn't expose pump speed), pressure from the LEAKSHIELD's.
+  - `aquapx blend sources` shows each source's current reading and default range;
+    `aquapx blend range leakshield|d5pump|d5rgbpx <from> <to>` sets an output's range
+    (kept in `blend.json` in the plugin directory; the running plugin picks it up live).
+
 - **Farbwerk** (original, `0c70:f00a`, testing): the four RGB outputs as CoolerControl
   lighting channels "RGB Output 1"–"RGB Output 4", plus "All", CLI
   `aquapx fw dump|set|all|sensors|feed`.

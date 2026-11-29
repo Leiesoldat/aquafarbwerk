@@ -36,8 +36,12 @@ func parseColor(s string) ([3]byte, error) {
 
 func main() {
 	args := os.Args[1:]
-	if len(args) < 2 || (args[0] != "d5" && args[0] != "hfn" && args[0] != "ls" && args[0] != "fw") {
+	if len(args) < 2 || (args[0] != "d5" && args[0] != "hfn" && args[0] != "ls" && args[0] != "fw" && args[0] != "blend") {
 		usage()
+	}
+	if args[0] == "blend" {
+		runBlend(args[1:])
+		return
 	}
 	if args[0] == "fw" {
 		runFarbwerk(args[1:])
@@ -512,6 +516,37 @@ func fwModeNames() string {
 	return strings.Join(ns, ", ")
 }
 
+// runBlend handles "aquapx blend ...": the plugin-computed colour blends (no device access).
+func runBlend(args []string) {
+	path := aqua.BlendStatePath()
+	switch args[0] {
+	case "sources":
+		ranges := aqua.LoadBlendRanges(path)
+		for _, s := range aqua.BlendSources {
+			v := s.Read()
+			r := "not found"
+			if v == v { // not NaN
+				r = fmt.Sprintf("%.1f %s", v, s.Unit)
+			}
+			fmt.Printf("%-10s %-12s now %-14s default range %g-%g\n", s.Name, s.Label, r, s.From, s.To)
+		}
+		for out, rg := range ranges {
+			fmt.Printf("range set for %s: %g-%g\n", out, rg[0], rg[1])
+		}
+	case "range":
+		if len(args) < 4 {
+			fatal(fmt.Errorf("usage: aquapx blend range leakshield|d5pump|d5rgbpx <from> <to>  (in the source's units)"))
+		}
+		from, to := parseRange(args[2], args[3])
+		if err := aqua.SetBlendRange(path, args[1], from, to); err != nil {
+			fatal(err)
+		}
+		fmt.Printf("blend range for %s -> %g-%g (the running plugin picks it up within a second)\n", args[1], from, to)
+	default:
+		usage()
+	}
+}
+
 func printSensor(what string, st aqua.DataSourceState) {
 	if st.Source == "none" {
 		fmt.Printf("%s: no sensor\n", what)
@@ -574,6 +609,8 @@ usage:
   aquapx ls  range <from> <to>         sensor range (pump speed: rpm; pressure: mbar)
   aquapx ls  off                       LEAKSHIELD brightness 0
   aquapx ls  dump                      show LEAKSHIELD colour state
+  aquapx blend sources                 sensor readings the Blend modes can follow
+  aquapx blend range <out> <from> <to> Blend range for leakshield|d5pump|d5rgbpx
   aquapx fw  dump                      Farbwerk: show all four outputs
   aquapx fw  set <1-4> <mode> [c1] [c2] Farbwerk output mode (see 'set' usage for modes)
   aquapx fw  strip <1-4> [grb|brg]     show / set an output's strip type (colour order)

@@ -91,7 +91,7 @@ func LeakshieldLightingModes() []LightingMode {
 		{"colorswitch", "Colour Switch", 0, 0},
 		{"bargraph", "Bar Graph", 0, 0},
 		{"colorgradient", "Colour Gradient", 0, 0},
-	}, dsLightingModes(LeakshieldSources, dsBright, dsSat, dsGrad, dsSwitch, dsBar)...)
+	}, append(dsLightingModes(LeakshieldSources, dsBright, dsSat, dsGrad, dsSwitch, dsBar), BlendLightingModes()...)...)
 }
 
 // lsApplyEffect writes effect name's captured block into cfg and, for single-colour effects,
