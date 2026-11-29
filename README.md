@@ -61,7 +61,8 @@ SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c70", GROUP="input", MODE="0660", TAG+="
 
 Commands that only read sensors (`aquapx fw sensors`, `aquapx blend sources`) need neither.
 Commands that change files in the plugin directory need `sudo` even with the udev rule:
-`aquapx blend range`, and the Farbwerk commands that change the device (`fw set`, `strip`,
+`aquapx blend range`, the `range` commands (to record the range for the ranges page), and the
+Farbwerk commands that change the device (`fw set`, `strip`,
 `range`, `all`), which update its saved config copy and All-off snapshot there.
 
 The plugin and the CLI don't coordinate their device access, so don't script rapid CLI writes
@@ -83,7 +84,7 @@ header), plus a **D5 Next Brightness** channel.
   RGBpx LEDs.
 - **Sensor modes** (on the device itself): "Water Temp: Brightness" and "Water Temp:
   Saturation" (your colour gets brighter / more saturated as the water warms), and on the
-  RGBpx LED "Water Temp: Bar Graph". Range with `aquapx d5 range pump|rgbpx <from> <to>` in °C
+  RGBpx LED "Water Temp: Bar Graph". Set the range on the [ranges page](#ranges-page), in °C
   (aquasuite's default is 20–70).
 - **Blend modes**: see below.
 - CLI only: Sound Bars, Sound Flash, Sound Slider, Sound Shift and AMBIENTpx. aquasuite
@@ -97,8 +98,8 @@ One lighting channel.
   Gradient.
 - **Sensor modes** (on the device itself), following Pump Speed or Pressure: Brightness,
   Saturation, Colour Gradient (2–4 colours, spread around the ring), Colour Switch and Bar
-  Graph (aquasuite's palettes). Range with `aquapx ls range <from> <to>` in whole rpm, or mbar
-  for pressure. aquasuite's default pressure range is 0–1000 mbar, but a LEAKSHIELD normally
+  Graph (aquasuite's palettes). Set the range on the [ranges page](#ranges-page), in whole rpm,
+  or mbar for pressure. aquasuite's default pressure range is 0–1000 mbar, but a LEAKSHIELD normally
   reads around 10 mbar, so set a narrow range (e.g. 0–20) to see it change.
 - **Blend modes**: see below.
 
@@ -111,8 +112,7 @@ Channels **RGB Output 1**–**RGB Output 4** and **All**.
 - **CPU / GPU Temperature** use the Farbwerk's software sensors, which aquasuite feeds on
   Windows. The plugin feeds them instead, once a second: sensor 1 = CPU (hwmon `k10temp`,
   `zenpower` or `coretemp`), 2 = GPU (`nvidia-smi`, else `amdgpu`).
-- **Temperature range**: CoolerControl can't send one, so it's set with
-  `aquapx fw range <1-4> <from> <to>` in °C. An empty range (Rotating Colour Change leaves
+- **Temperature range**: set on the [ranges page](#ranges-page), in °C. An empty range (Rotating Colour Change leaves
   0–0) gets 30–80 °C for CPU/GPU or 20–50 °C for hardware sensors.
 - **Strip type** (colour channel order): `aquapx fw strip <1-4> [grb|brg]`.
 - **All**: Off sets every output's brightness to 0, keeping modes and colours; On restores
@@ -130,9 +130,23 @@ shows 80% green + 20% orange.
   plugin does.
 - Water temperature and pump speed come from the D5 Next's driver (the LEAKSHIELD's driver
   doesn't expose pump speed); pressure (mbar) from the LEAKSHIELD's.
-- `aquapx blend sources` shows each reading and its default range;
-  `sudo ~/.local/bin/aquapx blend range leakshield|d5pump|d5rgbpx <from> <to>` sets an
-  output's range (in `blend.json` in the plugin directory; picked up live).
+- Set each output's range on the [ranges page](#ranges-page) (picked up live).
+  `aquapx blend sources` shows each reading and its default range.
+
+### Ranges page
+
+CoolerControl's lighting settings send a mode and colours but no range, so the ranges live on
+aquapx's plugin page in CoolerControl (the plugins list → aquapx):
+
+- **Blend modes**: per output, in the unit of the Blend's sensor; empty = the sensor's default.
+- **Sensor modes**: the D5 Next's and LEAKSHIELD's on-device ranges (whole numbers).
+- **Farbwerk temperature modes**: each output's range in °C.
+
+Saving writes `config.json` in the plugin directory; the plugin applies it within a few
+seconds, writing a device only when its range changed. The page shows the devices' current
+ranges: the plugin adds them to `config.json` about 15 seconds after it starts. The CLI's
+`range` commands update the same file (they need `sudo` for that; otherwise the plugin restores
+the page's range at its next start).
 
 ### System Status
 

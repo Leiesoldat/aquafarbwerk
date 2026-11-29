@@ -35,6 +35,17 @@ func parseColor(s string) ([3]byte, error) {
 	return [3]byte{}, fmt.Errorf("bad colour %q (use RRGGBB hex or a name)", s)
 }
 
+// recordRange reports a failure to record a range in the plugin's settings file. The range is
+// already on the device, but the plugin applies the file's ranges when it starts, so an
+// unrecorded change would be undone then.
+func recordRange(err error) {
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "warning: couldn't record the range in the plugin settings (%v);\n"+
+			"the plugin will restore the previous range when it next starts. Run with sudo, or set it\n"+
+			"on the aquapx plugin page in CoolerControl.\n", err)
+	}
+}
+
 // effectColour returns args[i] as an effect's base colour (white if absent); a colour that
 // doesn't parse is an error.
 func effectColour(args []string, i int) [3]byte {
@@ -156,6 +167,11 @@ func main() {
 			fatal(err)
 		}
 		fmt.Printf("D5 Next %s sensor range -> %g-%g\n", args[2], math.Round(from), math.Round(to))
+		out := "d5pump"
+		if args[2] == "rgbpx" {
+			out = "d5rgbpx"
+		}
+		recordRange(aqua.RecordSensorRange(aqua.SettingsPath(), out, math.Round(from), math.Round(to)))
 	case "effects":
 		var es []string
 		for n := range aqua.Effects {
@@ -249,6 +265,7 @@ func runLeakshield(args []string) {
 			fatal(err)
 		}
 		fmt.Printf("LEAKSHIELD sensor range -> %g-%g\n", math.Round(from), math.Round(to))
+		recordRange(aqua.RecordSensorRange(aqua.SettingsPath(), "leakshield", math.Round(from), math.Round(to)))
 
 	case "effect":
 		if len(args) < 2 {
@@ -501,6 +518,7 @@ func runFarbwerk(args []string) {
 			fatal(err)
 		}
 		fmt.Printf("Farbwerk output %d gradient -> %.1f-%.1f °C (colour 1 at %.1f, colour 2 at %.1f)\n", n, from, to, from, to)
+		recordRange(aqua.RecordFarbwerkRange(aqua.SettingsPath(), n, from, to))
 	case "feed":
 		fmt.Println("feeding Farbwerk software sensors once a second (Ctrl-C to stop)")
 		aqua.RunFarbwerkSensors(f, make(chan struct{}))

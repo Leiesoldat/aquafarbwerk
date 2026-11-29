@@ -69,7 +69,7 @@ func TestHwmonLabelled(t *testing.T) {
 // The loop writes the mixed colour, follows a range change from the shared file, and skips
 // writes when nothing visibly changes.
 func TestRunBlend(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "blend.json")
+	path := filepath.Join(t.TempDir(), "config.json")
 	var mu sync.Mutex
 	var writes [][3]byte
 	v := 2900.0
@@ -110,5 +110,24 @@ func TestRunBlend(t *testing.T) {
 	}
 	if err := SetBlendRange(path, "nope", 1, 2); err == nil {
 		t.Error("unknown output accepted")
+	}
+}
+
+// Blend ranges from the older blend.json are still used until the settings file has its own.
+func TestBlendRangesLegacyFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "blend.json"), []byte(`{"leakshield":[0,20]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "config.json")
+	if r := LoadBlendRanges(path)["leakshield"]; r != [2]float64{0, 20} {
+		t.Fatalf("legacy range %v, want 0-20", r)
+	}
+	if err := SetBlendRange(path, "d5pump", 20, 40); err != nil {
+		t.Fatal(err)
+	}
+	m := LoadBlendRanges(path)
+	if m["leakshield"] != [2]float64{0, 20} || m["d5pump"] != [2]float64{20, 40} {
+		t.Fatalf("ranges after a change: %v", m)
 	}
 }

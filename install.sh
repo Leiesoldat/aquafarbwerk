@@ -31,6 +31,9 @@ fi
 install -d -m 0755 "$dest"
 install -m 0755 "$src/bin/aquapx-plugin" "$dest/aquapx-plugin"
 install -m 0644 "$src/manifest.toml" "$dest/manifest.toml"
+# The settings page CoolerControl shows for the plugin (Blend, sensor and Farbwerk ranges).
+install -d -m 0755 "$dest/ui"
+install -m 0644 "$src/ui/index.html" "$dest/ui/index.html"
 if [ "$cli_user" = root ]; then
 	install -d -m 0755 "$cli_dest"
 	install -m 0755 "$src/bin/aquapx" "$cli_dest/aquapx"

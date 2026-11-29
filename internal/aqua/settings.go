@@ -1,0 +1,121 @@
+package aqua
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync"
+)
+
+// Settings is the plugin's config.json in the plugin directory: the file CoolerControl's plugin
+// page saves (savePluginConfig in cc-plugin-lib.js) and the CLI updates. Ranges are
+// [from, to] pairs:
+//
+//   - Blend: plugin-computed Blend ranges per output ("leakshield", "d5pump", "d5rgbpx"), in
+//     the unit of the output's Blend source (°C, rpm or mbar).
+//   - Sensor: on-device sensor-mode ranges per output (same keys), whole units of the
+//     device's sensor (D5 Next: water °C; LEAKSHIELD: rpm or mbar).
+//   - Farbwerk: temperature range per output "1".."4", °C.
+//
+// Blend ranges are read live by the Blend loops. Sensor and Farbwerk ranges live on the
+// devices: the plugin writes a changed range to its device (see the service package) and fills
+// in the devices' current ranges where the file has none, so the page always shows them.
+type Settings struct {
+	Blend    map[string][2]float64 `json:"blend,omitempty"`
+	Sensor   map[string][2]float64 `json:"sensor,omitempty"`
+	Farbwerk map[string][2]float64 `json:"farbwerk,omitempty"`
+}
+
+// SensorOutputs are the Settings.Sensor keys.
+var SensorOutputs = []string{"d5pump", "d5rgbpx", "leakshield"}
+
+var settingsMu sync.Mutex
+
+// SettingsPath is the plugin's config.json.
+func SettingsPath() string {
+	return filepath.Join(filepath.Dir(FarbwerkStatePath()), "config.json")
+}
+
+// LoadSettings reads path. A missing file is empty settings; Blend ranges missing from it are
+// taken from the older blend.json next to it, if any.
+func LoadSettings(path string) (Settings, error) {
+	settingsMu.Lock()
+	defer settingsMu.Unlock()
+	return loadSettings(path)
+}
+
+func loadSettings(path string) (Settings, error) {
+	var s Settings
+	b, err := os.ReadFile(path)
+	switch {
+	case err == nil:
+		if err := json.Unmarshal(b, &s); err != nil {
+			return Settings{}, fmt.Errorf("%s: %w", path, err)
+		}
+	case !os.IsNotExist(err):
+		return Settings{}, err
+	}
+	if s.Blend == nil {
+		legacy := map[string][2]float64{}
+		if b, err := os.ReadFile(filepath.Join(filepath.Dir(path), "blend.json")); err == nil {
+			_ = json.Unmarshal(b, &legacy)
+		}
+		if len(legacy) > 0 {
+			s.Blend = legacy
+		}
+	}
+	return s, nil
+}
+
+// UpdateSettings applies change to the current settings at path and saves them, under one
+// lock, so the plugin and the CLI don't lose each other's changes.
+func UpdateSettings(path string, change func(*Settings) error) error {
+	settingsMu.Lock()
+	defer settingsMu.Unlock()
+	s, err := loadSettings(path)
+	if err != nil {
+		return err
+	}
+	if err := change(&s); err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(s, "", "  ")
+	if err := saveFile(path, b); err != nil {
+		if os.IsPermission(err) {
+			return fmt.Errorf("%w (the settings file is in the plugin directory: run with sudo, e.g. sudo ~/.local/bin/aquapx ...)", err)
+		}
+		return err
+	}
+	return nil
+}
+
+// ValidRange reports whether a [from, to] pair from the settings is usable.
+func ValidRange(r [2]float64) bool { return r[0] >= 0 && r[1] > r[0] }
+
+// setRange sets m[key] (creating m) and returns it.
+func setRange(m map[string][2]float64, key string, from, to float64) map[string][2]float64 {
+	if m == nil {
+		m = map[string][2]float64{}
+	}
+	m[key] = [2]float64{from, to}
+	return m
+}
+
+// RecordSensorRange stores an on-device sensor range set outside the page (the CLI), so the
+// page shows it. Best effort: callers may ignore the error (e.g. no write access).
+func RecordSensorRange(path, output string, from, to float64) error {
+	return UpdateSettings(path, func(s *Settings) error {
+		s.Sensor = setRange(s.Sensor, output, from, to)
+		return nil
+	})
+}
+
+// RecordFarbwerkRange is RecordSensorRange for a Farbwerk output (1-4).
+func RecordFarbwerkRange(path string, n int, from, to float64) error {
+	return UpdateSettings(path, func(s *Settings) error {
+		s.Farbwerk = setRange(s.Farbwerk, strconv.Itoa(n), from, to)
+		return nil
+	})
+}

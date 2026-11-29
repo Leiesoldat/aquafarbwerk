@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aquapx</title>
+<script src="/plugins/lib/cc-plugin-lib.js"></script>
+<style>
+  /* CoolerControl passes its theme as "r g b" variables; the fallbacks are its dark theme. */
+  :root {
+    --bg-one: var(--colors-bg-one, 27 30 35);
+    --bg-two: var(--colors-bg-two, 35 39 46);
+    --border: var(--colors-border-one, 58 63 72);
+    --text: var(--colors-text-color, 230 232 235);
+    --muted: var(--colors-text-color-secondary, 150 156 166);
+    --accent: var(--colors-accent, 86 156 214);
+    --hover: var(--colors-surface-hover, 255 255 255);
+    --ok: var(--colors-success, 80 180 110);
+    --err: var(--colors-error, 220 80 80);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 1rem; font: 14px/1.45 system-ui, sans-serif;
+    background: rgb(var(--bg-two)); color: rgb(var(--text));
+  }
+  h1 { font-size: 1.2rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1rem; margin: 0 0 .25rem; }
+  p.lead, p.note { color: rgb(var(--muted)); margin: 0 0 .75rem; }
+  .card {
+    background: rgb(var(--bg-one)); border: 1px solid rgb(var(--border));
+    border-radius: .5rem; padding: 1rem 1.25rem; margin-bottom: 1rem; max-width: 46rem;
+  }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: .35rem .5rem .35rem 0; vertical-align: middle; }
+  th { color: rgb(var(--muted)); font-weight: 600; font-size: .85rem; }
+  td.unit { color: rgb(var(--muted)); white-space: nowrap; }
+  input[type=number] {
+    width: 6.5rem; padding: .3rem .45rem; border-radius: .35rem;
+    border: 1px solid rgb(var(--border)); background: rgb(var(--bg-two)); color: rgb(var(--text));
+    font: inherit;
+  }
+  input:focus { outline: none; border-color: rgb(var(--accent)); }
+  input.bad { border-color: rgb(var(--err)); }
+  button {
+    font: inherit; border-radius: .35rem; padding: .4rem .9rem; cursor: pointer;
+    border: 1px solid rgb(var(--border)); background: transparent; color: rgb(var(--text));
+  }
+  button:hover { background: rgb(var(--hover) / .05); }
+  button.primary { background: rgb(var(--accent)); border-color: rgb(var(--accent)); color: #fff; opacity: .85; }
+  button.primary:hover { opacity: 1; }
+  button.small { padding: .15rem .5rem; font-size: .85rem; }
+  .bar { display: flex; gap: .75rem; align-items: center; max-width: 46rem; }
+  #status { color: rgb(var(--muted)); }
+  #status.ok { color: rgb(var(--ok)); }
+  #status.err { color: rgb(var(--err)); }
+  details { color: rgb(var(--muted)); margin-top: .5rem; }
+  details table td, details table th { padding: .15rem .75rem .15rem 0; }
+</style>
+</head>
+<body>
+<h1>aquapx ranges</h1>
+<p class="lead">The sensor ranges CoolerControl's lighting settings can't send. Changes apply within a
+few seconds of saving; no restart needed.</p>
+
+<div class="card">
+  <h2>Blend modes</h2>
+  <p class="note">The range a Blend mode spreads its colours across: the first colour at "From", the
+  last at "To". It's in the unit of the Blend's sensor. Leave both empty to use that sensor's
+  default.</p>
+  <table>
+    <thead><tr><th>Output</th><th>From</th><th>To</th><th></th></tr></thead>
+    <tbody id="blend"></tbody>
+  </table>
+  <details>
+    <summary>Sensor defaults</summary>
+    <table>
+      <tr><th>Blend</th><th>Unit</th><th>Default</th></tr>
+      <tr><td>CPU Temp, GPU Temp</td><td>°C</td><td>30–80</td></tr>
+      <tr><td>Water Temp</td><td>°C</td><td>20–40</td></tr>
+      <tr><td>Pump Speed</td><td>rpm</td><td>1500–5000</td></tr>
+      <tr><td>Pressure</td><td>mbar</td><td>0–20</td></tr>
+    </table>
+  </details>
+</div>
+
+<div class="card">
+  <h2>Sensor modes (on the device)</h2>
+  <p class="note">The range of the devices' own sensor modes (Brightness, Saturation, Colour
+  Gradient, Colour Switch, Bar Graph), stored on the device. Whole numbers.</p>
+  <table>
+    <thead><tr><th>Output</th><th>From</th><th>To</th><th>Unit</th></tr></thead>
+    <tbody id="sensor"></tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Farbwerk temperature modes</h2>
+  <p class="note">The temperature range of each output's CPU, GPU or sensor temperature mode: its
+  first colour at "From", its second at "To".</p>
+  <table>
+    <thead><tr><th>Output</th><th>From</th><th>To</th><th>Unit</th></tr></thead>
+    <tbody id="farbwerk"></tbody>
+  </table>
+</div>
+
+<div class="bar">
+  <button class="primary" id="save">Save</button>
+  <button id="reload">Reload</button>
+  <span id="status"></span>
+</div>
+
+<script>
+'use strict';
+
+// Rows: [settings section, key, label, unit, step]
+const ROWS = {
+  blend: [
+    ['d5pump', 'D5 Next pump ring'],
+    ['d5rgbpx', 'D5 Next RGBpx LED'],
+    ['leakshield', 'LEAKSHIELD'],
+  ],
+  sensor: [
+    ['d5pump', 'D5 Next pump ring', 'water °C'],
+    ['d5rgbpx', 'D5 Next RGBpx LED', 'water °C'],
+    ['leakshield', 'LEAKSHIELD', 'rpm (pump speed) or mbar (pressure)'],
+  ],
+  farbwerk: [
+    ['1', 'RGB Output 1', '°C'],
+    ['2', 'RGB Output 2', '°C'],
+    ['3', 'RGB Output 3', '°C'],
+    ['4', 'RGB Output 4', '°C'],
+  ],
+};
+const STEP = { blend: 'any', sensor: '1', farbwerk: '0.1' };
+
+let config = {};
+
+// --- CoolerControl plugin API (cc-plugin-lib.js), with the message fallback older
+// CoolerControl versions use.
+const inCC = window.parent !== window;
+
+function ask(request, responseType, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      window.removeEventListener('message', onMsg);
+      reject(new Error('CoolerControl did not answer'));
+    }, timeoutMs);
+    function onMsg(ev) {
+      if (!ev.data || ev.data.type !== responseType) return;
+      clearTimeout(timer);
+      window.removeEventListener('message', onMsg);
+      resolve(ev.data.body);
+    }
+    window.addEventListener('message', onMsg);
+    window.parent.postMessage(request, document.location.origin);
+  });
+}
+
+function normalise(raw) {
+  if (typeof raw === 'string') {
+    try { raw = JSON.parse(raw); } catch (e) { return {}; }
+  }
+  if (!raw || typeof raw !== 'object') return {};
+  if (raw.config && typeof raw.config === 'object') return raw.config;
+  if (raw.body && typeof raw.body === 'object') return raw.body;
+  return raw;
+}
+
+async function loadConfig() {
+  // force: the plugin itself adds the devices' current ranges to config.json, so the
+  // library's cached copy can be out of date.
+  if (typeof getPluginConfig === 'function') return normalise(await getPluginConfig(true));
+  if (inCC) return normalise(await ask({ type: 'loadConfig' }, 'config', 3000));
+  throw new Error('open this page from CoolerControl');
+}
+
+async function saveConfig(cfg) {
+  if (typeof savePluginConfig === 'function') return savePluginConfig(cfg);
+  if (inCC) {
+    const ok = await ask({ type: 'saveConfig', body: cfg }, 'configSaved', 5000);
+    if (ok === false) throw new Error('CoolerControl could not save the settings');
+    return ok;
+  }
+  throw new Error('open this page from CoolerControl');
+}
+
+// --- Page
+
+function status(text, cls) {
+  const el = document.getElementById('status');
+  el.textContent = text;
+  el.className = cls || '';
+}
+
+function input(section, key, end, value) {
+  const el = document.createElement('input');
+  el.type = 'number';
+  el.min = '0';
+  el.step = STEP[section];
+  el.dataset.section = section;
+  el.dataset.key = key;
+  el.dataset.end = end;
+  if (value !== undefined && value !== null) el.value = String(value);
+  return el;
+}
+
+function render() {
+  for (const section of Object.keys(ROWS)) {
+    const body = document.getElementById(section);
+    body.textContent = '';
+    const have = config[section] || {};
+    for (const [key, label, unit] of ROWS[section]) {
+      // An unset range (no range yet, e.g. a Farbwerk output in Rotating mode: 0-0) shows empty.
+      let r = have[key] || [];
+      if (r.length === 2 && !(r[1] > r[0])) r = [];
+      const tr = document.createElement('tr');
+      const name = document.createElement('td');
+      name.textContent = label;
+      const from = document.createElement('td');
+      from.appendChild(input(section, key, 0, r[0]));
+      const to = document.createElement('td');
+      to.appendChild(input(section, key, 1, r[1]));
+      tr.append(name, from, to);
+      const last = document.createElement('td');
+      if (section === 'blend') {
+        const b = document.createElement('button');
+        b.className = 'small';
+        b.textContent = 'Default';
+        b.title = 'Use the Blend sensor\'s default range';
+        b.onclick = () => {
+          from.firstChild.value = '';
+          to.firstChild.value = '';
+          status('Unsaved changes');
+        };
+        last.appendChild(b);
+      } else {
+        last.className = 'unit';
+        last.textContent = unit;
+      }
+      tr.appendChild(last);
+      body.appendChild(tr);
+    }
+  }
+  document.querySelectorAll('input').forEach(el => el.addEventListener('input', () => status('Unsaved changes')));
+}
+
+// collect returns the new config, or null after marking bad inputs.
+function collect() {
+  const out = JSON.parse(JSON.stringify(config));
+  let ok = true;
+  document.querySelectorAll('input').forEach(el => el.classList.remove('bad'));
+  for (const section of Object.keys(ROWS)) {
+    for (const [key] of ROWS[section]) {
+      const els = [0, 1].map(end =>
+        document.querySelector(`input[data-section="${section}"][data-key="${key}"][data-end="${end}"]`));
+      const raw = els.map(el => el.value.trim());
+      const was = ((config[section] || {})[key]) || [];
+      if (raw.length === 2 && was.length === 2 && Number(raw[0]) === was[0] && Number(raw[1]) === was[1]) {
+        continue; // unchanged
+      }
+      if (raw[0] === '' && raw[1] === '') {
+        // Empty: Blend falls back to its sensor's default; device ranges are left as they are.
+        if (section === 'blend' && out.blend) delete out.blend[key];
+        continue;
+      }
+      const v = raw.map(Number);
+      let bad = raw.some(s => s === '') || v.some(n => !isFinite(n) || n < 0) || !(v[1] > v[0]);
+      if (section === 'sensor' && v.some(n => !Number.isInteger(n))) bad = true;
+      if (section === 'farbwerk' && v[1] > 300) bad = true;
+      if (bad) {
+        els.forEach(el => el.classList.add('bad'));
+        ok = false;
+        continue;
+      }
+      out[section] = out[section] || {};
+      out[section][key] = v;
+    }
+  }
+  return ok ? out : null;
+}
+
+async function reload() {
+  status('Loading…');
+  try {
+    config = await loadConfig();
+    render();
+    status('');
+  } catch (e) {
+    render();
+    status(String(e.message || e), 'err');
+  }
+}
+
+document.getElementById('save').onclick = async () => {
+  const cfg = collect();
+  if (!cfg) {
+    status('Fix the marked ranges: From must be below To (whole numbers for sensor modes).', 'err');
+    return;
+  }
+  status('Saving…');
+  try {
+    await saveConfig(cfg);
+    config = cfg;
+    status('Saved. The plugin applies it within a few seconds.', 'ok');
+  } catch (e) {
+    status(String(e.message || e), 'err');
+  }
+};
+document.getElementById('reload').onclick = reload;
+
+// runPluginScript loads CoolerControl's styles before running the page (see cc-plugins).
+if (typeof runPluginScript === 'function') runPluginScript(reload);
+else reload();
+</script>
+</body>
+</html>

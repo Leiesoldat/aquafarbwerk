@@ -8,7 +8,6 @@ package aqua
 // EEPROM, like the System Status mode. It runs only while the plugin does.
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
 	"math"
@@ -16,7 +15,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -104,46 +102,34 @@ func BlendColour(cs [][3]byte, from, to, v float64) [3]byte {
 	return out
 }
 
-// Blend ranges per output ("leakshield", "d5pump", "d5rgbpx") are kept in BlendStatePath, so
-// the plugin and the CLI share them: CoolerControl sends only the mode and colours.
-var blendFileMu sync.Mutex
+// Blend ranges per output ("leakshield", "d5pump", "d5rgbpx") are kept in the plugin's
+// settings file (see Settings), shared by CoolerControl's plugin page, the plugin and the CLI:
+// CoolerControl's lighting settings send only the mode and colours.
 
-// BlendStatePath is the shared blend settings file (next to the Farbwerk state).
-func BlendStatePath() string {
-	return filepath.Join(filepath.Dir(FarbwerkStatePath()), "blend.json")
-}
+// BlendStatePath is the settings file holding the Blend ranges.
+func BlendStatePath() string { return SettingsPath() }
 
 // LoadBlendRanges returns the user ranges per output ("leakshield", "d5pump", "d5rgbpx").
 func LoadBlendRanges(path string) map[string][2]float64 {
-	blendFileMu.Lock()
-	defer blendFileMu.Unlock()
-	m := map[string][2]float64{}
-	if b, err := os.ReadFile(path); err == nil {
-		_ = json.Unmarshal(b, &m)
+	s, err := LoadSettings(path)
+	if err != nil || s.Blend == nil {
+		return map[string][2]float64{}
 	}
-	return m
+	return s.Blend
 }
 
 // SetBlendRange stores output's range (in its source's units).
 func SetBlendRange(path, output string, from, to float64) error {
-	if to <= from {
-		return fmt.Errorf("bad range %g-%g (from must be below to)", from, to)
+	if from < 0 || to <= from {
+		return fmt.Errorf("bad range %g-%g (need 0 <= from < to)", from, to)
 	}
 	if _, ok := blendOutputs[output]; !ok {
 		return fmt.Errorf("unknown output %q (have leakshield, d5pump, d5rgbpx)", output)
 	}
-	m := LoadBlendRanges(path)
-	blendFileMu.Lock()
-	defer blendFileMu.Unlock()
-	m[output] = [2]float64{from, to}
-	b, _ := json.MarshalIndent(m, "", "  ")
-	if err := saveFile(path, b); err != nil {
-		if os.IsPermission(err) {
-			return fmt.Errorf("%w (the ranges file is in the plugin directory: run with sudo, e.g. sudo ~/.local/bin/aquapx blend range ...)", err)
-		}
-		return err
-	}
-	return nil
+	return UpdateSettings(path, func(s *Settings) error {
+		s.Blend = setRange(s.Blend, output, from, to)
+		return nil
+	})
 }
 
 var blendOutputs = map[string]bool{"leakshield": true, "d5pump": true, "d5rgbpx": true}

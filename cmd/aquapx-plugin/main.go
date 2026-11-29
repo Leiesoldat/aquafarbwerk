@@ -87,6 +87,14 @@ func main() {
 		}
 	}()
 
+	// Keep the devices' ranges in step with the settings CoolerControl's plugin page saves.
+	// Wait for the start-up burst (CoolerControl re-applying every setting, liquidctl setting
+	// the pump speed) to pass first, so the first device reads don't collide with it.
+	go func() {
+		time.Sleep(15 * time.Second)
+		svc.RunSettings(nil, aqua.SettingsPath())
+	}()
+
 	log.Printf("aquapx device-service listening on %s", sock)
 	if err := srv.Serve(lis); err != nil {
 		log.Fatalf("serve: %v", err)

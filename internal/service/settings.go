@@ -1,0 +1,172 @@
+package service
+
+import (
+	"log"
+	"os"
+	"strconv"
+	"time"
+
+	"aquapx/internal/aqua"
+)
+
+// rangeTarget is one on-device range the settings file controls.
+type rangeTarget struct {
+	key  string // "sensor/d5pump", "farbwerk/1", ...
+	read func() ([2]float64, bool, error)
+	set  func(from, to float64) error
+	// rec stores a range in the matching settings map.
+	rec func(s *aqua.Settings, r [2]float64)
+	// want returns the range the settings ask for, if any.
+	want func(s aqua.Settings) ([2]float64, bool)
+}
+
+// rangeTargets lists the on-device ranges for the devices open now: the D5 Next's pump ring
+// and RGBpx LED sensor ranges, the LEAKSHIELD's sensor range and the Farbwerk's four
+// temperature ranges.
+func (s *Server) rangeTargets() []rangeTarget {
+	var ts []rangeTarget
+	sensor := func(out string, read func() (aqua.DataSourceState, error), set func(from, to float64) error) rangeTarget {
+		return rangeTarget{
+			key: "sensor/" + out,
+			read: func() ([2]float64, bool, error) {
+				st, err := read()
+				return [2]float64{float64(st.From), float64(st.To)}, err == nil, err
+			},
+			set: set,
+			rec: func(st *aqua.Settings, r [2]float64) {
+				if st.Sensor == nil {
+					st.Sensor = map[string][2]float64{}
+				}
+				st.Sensor[out] = r
+			},
+			want: func(st aqua.Settings) ([2]float64, bool) { r, ok := st.Sensor[out]; return r, ok },
+		}
+	}
+	if d := s.getDev(); d != nil {
+		ts = append(ts,
+			sensor("d5pump", func() (aqua.DataSourceState, error) { return d.SensorState(false) },
+				func(from, to float64) error { return d.SetSensorRange(false, from, to) }),
+			sensor("d5rgbpx", func() (aqua.DataSourceState, error) { return d.SensorState(true) },
+				func(from, to float64) error { return d.SetSensorRange(true, from, to) }))
+	}
+	if l := s.getLS(); l != nil {
+		ts = append(ts, sensor("leakshield", l.SensorState, l.SetSensorRange))
+	}
+	if f := s.getFW(); f != nil {
+		for n := 1; n <= 4; n++ {
+			n, key := n, strconv.Itoa(n)
+			ts = append(ts, rangeTarget{
+				key: "farbwerk/" + key,
+				read: func() ([2]float64, bool, error) {
+					outs, err := f.Read()
+					if err != nil {
+						return [2]float64{}, false, err
+					}
+					o := outs[n-1]
+					return [2]float64{o.FromC, o.ToC}, true, nil
+				},
+				set: func(from, to float64) error { return f.SetRange(n, from, to) },
+				rec: func(st *aqua.Settings, r [2]float64) {
+					if st.Farbwerk == nil {
+						st.Farbwerk = map[string][2]float64{}
+					}
+					st.Farbwerk[key] = r
+				},
+				want: func(st aqua.Settings) ([2]float64, bool) { r, ok := st.Farbwerk[key]; return r, ok },
+			})
+		}
+	}
+	return ts
+}
+
+// settingsPoll is how often the settings file is checked for changes from the plugin page.
+const settingsPoll = 2 * time.Second
+
+// RunSettings keeps the devices' ranges in step with the settings file until stop closes.
+//
+// The first time it sees a device it reads that device's ranges once. A range the file
+// doesn't have yet is written into the file (so CoolerControl's plugin page shows it); a range
+// the file has that differs is written to the device (it was changed while the plugin wasn't
+// running). After that, a range is written to its device only when the file changes it, so
+// the plugin doesn't touch the devices on its own. A failed write is retried after a minute.
+func (s *Server) RunSettings(stop <-chan struct{}, path string) {
+	runSettings(stop, path, settingsPoll, s.rangeTargets)
+}
+
+func runSettings(stop <-chan struct{}, path string, poll time.Duration, targets func() []rangeTarget) {
+	known := map[string][2]float64{}  // what each device has, as far as we know
+	retryAt := map[string]time.Time{} // failed writes and reads wait until then
+	var lastMod time.Time
+	var cur aqua.Settings
+	for first := true; ; first = false {
+		if !first {
+			select {
+			case <-stop:
+				return
+			case <-time.After(poll):
+			}
+		}
+		if fi, err := os.Stat(path); err == nil && (first || !fi.ModTime().Equal(lastMod)) {
+			st, err := aqua.LoadSettings(path)
+			if err != nil {
+				if !fi.ModTime().Equal(lastMod) {
+					log.Printf("settings: %v (keeping the previous settings)", err)
+				}
+				lastMod = fi.ModTime()
+				continue
+			}
+			cur, lastMod = st, fi.ModTime()
+		}
+		var fill []rangeTarget
+		var fillVals [][2]float64
+		for _, t := range targets() {
+			if time.Now().Before(retryAt[t.key]) {
+				continue
+			}
+			have, seen := known[t.key]
+			if !seen {
+				r, ok, err := t.read()
+				if !ok {
+					log.Printf("settings: reading %s: %v (retrying in a minute)", t.key, err)
+					retryAt[t.key] = time.Now().Add(time.Minute)
+					continue
+				}
+				known[t.key], have = r, r
+			}
+			want, ok := t.want(cur)
+			switch {
+			case !ok:
+				fill = append(fill, t)
+				fillVals = append(fillVals, have)
+			case !aqua.ValidRange(want):
+				// The page validates; a bad hand edit is ignored rather than written.
+			case want != have:
+				if err := t.set(want[0], want[1]); err != nil {
+					log.Printf("settings: setting %s to %g-%g: %v (retrying in a minute)", t.key, want[0], want[1], err)
+					retryAt[t.key] = time.Now().Add(time.Minute)
+					continue
+				}
+				log.Printf("settings: %s range -> %g-%g", t.key, want[0], want[1])
+				known[t.key] = want
+			}
+		}
+		if len(fill) > 0 {
+			err := aqua.UpdateSettings(path, func(st *aqua.Settings) error {
+				for i, t := range fill {
+					if _, ok := t.want(*st); !ok { // the page may have saved meanwhile
+						t.rec(st, fillVals[i])
+					}
+				}
+				return nil
+			})
+			if err != nil {
+				log.Printf("settings: recording the devices' ranges: %v", err)
+			} else if st, err := aqua.LoadSettings(path); err == nil {
+				cur = st
+				if fi, err := os.Stat(path); err == nil {
+					lastMod = fi.ModTime()
+				}
+			}
+		}
+	}
+}
