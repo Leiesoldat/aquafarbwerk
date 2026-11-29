@@ -12,10 +12,40 @@ import (
 	"time"
 )
 
-// windowProgram is the Qt settings window, as exported from the distrobox (see ui-qt/README.md),
-// relative to the owner's home directory. It's the only program the plugin page's button can
-// start.
-const windowProgram = ".local/bin/aquapx-settings-qt"
+// windowCandidates are where the Qt settings window may be, relative to the owner's home
+// directory, best first: the release AppImage as Gear Lever keeps it (~/AppImages by default),
+// the AppImage in ~/Applications, and the build exported from a distrobox (ui-qt/README.md).
+// Only these programs can be started from the plugin page's button.
+var windowCandidates = []string{
+	"AppImages/aquapx-settings*.appimage",
+	"AppImages/aquapx-settings*.AppImage",
+	"Applications/aquapx-settings*.AppImage",
+	".local/bin/aquapx-settings*.AppImage",
+	".local/bin/aquapx-settings-qt",
+}
+
+// findWindowProgram returns the newest executable matching windowCandidates under home.
+func findWindowProgram(home string) (string, error) {
+	var best string
+	var bestTime time.Time
+	for _, pat := range windowCandidates {
+		matches, _ := filepath.Glob(filepath.Join(home, pat))
+		for _, m := range matches {
+			fi, err := os.Stat(m)
+			if err != nil || fi.IsDir() || fi.Mode()&0o111 == 0 {
+				continue
+			}
+			if best == "" || fi.ModTime().After(bestTime) {
+				best, bestTime = m, fi.ModTime()
+			}
+		}
+		if best != "" {
+			return best, nil // the first location that has one wins
+		}
+	}
+	return "", fmt.Errorf("no settings window found in ~/AppImages, ~/Applications or ~/.local/bin: " +
+		"download the aquapx-settings AppImage from the releases (or build ui-qt)")
+}
 
 // launchWindow starts the Qt settings window in uid's desktop session: systemd-run in their
 // user manager (which has the session's display variables in a Plasma session), as them.
@@ -28,9 +58,9 @@ func launchWindow(uid int) error {
 	if err != nil {
 		return fmt.Errorf("desktop user %d: %w", uid, err)
 	}
-	prog := filepath.Join(u.HomeDir, windowProgram)
-	if fi, err := os.Stat(prog); err != nil || fi.IsDir() {
-		return fmt.Errorf("%s not found: build and export the Qt settings window (ui-qt/README.md)", prog)
+	prog, err := findWindowProgram(u.HomeDir)
+	if err != nil {
+		return err
 	}
 	unit := "aquapx-settings-" + strconv.FormatInt(time.Now().Unix(), 10)
 

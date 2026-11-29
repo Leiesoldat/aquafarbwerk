@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=aquapx settings
-Comment=Ranges for aquapx's Blend, sensor and Farbwerk lighting modes
+Comment=Lighting, ranges and options for aquapx (Aquacomputer RGB in CoolerControl)
 Exec=aquapx-settings-qt
-Icon=preferences-system
+Icon=aquapx-settings
 Categories=Settings;HardwareSettings;Qt;
 Terminal=false

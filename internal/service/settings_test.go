@@ -320,3 +320,33 @@ func TestPageLightingOff(t *testing.T) {
 		t.Fatalf("applied %v", got)
 	}
 }
+
+func TestFindWindowProgram(t *testing.T) {
+	home := t.TempDir()
+	if _, err := findWindowProgram(home); err == nil {
+		t.Fatal("found a window in an empty home")
+	}
+	mk := func(rel string, mode os.FileMode, age time.Duration) string {
+		p := filepath.Join(home, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), mode); err != nil {
+			t.Fatal(err)
+		}
+		tm := time.Now().Add(-age)
+		_ = os.Chtimes(p, tm, tm)
+		return p
+	}
+	mk(".local/bin/aquapx-settings-qt", 0o755, 0)
+	old := mk("AppImages/aquapx-settings-0.2.0-x86_64.appimage", 0o755, time.Hour)
+	mk("AppImages/aquapx-settings-notexec.appimage", 0o644, 0)
+	got, err := findWindowProgram(home)
+	if err != nil || got != old {
+		t.Fatalf("got %q, %v; want the Gear Lever AppImage %q", got, err, old)
+	}
+	newer := mk("AppImages/aquapx-settings-0.3.0-x86_64.appimage", 0o755, 0)
+	if got, _ := findWindowProgram(home); got != newer {
+		t.Fatalf("got %q, want the newest %q", got, newer)
+	}
+}

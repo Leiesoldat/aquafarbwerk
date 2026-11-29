@@ -67,8 +67,9 @@ type Server struct {
 	blends map[string]*loop
 }
 
-// pluginVersion is reported to CoolerControl; keep it in step with manifest.toml.
-const pluginVersion = "0.1.0"
+// pluginVersion is reported to CoolerControl; keep it in step with manifest.toml. Release
+// builds set it from the tag: -ldflags "-X aquapx/internal/service.pluginVersion=1.2.3".
+var pluginVersion = "0.1.0"
 
 // deviceWait is how long the first ListDevices waits for the D5 Next to open (the plugin
 // starts listening before the device is ready).

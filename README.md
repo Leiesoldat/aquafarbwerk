@@ -24,6 +24,23 @@ Sensors (temperatures, pump speed, pressure) keep coming from the kernel
 
 ## Install
 
+### From a release (no compiling)
+
+Download from the [releases](https://github.com/Leiesoldat/aquafarbwerk/releases):
+
+- **`aquapx-<version>-linux-x86_64.tar.gz`**: the CoolerControl plugin and the `aquapx` CLI.
+  Unpack it and, from the unpacked folder, run `sudo bash install.sh` as your normal user
+  (not from a root shell: the script installs the CLI and the settings socket for you).
+- **`aquapx-settings-<version>-x86_64.AppImage`**: the settings window. Put it in
+  `~/AppImages` (or let [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) manage
+  it there; it can keep it updated from the releases) or `~/Applications`, and make it
+  executable. The plugin page's **Open settings window** button finds it there.
+
+Built on Ubuntu 22.04, so they run on current Debian, Fedora (including Atomic desktops such
+as Bazzite) and Arch. The AppImage doesn't need libfuse2.
+
+### From source
+
 Build both programs as your normal user, then install as root:
 
 ```
