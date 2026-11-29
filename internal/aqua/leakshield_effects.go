@@ -4,8 +4,8 @@ package aqua
 // through every effect in the LEAKSHIELD's list (re/decode_leakshield.py).
 //
 // The effect selector is byte 577 and uses the SAME values as the D5 Next (rainbow 0x03,
-// static 0x01, ...), plus three LEAKSHIELD-only effects: colour switch 0x12, bar graph 0x0d and
-// colour gradient 0x21. Each effect also carries its own parameter block (speed, timing etc.,
+// static 0x01, ...); colour gradient 0x21 is LEAKSHIELD-only (colour switch 0x12 and bar
+// graph 0x0d are on the D5 Next too). Each effect also carries its own parameter block (speed, timing etc.,
 // 579-619) and colour slots (4-byte HSV records [hue16 BE][sat][val] from 620), and only
 // [577:644] ever changed between effects. aquasuite rewrites that whole block when switching,
 // so selecting an effect copies aquasuite's exact block (lsEffectBlocks), then puts the chosen

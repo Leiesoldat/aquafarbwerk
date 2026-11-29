@@ -12,9 +12,9 @@ package aqua
 // 0x0202), not a feature report, so writeConfig replays it with Write (hidraw write; IF1 has no
 // interrupt-OUT endpoint, so the kernel issues it as a control SET_REPORT(Output)).
 //
-// NOT yet confirmed: that a live GET_FEATURE(0x03) returns this same 750-byte layout (the
-// captures only contain writes). readConfig's length + CRC self-check gates every write on
-// that, and Probe/ProbeConfig exist to capture the raw read for decoding if it doesn't match.
+// The captures only contain writes; a live GET_FEATURE(0x03) was verified on hardware
+// (2026-11-26) to return the same 750-byte layout. readConfig's length + CRC self-check still
+// gates every write, and Probe captures a raw read for diagnostics.
 
 import (
 	"fmt"
@@ -256,8 +256,6 @@ func (l *Leakshield) Read() (*LeakshieldState, []byte, error) {
 	return s, cfg, nil
 }
 
-// ApplyLighting applies a CoolerControl lighting selection (mode + base colour) to the
-// LEAKSHIELD: "off", "static", or any onboard effect name (see LeakshieldLightingModes).
 // ApplyLightingColors applies a CoolerControl selection with all of its colours: gradient
 // modes take 2-4, everything else uses the first.
 func (l *Leakshield) ApplyLightingColors(mode string, cs [][3]byte) error {
@@ -282,6 +280,9 @@ func (l *Leakshield) ApplyLightingColors(mode string, cs [][3]byte) error {
 	return l.writeConfig(cfg)
 }
 
+// ApplyLighting applies a CoolerControl lighting selection (mode + base colour) to the
+// LEAKSHIELD: "off", "static", or any onboard effect or sensor mode (see
+// LeakshieldLightingModes).
 func (l *Leakshield) ApplyLighting(mode string, r, g, b byte) error {
 	switch mode {
 	case "off":

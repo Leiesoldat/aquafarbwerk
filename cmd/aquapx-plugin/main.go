@@ -1,5 +1,5 @@
-// Command aquapx-plugin is a CoolerControl device-service plugin that exposes the
-// Aquacomputer D5 Next pump as a lighting device (RGB control from the CoolerControl UI).
+// Command aquapx-plugin is a CoolerControl device-service plugin that exposes Aquacomputer
+// RGB lighting (D5 Next, High Flow Next, LEAKSHIELD, Farbwerk) in the CoolerControl UI.
 // coolercontrold launches it and connects over the Unix socket below.
 package main
 

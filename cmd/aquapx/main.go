@@ -602,7 +602,7 @@ usage:
   aquapx d5  rgbpx off                 RGBpx LED output: colour at brightness 0
   aquapx d5  rgbpx dump                RGBpx LED output: show effect/colour
   aquapx hfn color <RRGGBB|name>       recolour the flow indicator
-  aquapx hfn dump                      show palette hues
+  aquapx hfn dump                      show the colour records (hue, sat, val)
   aquapx ls  color <RRGGBB|name>       LEAKSHIELD colour (hue/sat/brightness)
   aquapx ls  effect <name> [color]     LEAKSHIELD onboard effect (base colour default red)
   aquapx ls  effects                   list LEAKSHIELD effects and sensor modes

@@ -5,9 +5,9 @@ package aqua
 //
 //   - Config: HID feature report 0x03, 237 bytes, CRC-16/USB over [1:235] big-endian at 235,
 //     then the save report 0x02 as an OUTPUT report (like the LEAKSHIELD), with 0x03 where the
-//     D5 Next's has 0x02. Unlike the other devices, the original Farbwerk stalls a read of
-//     report 0x03 (aquasuite never reads it), so aquapx keeps the last written config in a
-//     file and modifies that (see readConfig).
+//     D5 Next's has 0x02. Unlike the other devices, the original Farbwerk often stalls a read
+//     of report 0x03 (aquasuite never reads it), so aquapx keeps the last written config in a
+//     file and uses that when the device doesn't answer (see readConfig).
 //   - Four 48-byte blocks, one per RGB output, at 18, 66, 114, 162 (see fwOff* below).
 //   - Software sensors: aquasuite sends output report 0x04 once a second with four
 //     temperatures (°C x 100). The "Temperature controlled by software sensor" modes follow
@@ -218,6 +218,10 @@ func fwStoredConfig(path string, src *string) ([]byte, error) {
 		return nil, fmt.Errorf("built-in Farbwerk template is invalid")
 	}
 	*src = "template"
+	// The template is one captured Farbwerk's whole config: every setting of this unit that
+	// the write doesn't change (other outputs' modes, ranges, strip types) becomes the
+	// template's.
+	log.Printf("farbwerk: no saved config copy; starting from the built-in template, so this write also sets the other outputs to the template's settings")
 	return cfg, nil
 }
 

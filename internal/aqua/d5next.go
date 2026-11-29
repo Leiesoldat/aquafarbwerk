@@ -1,8 +1,9 @@
-// Package aqua controls the RGB of Aquacomputer devices (D5 Next pump, and later the
-// High Flow Next) over USB HID, by read-modify-write of their config feature report.
+// Package aqua controls the RGB of Aquacomputer devices (D5 Next pump, High Flow Next,
+// LEAKSHIELD and the original Farbwerk) over USB HID, by read-modify-write of their config
+// feature report.
 //
-// Protocol reverse-engineered 2026-08 (see ~/src/aquapx-re/PROTOCOL.md): the LED settings
-// live inside the device's big config report (D5 Next: report 0x03, 809 bytes) which also
+// Protocol reverse-engineered from aquasuite captures and on hardware (see re/PROTOCOL.md):
+// the LED settings live inside the device's big config report (D5 Next: report 0x03, 809 bytes) which also
 // holds pump/fan config, so writes are always read-modify-write touching ONLY the LED fields,
 // with a fresh CRC-16/USB. A read's CRC is self-checked first — that both guards against a
 // bad read and confirms our field offsets match this unit's framing before we ever write.

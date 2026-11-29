@@ -60,7 +60,12 @@ SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c70", GROUP="input", MODE="0660", TAG+="
 ```
 
 Commands that only read sensors (`aquapx fw sensors`, `aquapx blend sources`) need neither.
-Commands that change files in the plugin directory (`aquapx blend range`) need `sudo`.
+Commands that change files in the plugin directory need `sudo` even with the udev rule:
+`aquapx blend range`, and the Farbwerk commands that change the device (`fw set`, `strip`,
+`range`, `all`), which update its saved config copy and All-off snapshot there.
+
+The plugin and the CLI don't coordinate their device access, so don't script rapid CLI writes
+to a device while CoolerControl is changing it.
 
 ## Using it in CoolerControl
 
@@ -92,8 +97,9 @@ One lighting channel.
   Gradient.
 - **Sensor modes** (on the device itself), following Pump Speed or Pressure: Brightness,
   Saturation, Colour Gradient (2–4 colours, spread around the ring), Colour Switch and Bar
-  Graph (aquasuite's palettes). Range with `aquapx ls range <from> <to>` (rpm, or mbar for
-  pressure).
+  Graph (aquasuite's palettes). Range with `aquapx ls range <from> <to>` in whole rpm, or mbar
+  for pressure. aquasuite's default pressure range is 0–1000 mbar, but a LEAKSHIELD normally
+  reads around 10 mbar, so set a narrow range (e.g. 0–20) to see it change.
 - **Blend modes**: see below.
 
 ### Farbwerk
@@ -130,10 +136,11 @@ shows 80% green + 20% orange.
 
 ### System Status
 
-On the D5 Next pump ring, High Flow Next and LEAKSHIELD: **white when idle, orange when any
-GPU is above 20% load**, matching coolerlink's iCUE fan effect. Selecting it on one device
-drives all three. It writes only on an idle↔busy change, without saving to the device; any
-other mode stops it.
+On the D5 Next pump ring, High Flow Next and LEAKSHIELD: **white when idle, orange when the
+first NVIDIA GPU (`nvidia-smi` GPU 0) averages 20% load or more**, matching coolerlink's iCUE
+fan effect. Without an NVIDIA GPU it stays white. Each device is in it independently: one loop
+drives every device set to System Status, and choosing another mode on one device leaves the
+others in it. It writes only on an idle↔busy change, without saving to the device.
 
 ### Channel names
 
@@ -196,9 +203,10 @@ see [`re/PROTOCOL.md`](re/PROTOCOL.md). Tests replay the captured writes byte fo
   block for an effect and puts your colour in its colour slot.
 - **LEAKSHIELD**: report 750 bytes on HID interface 1, effect block at 577–643 (same layout
   as the D5 Next's); save is an output report.
-- **High Flow Next**: report 682 bytes, eight LED-group blocks; only hue is decoded, so the
-  device keeps running its flow-indicator effect in the chosen colour. Decoded live on
-  hardware.
+- **High Flow Next**: report 682 bytes, eight LED-group blocks of six colour records
+  (hue, saturation, value). The effect itself isn't decoded, so the device keeps running its
+  flow-indicator effect in the chosen colour; the records keep their relative brightness, which
+  is what draws the spinner. Decoded live on hardware.
 - **Farbwerk**: report 237 bytes, four 48-byte output blocks; software sensors in output
   report `0x04`. Unlike the others it doesn't always answer config reads and refuses writes
   that come too fast, so aquapx keeps a copy of the last written config
@@ -217,9 +225,11 @@ see [`re/PROTOCOL.md`](re/PROTOCOL.md). Tests replay the captured writes byte fo
   sudo usbreset 0c70:f00a
   ```
 
-  Or shut down fully and switch the PSU off. The plugin retries the Farbwerk after a minute;
-  for the other devices, restart CoolerControl (`sudo systemctl restart coolercontrold`).
-- **"permission denied"** from `aquapx blend range`: run it with
+  Or shut down fully and switch the PSU off. After a reset the plugin's open handle keeps
+  working (the Farbwerk is asked for its config again within a minute). If a device still
+  fails afterwards, restart CoolerControl (`sudo systemctl restart coolercontrold`), which
+  reopens every device.
+- **"permission denied"** from `aquapx blend range` or a Farbwerk command: run it with
   `sudo ~/.local/bin/aquapx …`.
 - **After an update the old behaviour is still there**: check the build line above, and that
   your checkout is on the branch you expect (`git status -sb`).
@@ -239,7 +249,10 @@ Writes change only decoded lighting bytes of the config, so pump and fan setting
 as they were. On the D5 Next, High Flow Next and LEAKSHIELD every write starts from a config
 read whose CRC checks out. The Farbwerk may refuse that read; aquapx then starts from its copy
 of the last config it wrote (`farbwerk-config.hex`), so changes made in aquasuite since then
-are overwritten by the next aquapx write.
+are overwritten by the next aquapx write. If there's no copy yet (the first write on a new
+install), it starts from a built-in config captured from one Farbwerk, so that write also gives
+the other outputs that config's settings; the plugin log says when this happens. Set every
+output once after installing.
 
 ## Licence
 

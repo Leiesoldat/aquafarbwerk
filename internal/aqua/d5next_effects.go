@@ -7,7 +7,7 @@ package aqua
 // The D5 Next's per-effect block is bytes [663:730) of report 0x03 and has exactly the same
 // 67-byte layout as the LEAKSHIELD's [577:644): selector, sub-parameter, speed/timing params,
 // then 4-byte HSV colour slots [hue16 BE][sat][val] from block offset 43 (= 706, the pump's
-// hue field). The 16 effects both devices offer are byte-identical in the captures, so the
+// hue field). The 15 effects both devices offer are byte-identical in the captures, so the
 // D5 Next reuses lsEffectBlocks for those and adds its own below. Like the LEAKSHIELD,
 // selecting an effect copies aquasuite's whole block, then puts the chosen colour into the
 // effect's primary slot; writing only the selector byte (what aquapx did before) leaves the

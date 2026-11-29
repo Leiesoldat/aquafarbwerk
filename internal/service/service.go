@@ -1,9 +1,10 @@
 // Package service implements CoolerControl's gRPC DeviceService for aquapx, exposing the
-// Aquacomputer D5 Next pump as a lighting device. CoolerControl connects over a Unix socket,
-// discovers the device + its single lighting channel via ListDevices, and drives the RGB via
-// the Lighting RPC (which does a read-modify-write of the pump's config report).
+// Aquacomputer D5 Next, High Flow Next, LEAKSHIELD and Farbwerk as lighting devices.
+// CoolerControl connects over a Unix socket, discovers the devices and their channels via
+// ListDevices, and drives them via the Lighting and FixedDuty RPCs (each a read-modify-write of
+// the device's config report), plus the Blend and System Status loops this package runs.
 //
-// Note: the D5 Next also appears in CoolerControl as a *sensor* device via the kernel
+// Note: the devices also appear in CoolerControl as *sensor* devices via the kernel
 // aquacomputer_d5next driver; this plugin adds the lighting it can't do. Listen-first
 // (serve immediately, open the device in the background) so coolercontrold's launch window
 // never kills us before the device is ready.
