@@ -1,21 +1,24 @@
 # aquapx settings (Qt6 window)
 
-Two tabs:
+A standalone Qt6 window for all of aquapx's settings, with a tab per device: **D5 Next** (Pump ring, RGBpx LED), **LEAKSHIELD** and **Farbwerk** (RGB
+Output 1-4). Every output has the same panel:
 
-- **Farbwerk**: a panel per RGB output: mode, strip type, "Copy settings from" another output,
-  the colours (colour wheel, R/G/B in %, hex, a palette and a brightness bar; colour 1 and
-  colour 2 for temperature modes, with the gradient between them drawn around the wheel), the
-  temperature source's live reading, the gradient range and the fading effect. Mode and colours
-  apply when **Set mode and colours here** is ticked (CoolerControl's lighting setting for that
-  output is then ignored); strip type, range and fading always apply. Refresh speed, low-pass
-  filter and optimised colours aren't decoded yet.
-- **Ranges**: Blend and on-device sensor-mode ranges, described below.
+- **Mode and colours** (applied while **Set mode and colours here** is on; CoolerControl's
+  lighting setting for that output is then ignored): a colour wheel, R/G/B in %, hex, a palette
+  and a brightness bar. Modes with several colours (Farbwerk temperature modes, Blend, colour
+  gradient) show them as numbered handles on the ring around the wheel, joined by the gradient
+  with arrows for its direction: click a handle to edit that colour, drag it round the ring to
+  change its hue.
+- **The mode's range**, with a bar showing the live reading: the Farbwerk temperature range,
+  the Blend range (or the sensor's default) or the on-device sensor range.
+- **Farbwerk outputs**: strip type and the fading effect.
+- **Copy settings from** any other output.
 
-A standalone Qt6 window for aquapx's ranges: Blend modes, the devices' sensor modes and the
-Farbwerk temperature modes. Each output has a range bar drawing its range, with the live sensor
-reading marked where the plugin knows which sensor the output follows (the Blend source it's
-following now; water temperature for the D5 Next's sensor modes). It talks to the plugin over
-the settings socket `/run/aquapx-ui.sock`, so it works without CoolerControl's UI open.
+Refresh speed, low-pass filter and optimised colours (Farbwerk) and effect speed/direction
+aren't decoded yet.
+
+The window talks to the plugin over the settings socket `/run/aquapx-ui.sock`, so it works
+without CoolerControl's UI open.
 
 ## Build (Fedora distrobox)
 

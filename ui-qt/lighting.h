@@ -1,0 +1,630 @@
+// The settings window's lighting panel: one per output (D5 Next pump ring and RGBpx LED,
+// LEAKSHIELD, Farbwerk RGB outputs). Mode and colours (colour wheel, RGB, hex, palette,
+// brightness); the mode's range with its live reading (Farbwerk temperature, Blend or on-device
+// sensor range); for Farbwerk outputs strip type and fading.
+//
+// Settings keys (see internal/aqua/settings.go): mode and colours are page-set lighting
+// ("lighting"/<key>, applied while "Set here" is on); ranges are "farbwerk"/N, "blend"/<key>
+// and "sensor"/<key>; Farbwerk strip type and fading are "farbwerk_options"/N.
+#pragma once
+
+#include "widgets.h"
+
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QFrame>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QLabel>
+#include <QLine>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QRegularExpression>
+#include <QRegularExpressionValidator>
+#include <QVBoxLayout>
+
+#include <map>
+
+struct ModeInfo {
+    QString name, label;
+    int minColours = 0, maxColours = 0;
+    QString kind;   // "blend", "sensor", "temp" or "" (no range)
+    QString source; // the reading it follows (a readings key)
+};
+
+// A range for one kind of mode, as shown and as loaded.
+struct RangeState {
+    double from = 0, to = 0;
+    QJsonArray original; // as loaded ([] if not set)
+    bool useDefault = false; // Blend: the sensor's default range
+};
+
+class LightingPanel : public QWidget
+{
+public:
+    std::function<void()> onChanged;
+    std::function<void(const QString &fromKey)> onCopyFrom;
+
+    // key: "d5pump", "d5rgbpx", "leakshield", "fw1".."fw4". copyFrom: other outputs this one
+    // can copy from (key, label). note: shown under the panel (e.g. where brightness lives).
+    LightingPanel(const QString &key, const std::vector<std::pair<QString, QString>> &copyFrom,
+                  const QString &note = QString(), QWidget *parent = nullptr)
+        : QWidget(parent), key_(key)
+    {
+        fw_ = key.startsWith(QLatin1String("fw")) ? key.mid(2).toInt() : 0;
+
+        own_ = new ToggleSwitch(QStringLiteral("Set mode and colours here (CoolerControl's lighting setting for "
+                                               "this output is ignored)"));
+        mode_ = new QComboBox;
+        mode_->setMinimumWidth(220);
+        auto *top = new QHBoxLayout;
+        top->addWidget(mode_, 2);
+        if (fw_) {
+            strip_ = new QComboBox;
+            strip_->addItem(QStringLiteral("12V, Green, Red, Blue"), QStringLiteral("grb"));
+            strip_->addItem(QStringLiteral("12V, Blue, Red, Green"), QStringLiteral("brg"));
+            top->addSpacing(12);
+            top->addWidget(new QLabel(QStringLiteral("Strip type")));
+            top->addWidget(strip_, 1);
+        }
+        QPushButton *copy = nullptr;
+        if (!copyFrom.empty()) {
+            copyFrom_ = new QComboBox;
+            for (const auto &[k, label] : copyFrom)
+                copyFrom_->addItem(label, k);
+            copy = new QPushButton(QStringLiteral("Copy"));
+            top->addSpacing(12);
+            top->addWidget(new QLabel(QStringLiteral("Copy settings from")));
+            top->addWidget(copyFrom_);
+            top->addWidget(copy);
+        }
+        top->addStretch();
+
+        // Colour fields.
+        which_ = new QComboBox;
+        count_ = new QComboBox;
+        for (auto **s : {&r_, &g_, &b_}) {
+            *s = new QDoubleSpinBox;
+            (*s)->setRange(0, 100);
+            (*s)->setDecimals(1);
+            (*s)->setSuffix(QStringLiteral(" %"));
+            (*s)->setKeyboardTracking(false);
+        }
+        hex_ = new QLineEdit;
+        hex_->setValidator(new QRegularExpressionValidator(QRegularExpression(QStringLiteral("#?[0-9A-Fa-f]{0,6}")), hex_));
+        hex_->setMaximumWidth(90);
+        wheel_ = new ColourWheel;
+        bright_ = new QDoubleSpinBox;
+        bright_->setRange(0, 100);
+        bright_->setDecimals(1);
+        bright_->setSuffix(QStringLiteral(" %"));
+        bright_->setKeyboardTracking(false);
+        brightBar_ = new BrightnessBar;
+        swatches_ = new SwatchGrid;
+        preview_ = new QFrame;
+        preview_->setFixedSize(36, 36);
+        preview_->setFrameShape(QFrame::Box);
+
+        auto *left = new QGridLayout;
+        left->addWidget(which_, 0, 0, 1, 2);
+        left->addWidget(count_, 1, 0, 1, 2);
+        left->addWidget(new QLabel(QStringLiteral("R")), 2, 0);
+        left->addWidget(r_, 2, 1);
+        left->addWidget(new QLabel(QStringLiteral("G")), 3, 0);
+        left->addWidget(g_, 3, 1);
+        left->addWidget(new QLabel(QStringLiteral("B")), 4, 0);
+        left->addWidget(b_, 4, 1);
+        left->addWidget(new QLabel(QStringLiteral("#")), 5, 0);
+        left->addWidget(hex_, 5, 1);
+        left->addWidget(preview_, 6, 1);
+        left->setRowStretch(7, 1);
+
+        auto *centre = new QVBoxLayout;
+        centre->addWidget(wheel_, 1);
+        auto *brightRow = new QHBoxLayout;
+        brightRow->addWidget(new QLabel(QStringLiteral("Brightness")));
+        brightRow->addWidget(bright_);
+        brightRow->addWidget(brightBar_, 1);
+        centre->addLayout(brightRow);
+
+        // Right: the mode's source and range, then options.
+        source_ = new QLabel;
+        source_->setWordWrap(true);
+        from_ = new QDoubleSpinBox;
+        to_ = new QDoubleSpinBox;
+        for (auto *s : {from_, to_})
+            s->setKeyboardTracking(false);
+        rangeDefault_ = new ToggleSwitch(QStringLiteral("Use the sensor's default range"));
+        rangeBar_ = new RangeBar;
+        rangeBox_ = new QGroupBox(QStringLiteral("Range"));
+        auto *rg = new QGridLayout(rangeBox_);
+        rg->addWidget(new QLabel(QStringLiteral("From")), 0, 0);
+        rg->addWidget(from_, 0, 1);
+        rg->addWidget(new QLabel(QStringLiteral("to")), 0, 2);
+        rg->addWidget(to_, 0, 3);
+        rg->addWidget(rangeDefault_, 1, 0, 1, 4);
+        rg->addWidget(rangeBar_, 2, 0, 1, 4);
+        rangeHelp_ = new QLabel;
+        rangeHelp_->setWordWrap(true);
+        rangeHelp_->setForegroundRole(QPalette::PlaceholderText);
+        rg->addWidget(rangeHelp_, 3, 0, 1, 4);
+
+        auto *right = new QVBoxLayout;
+        right->addWidget(source_);
+        right->addWidget(rangeBox_);
+        if (fw_) {
+            fading_ = new ToggleSwitch(QStringLiteral("Fading effect"));
+            right->addWidget(fading_);
+            auto *notYet = new QLabel(QStringLiteral("Refresh speed, low-pass filter and optimised colours aren't "
+                                                     "decoded yet, so they keep aquasuite's settings."));
+            notYet->setWordWrap(true);
+            notYet->setForegroundRole(QPalette::PlaceholderText);
+            right->addWidget(notYet);
+        }
+        if (!note.isEmpty()) {
+            auto *n = new QLabel(note);
+            n->setWordWrap(true);
+            n->setForegroundRole(QPalette::PlaceholderText);
+            right->addWidget(n);
+        }
+        right->addStretch();
+
+        auto *body = new QHBoxLayout;
+        body->addLayout(left);
+        body->addLayout(centre, 1);
+        body->addWidget(swatches_, 0, Qt::AlignTop);
+        body->addSpacing(8);
+        body->addLayout(right, 1);
+
+        auto *v = new QVBoxLayout(this);
+        v->addWidget(own_);
+        v->addLayout(top);
+        v->addLayout(body, 1);
+
+        // Wiring.
+        connect(own_, &QAbstractButton::toggled, this, [this] { refresh(); changed(); });
+        connect(mode_, &QComboBox::currentIndexChanged, this, [this] {
+            saveRangeEdits(); // the old mode's kind
+            kind_ = currentMode() ? currentMode()->kind : QString();
+            fitCount();
+            showRange();
+            refresh();
+            changed();
+        });
+        connect(which_, &QComboBox::currentIndexChanged, this, [this](int i) {
+            if (i >= 0) {
+                sel_ = i;
+                refresh();
+            }
+        });
+        connect(count_, &QComboBox::currentIndexChanged, this, [this] {
+            n_ = count_->currentData().toInt();
+            sel_ = std::min(sel_, n_ - 1);
+            refresh();
+            changed();
+        });
+        auto fromRgb = [this] { setSelected(QColor::fromRgbF(r_->value() / 100, g_->value() / 100, b_->value() / 100)); };
+        connect(r_, &QDoubleSpinBox::valueChanged, this, fromRgb);
+        connect(g_, &QDoubleSpinBox::valueChanged, this, fromRgb);
+        connect(b_, &QDoubleSpinBox::valueChanged, this, fromRgb);
+        connect(hex_, &QLineEdit::editingFinished, this, [this] {
+            QString t = hex_->text().trimmed();
+            if (!t.startsWith(QLatin1Char('#')))
+                t.prepend(QLatin1Char('#'));
+            const QColor c(t);
+            if (c.isValid() && t.size() == 7)
+                setSelected(c);
+            else
+                refresh();
+        });
+        wheel_->onPick = [this](double h, double s) {
+            const double v = col_[sel_].valueF();
+            setSelected(QColor::fromHsvF(h, s, v > 0 ? v : 1));
+        };
+        wheel_->onSelect = [this](int i) {
+            sel_ = i;
+            refresh();
+        };
+        wheel_->onHue = [this](int i, double h) {
+            sel_ = i;
+            const QColor c = col_[i];
+            setSelected(QColor::fromHsvF(h, c.hsvSaturationF() > 0 ? c.hsvSaturationF() : 1, c.valueF() > 0 ? c.valueF() : 1));
+        };
+        connect(bright_, &QDoubleSpinBox::valueChanged, this, [this](double v) {
+            const QColor c = col_[sel_];
+            setSelected(QColor::fromHsvF(hueOf(c), c.hsvSaturationF(), v / 100));
+        });
+        brightBar_->onPick = [this](double v) {
+            const QColor c = col_[sel_];
+            setSelected(QColor::fromHsvF(hueOf(c), c.hsvSaturationF(), v));
+        };
+        swatches_->onPick = [this](const QColor &c) { setSelected(c); };
+        auto rangeEdited = [this] {
+            saveRangeEdits();
+            updateRangeBar();
+            changed();
+        };
+        connect(from_, &QDoubleSpinBox::valueChanged, this, rangeEdited);
+        connect(to_, &QDoubleSpinBox::valueChanged, this, rangeEdited);
+        connect(rangeDefault_, &QAbstractButton::toggled, this, [this, rangeEdited] {
+            from_->setEnabled(!rangeDefault_->isChecked());
+            to_->setEnabled(!rangeDefault_->isChecked());
+            rangeEdited();
+        });
+        if (strip_)
+            connect(strip_, &QComboBox::currentIndexChanged, this, [this] { changed(); });
+        if (fading_)
+            connect(fading_, &QAbstractButton::toggled, this, [this] { changed(); });
+        if (copy)
+            connect(copy, &QPushButton::clicked, this, [this] {
+                if (onCopyFrom)
+                    onCopyFrom(copyFrom_->currentData().toString());
+            });
+        refresh();
+    }
+
+    const QString &key() const { return key_; }
+
+    void setModes(const std::vector<ModeInfo> &modes)
+    {
+        modes_ = modes;
+        const QSignalBlocker b(mode_);
+        const QString cur = mode_->currentData().toString();
+        mode_->clear();
+        for (const ModeInfo &m : modes_)
+            mode_->addItem(m.label, m.name);
+        const int i = mode_->findData(cur);
+        mode_->setCurrentIndex(i >= 0 ? i : std::max(0, mode_->findData(QStringLiteral("static"))));
+        kind_ = currentMode() ? currentMode()->kind : QString();
+        fitCount();
+        showRange();
+        refresh();
+    }
+
+    void load(const QJsonObject &settings)
+    {
+        const QJsonObject l = settings.value(QStringLiteral("lighting")).toObject().value(key_).toObject();
+        {
+            const QSignalBlocker b1(own_), b2(mode_);
+            own_->setChecked(!l.isEmpty());
+            if (!l.isEmpty()) {
+                const int i = mode_->findData(l.value(QStringLiteral("mode")).toString());
+                if (i >= 0)
+                    mode_->setCurrentIndex(i);
+                const QJsonArray cs = l.value(QStringLiteral("colors")).toArray();
+                for (int k = 0; k < 4 && k < cs.size(); k++) {
+                    const QColor c(cs.at(k).toString());
+                    if (c.isValid())
+                        col_[k] = c;
+                }
+                n_ = int(cs.size());
+            }
+        }
+        kind_ = currentMode() ? currentMode()->kind : QString();
+        // Ranges for every kind this output has.
+        auto loadRange = [&](const QString &kind, const QString &section, const QString &k) {
+            RangeState st;
+            st.original = settings.value(section).toObject().value(k).toArray();
+            if (st.original.size() == 2) {
+                st.from = st.original.at(0).toDouble();
+                st.to = st.original.at(1).toDouble();
+            }
+            st.useDefault = kind == QLatin1String("blend") && st.original.size() != 2;
+            ranges_[kind] = st;
+        };
+        if (fw_) {
+            loadRange(QStringLiteral("temp"), QStringLiteral("farbwerk"), QString::number(fw_));
+        } else {
+            loadRange(QStringLiteral("blend"), QStringLiteral("blend"), key_);
+            loadRange(QStringLiteral("sensor"), QStringLiteral("sensor"), key_);
+        }
+        if (fw_) {
+            const QJsonObject o = settings.value(QStringLiteral("farbwerk_options")).toObject().value(QString::number(fw_)).toObject();
+            const QSignalBlocker b1(strip_), b2(fading_);
+            const int si = strip_->findData(o.value(QStringLiteral("strip")).toString(QStringLiteral("grb")));
+            strip_->setCurrentIndex(si >= 0 ? si : 0);
+            fading_->setChecked(o.value(QStringLiteral("fading")).toBool());
+            hasOptions_ = settings.value(QStringLiteral("farbwerk_options")).toObject().contains(QString::number(fw_));
+        }
+        sel_ = 0;
+        fitCount();
+        showRange();
+        refresh();
+    }
+
+    void setReadings(const QJsonObject &readings)
+    {
+        readings_ = readings;
+        refreshSource();
+        updateUnit(); // only the unit: re-setting the values would clobber typing
+        updateRangeBar();
+    }
+
+    // collect writes this output's settings into out; problems go into bad.
+    void collect(QJsonObject &out, QStringList &bad) const
+    {
+        QJsonObject lighting = out.value(QStringLiteral("lighting")).toObject();
+        if (own_->isChecked()) {
+            QJsonArray cs;
+            for (int k = 0; k < colourCount(); k++)
+                cs.append(col_[k].name(QColor::HexRgb));
+            lighting.insert(key_, QJsonObject{{QStringLiteral("mode"), mode_->currentData().toString()},
+                                              {QStringLiteral("colors"), cs}});
+        } else {
+            lighting.remove(key_);
+        }
+        if (lighting.isEmpty())
+            out.remove(QStringLiteral("lighting"));
+        else
+            out.insert(QStringLiteral("lighting"), lighting);
+
+        for (const auto &[kind, st] : ranges_) {
+            const QString section = kind == QLatin1String("temp") ? QStringLiteral("farbwerk") : kind;
+            const QString k = fw_ ? QString::number(fw_) : key_;
+            QJsonObject sec = out.value(section).toObject();
+            const bool unchanged = st.original.size() == 2 && st.original.at(0).toDouble() == st.from &&
+                                   st.original.at(1).toDouble() == st.to && !st.useDefault;
+            if (kind == QLatin1String("blend") && st.useDefault) {
+                sec.remove(k);
+            } else if (unchanged || (st.from == 0 && st.to == 0)) {
+                // As loaded, or not set.
+            } else if (!(st.to > st.from)) {
+                bad << QStringLiteral("%1 %2 range (from must be below to)").arg(title(), kind);
+                continue;
+            } else {
+                sec.insert(k, QJsonArray{st.from, st.to});
+            }
+            if (sec.isEmpty())
+                out.remove(section);
+            else
+                out.insert(section, sec);
+        }
+
+        if (fw_ && hasOptions_) {
+            QJsonObject opts = out.value(QStringLiteral("farbwerk_options")).toObject();
+            opts.insert(QString::number(fw_), QJsonObject{{QStringLiteral("strip"), strip_->currentData().toString()},
+                                                          {QStringLiteral("fading"), fading_->isChecked()}});
+            out.insert(QStringLiteral("farbwerk_options"), opts);
+        }
+    }
+
+    // copyFrom takes another panel's mode (if this output has it), colours and, between
+    // Farbwerk outputs, strip type, fading and range.
+    void copyFrom(const LightingPanel &o)
+    {
+        {
+            const QSignalBlocker b1(own_), b2(mode_);
+            own_->setChecked(o.own_->isChecked());
+            const int i = mode_->findData(o.mode_->currentData());
+            if (i >= 0)
+                mode_->setCurrentIndex(i);
+        }
+        for (int k = 0; k < 4; k++)
+            col_[k] = o.col_[k];
+        n_ = o.n_;
+        if (fw_ && o.fw_) {
+            const QSignalBlocker b3(strip_), b4(fading_);
+            strip_->setCurrentIndex(o.strip_->currentIndex());
+            fading_->setChecked(o.fading_->isChecked());
+            if (o.ranges_.count(QStringLiteral("temp"))) {
+                RangeState &st = ranges_[QStringLiteral("temp")];
+                st.from = o.ranges_.at(QStringLiteral("temp")).from;
+                st.to = o.ranges_.at(QStringLiteral("temp")).to;
+            }
+        }
+        kind_ = currentMode() ? currentMode()->kind : QString();
+        sel_ = 0;
+        fitCount();
+        showRange();
+        refresh();
+        changed();
+    }
+
+private:
+    QString title() const { return key_; }
+
+    const ModeInfo *currentMode() const
+    {
+        const QString name = mode_->currentData().toString();
+        for (const ModeInfo &m : modes_)
+            if (m.name == name)
+                return &m;
+        return nullptr;
+    }
+    int colourCount() const
+    {
+        const ModeInfo *m = currentMode();
+        if (!m || m->maxColours == 0)
+            return 0;
+        return std::clamp(n_, std::max(m->minColours, 1), std::min(m->maxColours, 4));
+    }
+
+    // fitCount sets up the colour-count and colour selectors for the current mode.
+    void fitCount()
+    {
+        const ModeInfo *m = currentMode();
+        const int lo = m ? std::max(m->minColours, 1) : 1, hi = m ? std::min(m->maxColours, 4) : 0;
+        n_ = hi == 0 ? 0 : std::clamp(n_, lo, hi);
+        const QSignalBlocker b(count_);
+        count_->clear();
+        for (int k = lo; k <= hi; k++)
+            count_->addItem(QStringLiteral("%1 colour%2").arg(k).arg(k > 1 ? QStringLiteral("s") : QString()), k);
+        count_->setCurrentIndex(count_->findData(n_));
+        sel_ = std::clamp(sel_, 0, std::max(n_ - 1, 0));
+    }
+
+    // The label of colour i of n for the current mode.
+    QString colourLabel(int i, int n) const
+    {
+        if (n < 2)
+            return QStringLiteral("Colour");
+        if (kind_ == QLatin1String("temp") || kind_ == QLatin1String("blend")) {
+            if (i == 0)
+                return QStringLiteral("Colour 1 (low)");
+            if (i == n - 1)
+                return QStringLiteral("Colour %1 (high)").arg(n);
+        }
+        return QStringLiteral("Colour %1").arg(i + 1);
+    }
+
+    void changed()
+    {
+        if (onChanged)
+            onChanged();
+    }
+
+    void setSelected(const QColor &c)
+    {
+        col_[sel_] = c.toRgb();
+        refresh();
+        changed();
+    }
+
+    // saveRangeEdits stores the range fields into the current kind's state.
+    void saveRangeEdits()
+    {
+        if (kind_.isEmpty() || !ranges_.count(kind_) || showingRange_ != kind_)
+            return;
+        RangeState &st = ranges_[kind_];
+        if (kind_ == QLatin1String("blend"))
+            st.useDefault = rangeDefault_->isChecked();
+        if (!st.useDefault) {
+            st.from = from_->value();
+            st.to = to_->value();
+        }
+    }
+
+    // showRange puts the current kind's range into the range fields.
+    void showRange()
+    {
+        const bool has = !kind_.isEmpty() && ranges_.count(kind_);
+        rangeBox_->setVisible(has);
+        showingRange_ = has ? kind_ : QString();
+        if (!has)
+            return;
+        const RangeState &st = ranges_.at(kind_);
+        const QSignalBlocker b1(from_), b2(to_), b3(rangeDefault_);
+        const bool whole = kind_ == QLatin1String("sensor");
+        const double max = kind_ == QLatin1String("temp") ? 300 : whole ? 65535 : 100000;
+        for (auto *s : {from_, to_}) {
+            s->setDecimals(whole ? 0 : 1);
+            s->setRange(0, max);
+        }
+        updateUnit();
+        rangeDefault_->setVisible(kind_ == QLatin1String("blend"));
+        rangeDefault_->setChecked(st.useDefault);
+        from_->setEnabled(!st.useDefault);
+        to_->setEnabled(!st.useDefault);
+        from_->setValue(st.from);
+        to_->setValue(st.to);
+        if (kind_ == QLatin1String("temp"))
+            rangeHelp_->setText(QStringLiteral("Colour 1 at From, colour 2 at To."));
+        else if (kind_ == QLatin1String("blend"))
+            rangeHelp_->setText(QStringLiteral("The colours are spread evenly from From to To."));
+        else
+            rangeHelp_->setText(QStringLiteral("Stored on the device; whole numbers."));
+        updateRangeBar();
+    }
+
+    QString source() const { return currentMode() ? currentMode()->source : QString(); }
+
+    void updateUnit()
+    {
+        const QString unit = readings_.value(source()).toObject().value(QStringLiteral("unit")).toString();
+        const QString suffix = unit.isEmpty() ? QString() : QStringLiteral(" ") + unit;
+        for (auto *s : {from_, to_})
+            if (s->suffix() != suffix)
+                s->setSuffix(suffix);
+    }
+
+    void updateRangeBar()
+    {
+        if (showingRange_.isEmpty())
+            return;
+        const QJsonObject r = readings_.value(source()).toObject();
+        std::optional<double> value;
+        if (r.value(QStringLiteral("value")).isDouble())
+            value = r.value(QStringLiteral("value")).toDouble();
+        double from = from_->value(), to = to_->value();
+        if (kind_ == QLatin1String("blend") && rangeDefault_->isChecked()) {
+            from = r.value(QStringLiteral("from")).toDouble();
+            to = r.value(QStringLiteral("to")).toDouble();
+        }
+        rangeBar_->setRange(from, to);
+        rangeBar_->setReading(value, r.value(QStringLiteral("unit")).toString());
+    }
+
+    void refresh()
+    {
+        const bool own = own_->isChecked();
+        const int n = colourCount();
+        mode_->setEnabled(own);
+        for (QWidget *w : std::initializer_list<QWidget *>{which_, count_, r_, g_, b_, hex_, wheel_, bright_, brightBar_, swatches_})
+            w->setEnabled(own && n > 0);
+        count_->setVisible(count_->count() > 1);
+        {
+            const QSignalBlocker b(which_);
+            which_->clear();
+            for (int i = 0; i < n; i++)
+                which_->addItem(colourLabel(i, n));
+            which_->setCurrentIndex(sel_);
+            which_->setVisible(n >= 2);
+        }
+        const QColor c = col_[sel_];
+        {
+            const QSignalBlocker b1(r_), b2(g_), b3(b_), b4(bright_);
+            r_->setValue(c.redF() * 100);
+            g_->setValue(c.greenF() * 100);
+            b_->setValue(c.blueF() * 100);
+            bright_->setValue(c.valueF() * 100);
+        }
+        hex_->setText(c.name(QColor::HexRgb).toUpper().mid(1));
+        brightBar_->setColour(c);
+        std::vector<QColor> shown;
+        for (int i = 0; i < std::max(n, 1); i++)
+            shown.push_back(col_[i]);
+        wheel_->setColours(shown, sel_);
+        preview_->setStyleSheet(QStringLiteral("background: %1;").arg(n > 0 ? c.name() : QStringLiteral("transparent")));
+        refreshSource();
+    }
+
+    void refreshSource()
+    {
+        const QString k = source();
+        if (k.isEmpty()) {
+            source_->setText(own_->isChecked() ? QString() : QStringLiteral("Mode and colours follow CoolerControl."));
+            return;
+        }
+        const QJsonObject r = readings_.value(k).toObject();
+        const QJsonValue v = r.value(QStringLiteral("value"));
+        source_->setText(QStringLiteral("<b>Source:</b> %1: %2")
+                             .arg(r.value(QStringLiteral("label")).toString(k),
+                                  v.isDouble() ? QStringLiteral("%1 %2").arg(v.toDouble(), 0, 'f', 1).arg(r.value(QStringLiteral("unit")).toString())
+                                               : QStringLiteral("no reading")));
+    }
+
+    QString key_;
+    int fw_ = 0; // Farbwerk output number, 0 for other outputs
+    std::vector<ModeInfo> modes_;
+    QString kind_, showingRange_;
+    std::map<QString, RangeState> ranges_;
+    QColor col_[4] = {QColor(Qt::blue), QColor(Qt::red), QColor(Qt::green), QColor(Qt::white)};
+    int n_ = 1, sel_ = 0;
+    bool hasOptions_ = false;
+    QJsonObject readings_;
+
+    ToggleSwitch *own_ = nullptr, *fading_ = nullptr, *rangeDefault_ = nullptr;
+    QComboBox *mode_ = nullptr, *strip_ = nullptr, *copyFrom_ = nullptr, *which_ = nullptr, *count_ = nullptr;
+    QDoubleSpinBox *r_ = nullptr, *g_ = nullptr, *b_ = nullptr, *bright_ = nullptr, *from_ = nullptr, *to_ = nullptr;
+    QLineEdit *hex_ = nullptr;
+    ColourWheel *wheel_ = nullptr;
+    BrightnessBar *brightBar_ = nullptr;
+    SwatchGrid *swatches_ = nullptr;
+    QFrame *preview_ = nullptr;
+    QLabel *source_ = nullptr, *rangeHelp_ = nullptr;
+    QGroupBox *rangeBox_ = nullptr;
+    RangeBar *rangeBar_ = nullptr;
+};
