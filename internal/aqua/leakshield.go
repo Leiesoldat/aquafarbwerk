@@ -47,11 +47,10 @@ const (
 	lsProbeLen = 1024
 )
 
-// Leakshield is an open connection to the LEAKSHIELD's config HID interface. NoSave skips the
-// save/commit report (applies live without persisting) — see D5Next.NoSave.
+// Leakshield is an open connection to the LEAKSHIELD's config HID interface. Live colours go
+// through SetColorLive (no save report) — see D5Next.
 type Leakshield struct {
-	dev    *ghid.Device
-	NoSave bool
+	dev *ghid.Device
 	// Path and Interface identify the opened hidraw node (for probe diagnostics).
 	Path      string
 	Interface int
@@ -172,7 +171,7 @@ func (l *Leakshield) readConfig() ([]byte, error) {
 
 // writeConfig recomputes the CRC over the (already-modified) buffer and writes it back,
 // then sends the save/commit report. cfg must be a full 750-byte report 0x03 buffer.
-func (l *Leakshield) writeConfig(cfg []byte) error { return l.writeConfigSave(cfg, !l.NoSave) }
+func (l *Leakshield) writeConfig(cfg []byte) error { return l.writeConfigSave(cfg, true) }
 
 // writeConfigSave writes the config and, if save, the save report.
 func (l *Leakshield) writeConfigSave(cfg []byte, save bool) error {

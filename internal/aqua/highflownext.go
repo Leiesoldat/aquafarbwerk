@@ -36,11 +36,9 @@ const (
 	hfnColorHi = 62
 )
 
-// HighFlowNext is an open connection to the flow meter's HID interface. NoSave skips the
-// save/commit report (applies live without persisting) — see D5Next.NoSave.
+// HighFlowNext is an open connection to the flow meter's HID interface.
 type HighFlowNext struct {
-	dev    *ghid.Device
-	NoSave bool
+	dev *ghid.Device
 	// mu serialises read-modify-write cycles — see D5Next.mu (concurrent feature reports on
 	// one hidapi handle EPIPE and wedge the device).
 	mu sync.Mutex
@@ -102,8 +100,12 @@ func (f *HighFlowNext) readConfig() ([]byte, error) {
 	return buf, nil
 }
 
-// WriteConfig recomputes the CRC and writes the config back, then commits it.
-func (f *HighFlowNext) writeConfig(cfg []byte) error {
+// writeConfig recomputes the CRC, writes the config back and commits it (save report).
+func (f *HighFlowNext) writeConfig(cfg []byte) error { return f.writeConfigSave(cfg, true) }
+
+// writeConfigSave is writeConfig with the save report optional: without it the change applies
+// live but isn't persisted (for the status loop's frequent recolours).
+func (f *HighFlowNext) writeConfigSave(cfg []byte, save bool) error {
 	if len(cfg) != hfnLen {
 		return fmt.Errorf("bad config length %d", len(cfg))
 	}
@@ -113,7 +115,7 @@ func (f *HighFlowNext) writeConfig(cfg []byte) error {
 	if _, err := f.dev.SendFeatureReport(cfg); err != nil {
 		return fmt.Errorf("set report 0x03: %w", err)
 	}
-	if f.NoSave {
+	if !save {
 		return nil
 	}
 	if _, err := f.dev.SendFeatureReport(saveReport); err != nil {
@@ -144,16 +146,36 @@ func colorEntries() []int {
 }
 
 // SetColor writes one colour into every colour record — hue, saturation AND value — so both
-// rendered layers match. Saturation is what makes white possible (white is hue-less: sat 0);
-// writing hue alone renders hue 0 as RED, not white. The device keeps running its own
-// flow-indicator effect (speed tracks flow) in the chosen colour.
-func (f *HighFlowNext) SetColor(r, g, b byte) error {
+// rendered layers match, and saves it. Saturation is what makes white possible (white is
+// hue-less: sat 0); writing hue alone renders hue 0 as RED, not white. The device keeps running
+// its own flow-indicator effect (speed tracks flow) in the chosen colour.
+func (f *HighFlowNext) SetColor(r, g, b byte) error { return f.setColor(r, g, b, true) }
+
+// SetColorLive is SetColor without the save report (applies live, not persisted).
+func (f *HighFlowNext) SetColorLive(r, g, b byte) error { return f.setColor(r, g, b, false) }
+
+func (f *HighFlowNext) setColor(r, g, b byte, save bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	cfg, err := f.readConfig()
 	if err != nil {
 		return err
 	}
+	if err := hfnApplyColor(cfg, r, g, b); err != nil {
+		return err
+	}
+	return f.writeConfigSave(cfg, save)
+}
+
+// hfnApplyColor writes an RGB colour into every colour record of cfg.
+//
+// The spinner is rendered by brightness CONTRAST between records (dim background entries vs
+// bright highlight entries), so the records keep their brightness ratios: the brightest record
+// gets the colour's value and the others are scaled with it. Scaling from the brightest record
+// rather than from each record's current value keeps repeated writes from compounding (a 50%
+// colour followed by white is full brightness again). After black (every record 0) there are
+// no ratios left, so the next colour sets every record to the same value.
+func hfnApplyColor(cfg []byte, r, g, b byte) error {
 	h, s, v := rgbToHSV(r, g, b)
 	hue := uint16(math.Round(h/360*hueFull)) % hueFull
 	sat := byte(math.Round(s * 255))
@@ -161,17 +183,23 @@ func (f *HighFlowNext) SetColor(r, g, b byte) error {
 	if len(entries) == 0 {
 		return fmt.Errorf("no colour records found (unexpected layout)")
 	}
+	var peak byte
+	for _, i := range entries {
+		if cfg[i+3] > peak {
+			peak = cfg[i+3]
+		}
+	}
 	for _, i := range entries {
 		cfg[i] = byte(hue >> 8)
 		cfg[i+1] = byte(hue)
 		cfg[i+2] = sat
-		// Scale each record's OWN brightness rather than flattening them all to one value: the
-		// spinner is rendered by brightness CONTRAST between records (dim background entries vs
-		// bright highlight entries). Writing a single val to every record makes the indicator a
-		// uniform block and the moving highlight disappears.
-		cfg[i+3] = byte(math.Round(float64(cfg[i+3]) * v))
+		rel := 1.0
+		if peak > 0 {
+			rel = float64(cfg[i+3]) / float64(peak)
+		}
+		cfg[i+3] = byte(math.Round(255 * v * rel))
 	}
-	return f.writeConfig(cfg)
+	return nil
 }
 
 // Records returns the current colour records as (hue, sat, val) triples, for dump/status.

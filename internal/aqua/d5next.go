@@ -52,12 +52,11 @@ var Effects = func() map[string]byte {
 	return m
 }()
 
-// D5Next is an open connection to the pump's HID interface. Set NoSave to skip the
-// save/commit report — the colour still applies live, but isn't persisted to the device's
-// EEPROM. Use it for frequently-updated things (the status daemon) to avoid flash wear.
+// D5Next is an open connection to the pump's HID interface. Frequently-updated colours (the
+// status and Blend loops) go through SetColorLive, which skips the save report so they cause
+// no EEPROM wear; every other write is saved.
 type D5Next struct {
-	dev    *ghid.Device
-	NoSave bool
+	dev *ghid.Device
 	// mu serialises whole read-modify-write cycles. hidapi handles are NOT safe for concurrent
 	// feature-report access — overlapping GET_FEATUREs on one handle make the device EPIPE
 	// ("Broken pipe") and wedge until a USB reset.
@@ -123,9 +122,9 @@ func (d *D5Next) readConfig() ([]byte, error) {
 	return buf, nil
 }
 
-// WriteConfig recomputes the CRC over the (already-modified) buffer and writes it back,
+// writeConfig recomputes the CRC over the (already-modified) buffer and writes it back,
 // then sends the save/commit report. cfg must be a full 809-byte report 0x03 buffer.
-func (d *D5Next) writeConfig(cfg []byte) error { return d.writeConfigSave(cfg, !d.NoSave) }
+func (d *D5Next) writeConfig(cfg []byte) error { return d.writeConfigSave(cfg, true) }
 
 // writeConfigSave writes the config and, if save, the save report (EEPROM commit).
 func (d *D5Next) writeConfigSave(cfg []byte, save bool) error {

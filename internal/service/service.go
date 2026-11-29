@@ -35,22 +35,68 @@ type Server struct {
 	ready chan struct{}
 	start time.Time
 
-	// statusStop cancels the running status loop (the "System Status" lighting mode, which
-	// drives both devices from GPU load). nil when the mode isn't active.
-	statusStop chan struct{}
+	// status is the running System Status loop, nil when no output is in that mode.
+	// statusOuts holds the outputs in System Status ("d5pump", "hfn", "leakshield"); the loop
+	// is restarted whenever it changes. Both guarded by loopMu.
+	loopMu     sync.Mutex
+	status     *loop
+	statusOuts map[string]bool
 
-	// pumpBright caches the pump ring's brightness (0..100%) for Status, so CoolerControl's
-	// polling doesn't read the config report every second. -1 until first read or set.
+	// gaveUpD5 is closed once ListDevices has waited deviceWait for the D5 Next, so later
+	// calls don't wait again.
+	gaveUpD5     chan struct{}
+	gaveUpD5Once sync.Once
+
+	// pumpBright caches the D5 Next's brightness (0..100%) for Status, so CoolerControl's
+	// polling doesn't read the config report every second. It's re-read after brightTTL (so a
+	// change made with the CLI or aquasuite shows up); brightAt is when it was last read or set.
 	brightMu   sync.Mutex
 	pumpBright int
+	brightAt   time.Time
 
-	// blendStops cancels the running blend loop per output ("leakshield", "d5pump",
-	// "d5rgbpx"); guarded by mu.
-	blendStops map[string]chan struct{}
+	// blends is the running Blend loop per output ("leakshield", "d5pump", "d5rgbpx");
+	// guarded by loopMu.
+	blends map[string]*loop
+}
+
+// pluginVersion is reported to CoolerControl; keep it in step with manifest.toml.
+const pluginVersion = "0.1.0"
+
+// brightTTL is how long Status trusts the cached D5 Next brightness.
+const brightTTL = 30 * time.Second
+
+// deviceWait is how long the first ListDevices waits for the D5 Next to open (the plugin
+// starts listening before the device is ready).
+const deviceWait = 30 * time.Second
+
+// loop is a running Blend or System Status goroutine.
+type loop struct {
+	stop, done chan struct{}
+}
+
+func startLoop(run func(stop <-chan struct{})) *loop {
+	l := &loop{stop: make(chan struct{}), done: make(chan struct{})}
+	go func() {
+		defer close(l.done)
+		run(l.stop)
+	}()
+	return l
+}
+
+// halt stops the loop and waits until it has exited, so it can't write once more after the
+// mode that replaced it. Safe on nil.
+func (l *loop) halt() {
+	if l == nil {
+		return
+	}
+	close(l.stop)
+	<-l.done
 }
 
 // New builds a Server with no devices yet; call SetDevice/SetHFN once they're open.
-func New() *Server { return &Server{ready: make(chan struct{}), start: time.Now(), pumpBright: -1} }
+func New() *Server {
+	return &Server{ready: make(chan struct{}), gaveUpD5: make(chan struct{}), start: time.Now(), pumpBright: -1}
+}
 
 // SetDevice publishes the opened pump and unblocks waiters.
 func (s *Server) SetDevice(d *aqua.D5Next) {
@@ -111,16 +157,31 @@ func (s *Server) getHFN() *aqua.HighFlowNext {
 	return s.hfn
 }
 
+// waitDev waits (once, for at most d) for the D5 Next to open, and returns it or nil.
 func (s *Server) waitDev(d time.Duration) *aqua.D5Next {
 	select {
 	case <-s.ready:
+	case <-s.gaveUpD5:
 	case <-time.After(d):
+		s.gaveUpD5Once.Do(func() { close(s.gaveUpD5) })
 	}
 	return s.getDev()
 }
 
-// CloseDevice releases both device handles (so a restart doesn't leave them held).
+// CloseDevice stops the Blend and status loops and releases every device handle (so a restart
+// doesn't leave them held). The Farbwerk's Close writes any batched change first.
 func (s *Server) CloseDevice() {
+	s.loopMu.Lock()
+	ls := []*loop{s.status}
+	s.status, s.statusOuts = nil, nil
+	for out, l := range s.blends {
+		ls = append(ls, l)
+		delete(s.blends, out)
+	}
+	s.loopMu.Unlock()
+	for _, l := range ls {
+		l.halt()
+	}
 	if d := s.getDev(); d != nil {
 		_ = d.Close()
 	}
@@ -137,70 +198,94 @@ func (s *Server) CloseDevice() {
 
 func strp(s string) *string { return &s }
 
-// stopStatus cancels the status loop if it's running. Caller must hold s.mu.
-func (s *Server) stopStatusLocked() {
-	if s.statusStop != nil {
-		close(s.statusStop)
-		s.statusStop = nil
-	}
+// stopBlend stops output's Blend loop, if any, and waits for it to exit.
+func (s *Server) stopBlend(output string) {
+	s.loopMu.Lock()
+	l := s.blends[output]
+	delete(s.blends, output)
+	s.loopMu.Unlock()
+	l.halt()
 }
 
-// stopBlendLocked cancels output's blend loop, if any. Caller must hold s.mu.
-func (s *Server) stopBlendLocked(output string) {
-	if c := s.blendStops[output]; c != nil {
-		close(c)
-		delete(s.blendStops, output)
-	}
-}
-
-// startBlend (re)starts output's blend loop: src mixed across cs, written live (no EEPROM
-// save) through set.
+// startBlend (re)starts output's Blend loop: src mixed across cs, written live (no EEPROM
+// save) through set. The output leaves System Status.
 func (s *Server) startBlend(output string, src aqua.BlendSource, cs [][3]byte, set func(r, g, b byte) error) {
-	s.mu.Lock()
-	s.stopBlendLocked(output)
-	if s.blendStops == nil {
-		s.blendStops = map[string]chan struct{}{}
+	s.setStatus(output, false)
+	s.stopBlend(output)
+	s.loopMu.Lock()
+	if s.blends == nil {
+		s.blends = map[string]*loop{}
 	}
-	stop := make(chan struct{})
-	s.blendStops[output] = stop
-	s.mu.Unlock()
+	s.blends[output] = startLoop(func(stop <-chan struct{}) {
+		aqua.RunBlend(stop, output, src, cs, aqua.BlendStatePath(), time.Second, set)
+	})
+	s.loopMu.Unlock()
 	log.Printf("blend %s: following %s with %d colours", output, src.Name, len(cs))
-	go aqua.RunBlend(stop, output, src, cs, aqua.BlendStatePath(), time.Second, set)
 }
 
-// startStatus (re)starts the GPU-load status loop driving both devices. Devices are put in
-// NoSave mode first so the periodic recolours never hit the EEPROM.
-func (s *Server) startStatus() {
-	s.mu.Lock()
-	if s.statusStop != nil { // already running (the mode is set on both devices) — one loop drives both
-		s.mu.Unlock()
-		return
+// statusSetter returns the live (unsaved) colour setter for a System Status output.
+func (s *Server) statusSetter(output string) aqua.StatusSetter {
+	switch output {
+	case "d5pump":
+		if d := s.getDev(); d != nil {
+			return func(r, g, b byte) error { return d.SetColorLive(false, r, g, b) }
+		}
+	case "hfn":
+		if f := s.getHFN(); f != nil {
+			return f.SetColorLive
+		}
+	case "leakshield":
+		if l := s.getLS(); l != nil {
+			return l.SetColorLive
+		}
 	}
-	stop := make(chan struct{})
-	s.statusStop = stop
-	s.stopBlendLocked("d5pump") // the status loop drives the pump ring and the LEAKSHIELD
-	s.stopBlendLocked("leakshield")
-	d, f, l := s.dev, s.hfn, s.ls
-	s.mu.Unlock()
+	return nil
+}
 
-	var devs []aqua.Colorer
-	if d != nil {
-		d.NoSave = true
-		devs = append(devs, d)
+// setStatus puts output in or out of System Status and restarts the status loop for the
+// outputs still in it, so choosing another mode on one device leaves the others in System
+// Status. Putting an output in System Status also stops its Blend loop.
+func (s *Server) setStatus(output string, on bool) {
+	if on {
+		s.stopBlend(output)
 	}
-	if f != nil {
-		f.NoSave = true
-		devs = append(devs, f)
-	}
-	if l != nil {
-		l.NoSave = true
-		devs = append(devs, l)
-	}
-	if len(devs) == 0 {
+	s.loopMu.Lock()
+	if s.statusOuts[output] == on {
+		s.loopMu.Unlock()
 		return
 	}
-	log.Printf("status mode: driving %d device(s) from GPU load (white idle / orange busy)", len(devs))
-	go aqua.RunStatusUntil(stop, 3*time.Second, devs...)
+	if s.statusOuts == nil {
+		s.statusOuts = map[string]bool{}
+	}
+	if on {
+		s.statusOuts[output] = true
+	} else {
+		delete(s.statusOuts, output)
+	}
+	old := s.status
+	s.status = nil
+	var outs []aqua.StatusSetter
+	var names []string
+	for _, o := range []string{"d5pump", "hfn", "leakshield"} {
+		if s.statusOuts[o] {
+			if set := s.statusSetter(o); set != nil {
+				outs = append(outs, set)
+				names = append(names, o)
+			}
+		}
+	}
+	old.halt() // the old loop never takes loopMu, so this can't deadlock
+	if len(outs) > 0 {
+		s.status = startLoop(func(stop <-chan struct{}) {
+			aqua.RunStatusUntil(stop, 3*time.Second, outs...)
+		})
+	}
+	s.loopMu.Unlock()
+	if len(outs) > 0 {
+		log.Printf("status mode: driving %s from GPU load (white idle / orange busy)", strings.Join(names, ", "))
+	} else if old != nil {
+		log.Printf("status mode: off")
+	}
 }
 
 const (
@@ -226,36 +311,28 @@ const (
 func (s *Server) Health(_ context.Context, _ *dsv1.HealthRequest) (*dsv1.HealthResponse, error) {
 	return &dsv1.HealthResponse{
 		Name:          "aquapx",
-		Version:       "0.1.0",
+		Version:       pluginVersion,
 		Status:        dsv1.HealthResponse_STATUS_OK,
 		UptimeSeconds: uint64(time.Since(s.start).Seconds()),
 	}, nil
 }
 
-// ListDevices reports the D5 Next (pump ring + RGB output strip channels) and any other
-// Aquacomputer devices found.
-func (s *Server) ListDevices(_ context.Context, _ *dsv1.ListDevicesRequest) (*dsv1.ListDevicesResponse, error) {
-	_ = s.waitDev(30 * time.Second)
-	lm := &mv1.LightingModes{}
-	for _, m := range aqua.PumpLightingModes() {
+// protoModes converts aquapx lighting modes to CoolerControl's.
+func protoModes(ms []aqua.LightingMode) *mv1.LightingModes {
+	out := &mv1.LightingModes{}
+	for _, m := range ms {
 		fn := m.Label
-		lm.LightingMode = append(lm.LightingMode, &mv1.LightingModes_LightingMode{
-			Name:         m.Name,
-			FrontendName: &fn,
-			MinColors:    m.MinColors,
-			MaxColors:    m.MaxColors,
+		out.LightingMode = append(out.LightingMode, &mv1.LightingModes_LightingMode{
+			Name: m.Name, FrontendName: &fn, MinColors: m.MinColors, MaxColors: m.MaxColors,
 		})
 	}
-	slm := &mv1.LightingModes{}
-	for _, m := range aqua.StripLightingModes() {
-		fn := m.Label
-		slm.LightingMode = append(slm.LightingMode, &mv1.LightingModes_LightingMode{
-			Name:         m.Name,
-			FrontendName: &fn,
-			MinColors:    m.MinColors,
-			MaxColors:    m.MaxColors,
-		})
-	}
+	return out
+}
+
+// d5Device describes the D5 Next to CoolerControl.
+func (s *Server) d5Device() *mv1.Device {
+	lm := protoModes(aqua.PumpLightingModes())
+	slm := protoModes(aqua.StripLightingModes())
 	channels := map[string]*mv1.ChannelInfo{
 		pumpChannel: {
 			Label:   strp(pumpChannel),
@@ -272,7 +349,7 @@ func (s *Server) ListDevices(_ context.Context, _ *dsv1.ListDevicesRequest) (*ds
 			}},
 		},
 	}
-	devs := []*mv1.Device{{
+	return &mv1.Device{
 		Id:   deviceID,
 		Name: "Aquacomputer D5 Next (RGB)",
 		Info: &mv1.DeviceInfo{
@@ -280,12 +357,21 @@ func (s *Server) ListDevices(_ context.Context, _ *dsv1.ListDevicesRequest) (*ds
 			Model:    strp("D5 Next"),
 			DriverInfo: &mv1.DriverInfo{
 				Name:    strp("aquapx"),
-				Version: strp("0.1.0"),
+				Version: strp(pluginVersion),
 			},
 		},
-	}}
-	// High Flow Next: only its colour is decoded (its onboard flow-indicator effect keeps
-	// running), so it advertises a single "static" colour mode.
+	}
+}
+
+// ListDevices reports the Aquacomputer devices found: the D5 Next (Pump and RGBpx LED
+// lighting channels plus a brightness channel), High Flow Next, LEAKSHIELD and Farbwerk.
+func (s *Server) ListDevices(_ context.Context, _ *dsv1.ListDevicesRequest) (*dsv1.ListDevicesResponse, error) {
+	var devs []*mv1.Device
+	if s.waitDev(deviceWait) != nil {
+		devs = append(devs, s.d5Device())
+	}
+	// High Flow Next: its colour records are decoded, not its effect, so it advertises a solid
+	// colour (the onboard flow-indicator effect keeps running in it) and System Status.
 	if s.getHFN() != nil {
 		hlm := &mv1.LightingModes{}
 		fn := "Colour"
@@ -305,24 +391,15 @@ func (s *Server) ListDevices(_ context.Context, _ *dsv1.ListDevicesRequest) (*ds
 				Model: strp("High Flow Next"),
 				DriverInfo: &mv1.DriverInfo{
 					Name:    strp("aquapx"),
-					Version: strp("0.1.0"),
+					Version: strp(pluginVersion),
 				},
 			},
 		})
 	}
-	// LEAKSHIELD: single colour, all 16 onboard effects (decoded from aquasuite captures),
-	// off (brightness 0) and the shared status mode.
+	// LEAKSHIELD: its onboard effects (decoded from aquasuite captures), sensor and Blend
+	// modes, and System Status.
 	if s.getLS() != nil {
-		llm := &mv1.LightingModes{}
-		for _, m := range aqua.LeakshieldLightingModes() {
-			fn := m.Label
-			llm.LightingMode = append(llm.LightingMode, &mv1.LightingModes_LightingMode{
-				Name:         m.Name,
-				FrontendName: &fn,
-				MinColors:    m.MinColors,
-				MaxColors:    m.MaxColors,
-			})
-		}
+		llm := protoModes(aqua.LeakshieldLightingModes())
 		devs = append(devs, &mv1.Device{
 			Id:   lsID,
 			Name: "Aquacomputer LEAKSHIELD (RGB)",
@@ -334,7 +411,7 @@ func (s *Server) ListDevices(_ context.Context, _ *dsv1.ListDevicesRequest) (*ds
 				Model: strp("LEAKSHIELD"),
 				DriverInfo: &mv1.DriverInfo{
 					Name:    strp("aquapx"),
-					Version: strp("0.1.0"),
+					Version: strp(pluginVersion),
 				},
 			},
 		})
@@ -343,16 +420,7 @@ func (s *Server) ListDevices(_ context.Context, _ *dsv1.ListDevicesRequest) (*ds
 	// CoolerControl title-cases to "Rgb Output N"; rename in CoolerControl) plus "All", which
 	// turns every output off or back on.
 	if s.getFW() != nil {
-		fwlm := &mv1.LightingModes{}
-		for _, m := range aqua.FarbwerkLightingModes() {
-			fn := m.Label
-			fwlm.LightingMode = append(fwlm.LightingMode, &mv1.LightingModes_LightingMode{
-				Name:         m.Name,
-				FrontendName: &fn,
-				MinColors:    m.MinColors,
-				MaxColors:    m.MaxColors,
-			})
-		}
+		fwlm := protoModes(aqua.FarbwerkLightingModes())
 		chs := map[string]*mv1.ChannelInfo{}
 		for n := 1; n <= 4; n++ {
 			id := fmt.Sprintf("RGB Output %d", n)
@@ -361,13 +429,7 @@ func (s *Server) ListDevices(_ context.Context, _ *dsv1.ListDevicesRequest) (*ds
 				Options: &mv1.ChannelInfo_LightingModes{LightingModes: fwlm},
 			}
 		}
-		alm := &mv1.LightingModes{}
-		for _, m := range aqua.FarbwerkAllModes() {
-			fn := m.Label
-			alm.LightingMode = append(alm.LightingMode, &mv1.LightingModes_LightingMode{
-				Name: m.Name, FrontendName: &fn, MinColors: m.MinColors, MaxColors: m.MaxColors,
-			})
-		}
+		alm := protoModes(aqua.FarbwerkAllModes())
 		chs[fwAllChannel] = &mv1.ChannelInfo{
 			Label:   strp(fwAllChannel),
 			Options: &mv1.ChannelInfo_LightingModes{LightingModes: alm},
@@ -380,7 +442,7 @@ func (s *Server) ListDevices(_ context.Context, _ *dsv1.ListDevicesRequest) (*ds
 				Model:    strp("Farbwerk"),
 				DriverInfo: &mv1.DriverInfo{
 					Name:    strp("aquapx"),
-					Version: strp("0.1.0"),
+					Version: strp(pluginVersion),
 				},
 			},
 		})
@@ -404,16 +466,17 @@ func (s *Server) Status(_ context.Context, req *dsv1.StatusRequest) (*dsv1.Statu
 		return &dsv1.StatusResponse{}, nil
 	}
 	s.brightMu.Lock()
-	pct := s.pumpBright
+	pct, fresh := s.pumpBright, time.Since(s.brightAt) < brightTTL
 	s.brightMu.Unlock()
-	if pct < 0 {
-		p, err := dev.Brightness()
-		if err != nil {
-			return &dsv1.StatusResponse{}, nil
+	if pct < 0 || !fresh {
+		if p, err := dev.Brightness(); err == nil {
+			s.brightMu.Lock()
+			s.pumpBright, s.brightAt, pct = p, time.Now(), p
+			s.brightMu.Unlock()
 		}
-		s.brightMu.Lock()
-		s.pumpBright, pct = p, p
-		s.brightMu.Unlock()
+	}
+	if pct < 0 {
+		return &dsv1.StatusResponse{}, nil
 	}
 	duty := float64(pct)
 	return &dsv1.StatusResponse{Status: []*mv1.Status{{
@@ -443,12 +506,12 @@ func (s *Server) FixedDuty(_ context.Context, req *dsv1.FixedDutyRequest) (*dsv1
 		return nil, err
 	}
 	s.brightMu.Lock()
-	s.pumpBright = aqua.BrightnessByteToPercent(aqua.BrightnessPercentToByte(pct))
+	s.pumpBright, s.brightAt = aqua.BrightnessByteToPercent(aqua.BrightnessPercentToByte(pct)), time.Now()
 	s.brightMu.Unlock()
 	return &dsv1.FixedDutyResponse{}, nil
 }
 
-// Lighting applies a lighting mode + base colour from the CoolerControl UI to the pump.
+// Lighting applies a lighting mode and its colours from the CoolerControl UI to one output.
 func (s *Server) Lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.LightingResponse, error) {
 	st := req.GetSetting()
 	if st == nil {
@@ -497,8 +560,9 @@ func (s *Server) Lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 		return &dsv1.LightingResponse{}, nil
 	}
 	// The D5 Next's RGBpx LED output is independent of the pump ring and the status loop.
-	// (Any other D5 Next channel, including "Pump", falls through to the pump ring below.)
-	if req.GetDeviceId() == deviceID && req.GetChannelId() == stripChannel {
+	// Channel IDs are compared case-insensitively, like the Farbwerk's (CoolerControl shows
+	// them title-cased).
+	if req.GetDeviceId() == deviceID && strings.EqualFold(req.GetChannelId(), stripChannel) {
 		dev := s.getDev()
 		if dev == nil {
 			return &dsv1.LightingResponse{}, nil
@@ -507,74 +571,51 @@ func (s *Server) Lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 			s.startBlend("d5rgbpx", src, reqColours(st), func(r, g, b byte) error { return dev.SetColorLive(true, r, g, b) })
 			return &dsv1.LightingResponse{}, nil
 		}
-		s.mu.Lock()
-		s.stopBlendLocked("d5rgbpx")
-		s.mu.Unlock()
+		s.stopBlend("d5rgbpx")
 		if err := dev.StripApplyLighting(st.GetMode(), r, g, b); err != nil {
 			return nil, err
 		}
 		return &dsv1.LightingResponse{}, nil
 	}
-	// "status" on either device drives BOTH from GPU load, matching the iCUE fans.
+	// The remaining outputs: the pump ring (the D5 Next's "Pump" channel), the High Flow Next
+	// and the LEAKSHIELD. Each can be in System Status or a Blend mode independently.
+	out := map[string]string{deviceID: "d5pump", hfnID: "hfn", lsID: "leakshield"}[req.GetDeviceId()]
+	if out == "" {
+		return nil, fmt.Errorf("unknown device %q", req.GetDeviceId())
+	}
 	if st.GetMode() == "status" {
-		s.startStatus()
+		s.setStatus(out, true)
 		return &dsv1.LightingResponse{}, nil
 	}
-	// Any explicit colour/effect takes over: stop the status loop and restore persistence.
-	s.mu.Lock()
-	s.stopStatusLocked()
-	s.mu.Unlock()
-	if d := s.getDev(); d != nil {
-		d.NoSave = false
+	if src, ok := aqua.BlendModeSource(st.GetMode()); ok && out != "hfn" {
+		set := s.statusSetter(out) // the same live (unsaved) solid-colour write
+		if set != nil {
+			s.startBlend(out, src, reqColours(st), set)
+		}
+		return &dsv1.LightingResponse{}, nil
 	}
-	if f := s.getHFN(); f != nil {
-		f.NoSave = false
-	}
-	if l := s.getLS(); l != nil {
-		l.NoSave = false
-	}
-	// Blend modes on the LEAKSHIELD / pump ring: the plugin mixes the colour from a sensor.
-	if out := map[string]string{lsID: "leakshield", deviceID: "d5pump"}[req.GetDeviceId()]; out != "" {
-		if src, ok := aqua.BlendModeSource(st.GetMode()); ok {
-			if out == "leakshield" {
-				if l := s.getLS(); l != nil {
-					s.startBlend(out, src, reqColours(st), l.SetColorLive)
-				}
-			} else if d := s.getDev(); d != nil {
-				s.startBlend(out, src, reqColours(st), func(r, g, b byte) error { return d.SetColorLive(false, r, g, b) })
+	// Any other mode takes this output out of System Status and Blend.
+	s.setStatus(out, false)
+	s.stopBlend(out)
+	switch out {
+	case "leakshield":
+		if l := s.getLS(); l != nil {
+			if err := l.ApplyLightingColors(st.GetMode(), reqColours(st)); err != nil {
+				return nil, err
 			}
-			return &dsv1.LightingResponse{}, nil
 		}
-		s.mu.Lock()
-		s.stopBlendLocked(out)
-		s.mu.Unlock()
-	}
-	if req.GetDeviceId() == lsID {
-		l := s.getLS()
-		if l == nil {
-			return &dsv1.LightingResponse{}, nil
+	case "hfn":
+		if f := s.getHFN(); f != nil {
+			if err := f.SetColor(r, g, b); err != nil {
+				return nil, err
+			}
 		}
-		if err := l.ApplyLightingColors(st.GetMode(), reqColours(st)); err != nil {
-			return nil, err
+	default:
+		if d := s.getDev(); d != nil {
+			if err := d.ApplyLighting(st.GetMode(), r, g, b); err != nil {
+				return nil, err
+			}
 		}
-		return &dsv1.LightingResponse{}, nil
-	}
-	if req.GetDeviceId() == hfnID {
-		f := s.getHFN()
-		if f == nil {
-			return &dsv1.LightingResponse{}, nil
-		}
-		if err := f.SetColor(r, g, b); err != nil {
-			return nil, err
-		}
-		return &dsv1.LightingResponse{}, nil
-	}
-	dev := s.getDev()
-	if dev == nil {
-		return &dsv1.LightingResponse{}, nil
-	}
-	if err := dev.ApplyLighting(st.GetMode(), r, g, b); err != nil {
-		return nil, err
 	}
 	return &dsv1.LightingResponse{}, nil
 }
@@ -584,15 +625,13 @@ func (s *Server) ResetChannel(_ context.Context, _ *dsv1.ResetChannelRequest) (*
 	return &dsv1.ResetChannelResponse{}, nil
 }
 
-// Shutdown lets CoolerControl stop the plugin cleanly.
+// Shutdown lets CoolerControl stop the plugin cleanly: the same cleanup as SIGTERM (loops
+// stopped, a batched Farbwerk change written, every device closed), then exit.
 func (s *Server) Shutdown(_ context.Context, _ *dsv1.ShutdownRequest) (*dsv1.ShutdownResponse, error) {
 	log.Println("shutdown requested by CoolerControl")
-	dev := s.getDev()
 	go func() {
-		time.Sleep(150 * time.Millisecond)
-		if dev != nil {
-			_ = dev.Close()
-		}
+		time.Sleep(150 * time.Millisecond) // let the response go out first
+		s.CloseDevice()
 		os.Exit(0)
 	}()
 	return &dsv1.ShutdownResponse{}, nil

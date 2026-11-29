@@ -1,6 +1,7 @@
 package aqua
 
 import (
+	"context"
 	"log"
 	"math"
 	"os"
@@ -90,9 +91,20 @@ var (
 	gpuTempTTL = 2 * time.Second
 )
 
+// nvidiaSMITimeout bounds an nvidia-smi call: it can hang while the driver is wedged, and its
+// callers (the Farbwerk feed, Blend and status loops) must keep running.
+const nvidiaSMITimeout = 2 * time.Second
+
+// nvidiaSMI runs nvidia-smi for GPU 0 with one --query-gpu option, as bare CSV.
+func nvidiaSMI(query string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), nvidiaSMITimeout)
+	defer cancel()
+	return exec.CommandContext(ctx, "nvidia-smi", "-i", "0", query,
+		"--format=csv,noheader,nounits").Output()
+}
+
 func readGPUTemp() float64 {
-	out, err := exec.Command("nvidia-smi", "-i", "0",
-		"--query-gpu=temperature.gpu", "--format=csv,noheader,nounits").Output()
+	out, err := nvidiaSMI("--query-gpu=temperature.gpu")
 	if err == nil {
 		if t, err := strconv.ParseFloat(strings.TrimSpace(strings.SplitN(string(out), "\n", 2)[0]), 64); err == nil {
 			return t
