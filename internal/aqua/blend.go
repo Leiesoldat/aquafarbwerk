@@ -35,7 +35,7 @@ var BlendSources = []BlendSource{
 	{"gputemp", "GPU Temp", "°C", 30, 80, GPUTemp},
 	{"water", "Water Temp", "°C", 20, 40, func() float64 { return hwmonLabelled("d5next", "temp", "coolant", 1000) }},
 	{"pumpspeed", "Pump Speed", "rpm", 1500, 5000, func() float64 { return hwmonLabelled("d5next", "fan", "pump", 1) }},
-	{"pressure", "Pressure", "raw", 0, 1000, func() float64 { return hwmonLabelled("leakshield", "", "pressure", 1) }},
+	{"pressure", "Pressure", "mbar", 0, 1000, func() float64 { return hwmonLabelled("leakshield", "", "pressure", 1) }},
 }
 
 // BlendSourceByName finds a source.
