@@ -19,12 +19,28 @@
     --err: var(--colors-error, 220 80 80);
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
     margin: 0; padding: 1rem; font: 14px/1.45 system-ui, sans-serif;
     background: rgb(var(--bg-two)); color: rgb(var(--text));
   }
   h1 { font-size: 1.2rem; margin: 0 0 .25rem; }
-  h2 { font-size: 1rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.05rem; margin: 0; display: inline; }
+  h3 { font-size: 1rem; margin: 0; display: inline; }
+  details > summary { cursor: pointer; padding: .2rem 0; }
+  details.all { max-width: 50rem; margin-top: 1rem; }
+  details.all > summary { margin-bottom: .5rem; }
+  details.card > summary { margin: -.25rem 0 .25rem; }
+  details.card:not([open]) { padding-top: .75rem; padding-bottom: .75rem; }
+  details.sub summary { color: rgb(var(--muted)); }
+  .bar.top { margin: .25rem 0 .5rem; }
+  /* Pill toggle for on/off options (Fading, and later Optimised colours). */
+  input.pill { appearance: none; width: 2.4rem; height: 1.3rem; border-radius: 1rem; position: relative;
+               background: rgb(var(--border)); cursor: pointer; transition: background .15s; vertical-align: middle; }
+  input.pill::after { content: ""; position: absolute; top: .15rem; left: .15rem; width: 1rem; height: 1rem;
+                      border-radius: 50%; background: #fff; transition: left .15s; }
+  input.pill:checked { background: rgb(var(--accent)); }
+  input.pill:checked::after { left: 1.25rem; }
   p.lead, p.note { color: rgb(var(--muted)); margin: 0 0 .75rem; }
   .card {
     background: rgb(var(--bg-one)); border: 1px solid rgb(var(--border));
@@ -72,65 +88,75 @@
 </head>
 <body>
 <h1>aquapx settings</h1>
-<p class="lead">Lighting colours and the sensor ranges CoolerControl's lighting settings can't send.
-Changes apply within a few seconds of saving; no restart needed.</p>
+<p class="lead">Lighting colours, ranges and options CoolerControl's lighting settings can't
+send. The settings window has them all in one place; "All Settings" below lists the same
+settings here.</p>
 
-<div class="card" id="lighting-card">
-  <h2>Lighting</h2>
-  <p class="note">Set an output's mode and colours here instead of in CoolerControl's lighting
-  panel. While "Set here" is on, the plugin ignores CoolerControl's lighting setting for that
-  output (CoolerControl's panel keeps showing its own setting). Switch it off to hand the output
-  back; it keeps these colours until you change it in CoolerControl.</p>
-  <div id="lighting"></div>
+<div class="bar top" id="window-bar">
+  <button class="primary" id="popout" title="Opens aquapx's settings window on this computer's desktop">Open settings window</button>
+  <span class="note" id="window-note">Opens on this computer's desktop.</span>
 </div>
 
-<div class="card">
-  <h2>Blend modes</h2>
-  <p class="note">The range a Blend mode spreads its colours across: the first colour at "From", the
-  last at "To". It's in the unit of the Blend's sensor. Leave both empty to use that sensor's
-  default.</p>
-  <table>
-    <thead><tr><th>Output</th><th>From</th><th>To</th><th></th></tr></thead>
-    <tbody id="blend"></tbody>
-  </table>
-  <details>
-    <summary>Sensor defaults</summary>
+<details class="all" id="all">
+  <summary><h2>All Settings</h2></summary>
+  <p class="note">Changes apply within a few seconds of saving; no restart needed.</p>
+
+  <details class="card" id="lighting-card">
+    <summary><h3>Lighting</h3></summary>
+    <p class="note">Set an output's mode and colours here instead of in CoolerControl's lighting
+    panel. While "Set here" is on, the plugin ignores CoolerControl's lighting setting for that
+    output (CoolerControl's panel keeps showing its own setting). Switch it off to hand the output
+    back; it keeps these colours until you change it in CoolerControl.</p>
+    <div id="lighting"></div>
+  </details>
+
+  <details class="card">
+    <summary><h3>Blend modes</h3></summary>
+    <p class="note">The range a Blend mode spreads its colours across: the first colour at "From", the
+    last at "To". It's in the unit of the Blend's sensor. Leave both empty to use that sensor's
+    default.</p>
     <table>
-      <tr><th>Blend</th><th>Unit</th><th>Default</th></tr>
-      <tr><td>CPU Temp, GPU Temp</td><td>°C</td><td>30–80</td></tr>
-      <tr><td>Water Temp</td><td>°C</td><td>20–40</td></tr>
-      <tr><td>Pump Speed</td><td>rpm</td><td>1500–5000</td></tr>
-      <tr><td>Pressure</td><td>mbar</td><td>0–20</td></tr>
+      <thead><tr><th>Output</th><th>From</th><th>To</th><th></th></tr></thead>
+      <tbody id="blend"></tbody>
+    </table>
+    <details class="sub">
+      <summary>Sensor defaults</summary>
+      <table>
+        <tr><th>Blend</th><th>Unit</th><th>Default</th></tr>
+        <tr><td>CPU Temp, GPU Temp</td><td>°C</td><td>30–80</td></tr>
+        <tr><td>Water Temp</td><td>°C</td><td>20–40</td></tr>
+        <tr><td>Pump Speed</td><td>rpm</td><td>1500–5000</td></tr>
+        <tr><td>Pressure</td><td>mbar</td><td>0–20</td></tr>
+      </table>
+    </details>
+  </details>
+
+  <details class="card">
+    <summary><h3>Sensor modes (on the device)</h3></summary>
+    <p class="note">The range of the devices' own sensor modes (Brightness, Saturation, Colour
+    Gradient, Colour Switch, Bar Graph), stored on the device. Whole numbers.</p>
+    <table>
+      <thead><tr><th>Output</th><th>From</th><th>To</th><th>Unit</th></tr></thead>
+      <tbody id="sensor"></tbody>
     </table>
   </details>
-</div>
 
-<div class="card">
-  <h2>Sensor modes (on the device)</h2>
-  <p class="note">The range of the devices' own sensor modes (Brightness, Saturation, Colour
-  Gradient, Colour Switch, Bar Graph), stored on the device. Whole numbers.</p>
-  <table>
-    <thead><tr><th>Output</th><th>From</th><th>To</th><th>Unit</th></tr></thead>
-    <tbody id="sensor"></tbody>
-  </table>
-</div>
+  <details class="card">
+    <summary><h3>Farbwerk outputs</h3></summary>
+    <p class="note">Each output's temperature range (for the CPU, GPU and sensor temperature modes:
+    the first colour at "From", the second at "To"), strip type and fading effect.</p>
+    <table>
+      <thead><tr><th>Output</th><th>From</th><th>To</th><th>Unit</th><th>Strip type</th><th>Fading</th></tr></thead>
+      <tbody id="farbwerk"></tbody>
+    </table>
+  </details>
 
-<div class="card">
-  <h2>Farbwerk temperature modes</h2>
-  <p class="note">The temperature range of each output's CPU, GPU or sensor temperature mode: its
-  first colour at "From", its second at "To".</p>
-  <table>
-    <thead><tr><th>Output</th><th>From</th><th>To</th><th>Unit</th></tr></thead>
-    <tbody id="farbwerk"></tbody>
-  </table>
-</div>
-
-<div class="bar">
-  <button class="primary" id="save">Save</button>
-  <button id="reload">Reload</button>
-  <button id="popout" hidden title="Opens aquapx's Qt settings window on this computer's desktop">Open settings window</button>
-  <span id="status"></span>
-</div>
+  <div class="bar">
+    <button class="primary" id="save">Save</button>
+    <button id="reload">Reload</button>
+    <span id="status"></span>
+  </div>
+</details>
 
 <script>
 'use strict';
@@ -360,6 +386,33 @@ function render() {
         last.textContent = unit;
       }
       tr.appendChild(last);
+      if (section === 'farbwerk') {
+        // Strip type and fading (settings "farbwerk_options").
+        const o = (config.farbwerk_options || {})[key] || {};
+        const strip = document.createElement('select');
+        strip.dataset.opt = 'strip';
+        strip.dataset.key = key;
+        for (const [v, t] of [['grb', '12V, Green, Red, Blue'], ['brg', '12V, Blue, Red, Green']]) {
+          const opt = document.createElement('option');
+          opt.value = v;
+          opt.textContent = t;
+          strip.appendChild(opt);
+        }
+        strip.value = o.strip === 'brg' ? 'brg' : 'grb';
+        strip.addEventListener('change', () => status('Unsaved changes'));
+        const fade = document.createElement('input');
+        fade.type = 'checkbox';
+        fade.className = 'pill';
+        fade.dataset.opt = 'fading';
+        fade.dataset.key = key;
+        fade.checked = !!o.fading;
+        fade.title = 'Fading effect';
+        const c1 = document.createElement('td');
+        c1.appendChild(strip);
+        const c2 = document.createElement('td');
+        c2.appendChild(fade);
+        tr.append(c1, c2);
+      }
       body.appendChild(tr);
     }
   }
@@ -381,6 +434,16 @@ function collect() {
   });
   if (Object.keys(lighting).length) out.lighting = lighting;
   else delete out.lighting;
+  // Farbwerk strip type and fading: only sent once the plugin has filled them in (so the
+  // page never sets them before it has shown the device's own values).
+  if (config.farbwerk_options) {
+    out.farbwerk_options = out.farbwerk_options || {};
+    document.querySelectorAll('select[data-opt="strip"]').forEach(sel => {
+      const key = sel.dataset.key;
+      const fade = document.querySelector(`input[data-opt="fading"][data-key="${key}"]`);
+      out.farbwerk_options[key] = { strip: sel.value, fading: !!(fade && fade.checked) };
+    });
+  }
   let ok = true;
   document.querySelectorAll('input').forEach(el => el.classList.remove('bad'));
   for (const section of Object.keys(ROWS)) {
@@ -443,18 +506,25 @@ document.getElementById('save').onclick = async () => {
 document.getElementById('reload').onclick = reload;
 
 const popout = document.getElementById('popout');
-popout.hidden = !LOCAL;
+const windowNote = document.getElementById('window-note');
+if (!LOCAL) {
+  // The window would open on the other computer's desktop: offer the list instead.
+  document.getElementById('window-bar').hidden = true;
+  document.getElementById('all').open = true;
+}
 popout.onclick = async () => {
   // Saving the request is how the page reaches the plugin: it watches config.json and opens
-  // the window (ranges edited but not saved are left out).
+  // the window (edits not saved here are left out).
   const cfg = JSON.parse(JSON.stringify(config));
   cfg.open_window = Date.now();
-  status('Opening the settings window…');
+  windowNote.textContent = 'Opening…';
+  windowNote.style.color = '';
   try {
     await saveConfig(cfg);
-    status('Settings window requested; it opens in a few seconds. If it doesn\'t, see the plugin log.', 'ok');
+    windowNote.textContent = 'Requested; it opens in a few seconds. If it doesn\'t, see the plugin log.';
   } catch (e) {
-    status(String(e.message || e), 'err');
+    windowNote.textContent = String(e.message || e);
+    windowNote.style.color = 'rgb(var(--err))';
   }
 };
 
