@@ -164,10 +164,12 @@ public:
     std::function<void(int index, double hue)> onHue;   // a colour's ring handle dragged
     std::function<void(int index)> onSelect;            // a colour's ring handle clicked
 
+    // A fixed size: resizing the window widens the space beside the colour section instead.
+    static constexpr int kSize = 290;
+
     explicit ColourWheel(QWidget *parent = nullptr) : QWidget(parent)
     {
-        setMinimumSize(230, 230);
-        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        setFixedSize(kSize, kSize);
         setCursor(Qt::CrossCursor);
     }
 
@@ -178,9 +180,7 @@ public:
         update();
     }
 
-    QSize sizeHint() const override { return {290, 290}; }
-    bool hasHeightForWidth() const override { return true; }
-    int heightForWidth(int w) const override { return w; }
+    QSize sizeHint() const override { return {kSize, kSize}; }
 
 protected:
     void paintEvent(QPaintEvent *) override

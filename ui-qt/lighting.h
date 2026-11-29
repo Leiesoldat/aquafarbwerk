@@ -123,7 +123,7 @@ public:
         left->setRowStretch(7, 1);
 
         auto *centre = new QVBoxLayout;
-        centre->addWidget(wheel_, 1);
+        centre->addWidget(wheel_, 0, Qt::AlignHCenter);
         auto *brightRow = new QHBoxLayout;
         brightRow->addWidget(new QLabel(QStringLiteral("Brightness")));
         brightRow->addWidget(bright_);
@@ -171,18 +171,34 @@ public:
             right->addWidget(n);
         }
         right->addStretch();
+        // The options column keeps a readable width; it doesn't take the window's extra width.
+        auto *rightBox = new QWidget;
+        rightBox->setLayout(right);
+        rightBox->setMinimumWidth(320);
+        rightBox->setMaximumWidth(440);
+
+        // The colour section (fields, wheel, brightness, palette) stays its default size; extra
+        // width goes to the gap before the options column, extra height below everything.
+        auto *colour = new QWidget;
+        auto *colourRow = new QHBoxLayout(colour);
+        colourRow->setContentsMargins(0, 0, 0, 0);
+        colourRow->addLayout(left);
+        colourRow->addLayout(centre);
+        colourRow->addWidget(swatches_, 0, Qt::AlignTop);
+        colour->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed); // its natural size, no more
+        brightBar_->setMaximumWidth(ColourWheel::kSize);
 
         auto *body = new QHBoxLayout;
-        body->addLayout(left);
-        body->addLayout(centre, 1);
-        body->addWidget(swatches_, 0, Qt::AlignTop);
-        body->addSpacing(8);
-        body->addLayout(right, 1);
+        body->addWidget(colour, 0, Qt::AlignTop);
+        body->addSpacing(16);
+        body->addStretch(1);
+        body->addWidget(rightBox, 0, Qt::AlignTop);
 
         auto *v = new QVBoxLayout(this);
         v->addWidget(own_);
         v->addLayout(top);
-        v->addLayout(body, 1);
+        v->addLayout(body);
+        v->addStretch(1);
 
         // Wiring.
         connect(own_, &QAbstractButton::toggled, this, [this] { refresh(); changed(); });
