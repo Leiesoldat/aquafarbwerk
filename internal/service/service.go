@@ -48,12 +48,13 @@ type Server struct {
 	gaveUpD5     chan struct{}
 	gaveUpD5Once sync.Once
 
-	// pumpBright caches the D5 Next's brightness (0..100%) for Status, so CoolerControl's
-	// polling doesn't read the config report every second. It's re-read after brightTTL (so a
-	// change made with the CLI or aquasuite shows up); brightAt is when it was last read or set.
+	// pumpBright caches the D5 Next's brightness (0..100%) for Status. It's read from the
+	// device once, when the D5 Next opens, and then only changed by FixedDuty: Status must not
+	// touch the device, because CoolerControl polls it every second and liquidctl uses the same
+	// config report for the pump speed (overlapping requests make the pump refuse one). So a
+	// change made with the CLI or aquasuite shows up after the next plugin start. -1 = unknown.
 	brightMu   sync.Mutex
 	pumpBright int
-	brightAt   time.Time
 
 	// blends is the running Blend loop per output ("leakshield", "d5pump", "d5rgbpx");
 	// guarded by loopMu.
@@ -62,9 +63,6 @@ type Server struct {
 
 // pluginVersion is reported to CoolerControl; keep it in step with manifest.toml.
 const pluginVersion = "0.1.0"
-
-// brightTTL is how long Status trusts the cached D5 Next brightness.
-const brightTTL = 30 * time.Second
 
 // deviceWait is how long the first ListDevices waits for the D5 Next to open (the plugin
 // starts listening before the device is ready).
@@ -104,10 +102,31 @@ func (s *Server) SetDevice(d *aqua.D5Next) {
 	s.mu.Lock()
 	s.dev = d
 	s.mu.Unlock()
+	go s.readBrightness(d)
 	select {
 	case <-s.ready:
 	default:
 		close(s.ready)
+	}
+}
+
+// readBrightness fills the brightness cache from the device, retrying for a while if the pump
+// is busy (CoolerControl and liquidctl are both talking to it right after a start).
+func (s *Server) readBrightness(d *aqua.D5Next) {
+	for try := 0; try < 10; try++ {
+		if try > 0 {
+			time.Sleep(2 * time.Second)
+		}
+		p, err := d.Brightness()
+		if err == nil {
+			s.brightMu.Lock()
+			if s.pumpBright < 0 { // FixedDuty may have set it meanwhile
+				s.pumpBright = p
+			}
+			s.brightMu.Unlock()
+			return
+		}
+		log.Printf("D5 Next brightness read failed (try %d): %v", try+1, err)
 	}
 }
 
@@ -467,17 +486,10 @@ func (s *Server) Status(_ context.Context, req *dsv1.StatusRequest) (*dsv1.Statu
 		return &dsv1.StatusResponse{}, nil
 	}
 	s.brightMu.Lock()
-	pct, fresh := s.pumpBright, time.Since(s.brightAt) < brightTTL
+	pct := s.pumpBright
 	s.brightMu.Unlock()
-	if pct < 0 || !fresh {
-		if p, err := dev.Brightness(); err == nil {
-			s.brightMu.Lock()
-			s.pumpBright, s.brightAt, pct = p, time.Now(), p
-			s.brightMu.Unlock()
-		}
-	}
 	if pct < 0 {
-		return &dsv1.StatusResponse{}, nil
+		pct = 100 // not read yet (see SetDevice); a placeholder beats a missing channel
 	}
 	duty := float64(pct)
 	return &dsv1.StatusResponse{Status: []*mv1.Status{{
@@ -508,7 +520,7 @@ func (s *Server) FixedDuty(_ context.Context, req *dsv1.FixedDutyRequest) (*dsv1
 		return nil, err
 	}
 	s.brightMu.Lock()
-	s.pumpBright, s.brightAt = aqua.BrightnessByteToPercent(aqua.BrightnessPercentToByte(pct)), time.Now()
+	s.pumpBright = aqua.BrightnessByteToPercent(aqua.BrightnessPercentToByte(pct))
 	s.brightMu.Unlock()
 	return &dsv1.FixedDutyResponse{}, nil
 }

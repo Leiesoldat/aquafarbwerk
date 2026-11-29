@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"math"
 	"sync"
+	"time"
 
 	ghid "github.com/sstallion/go-hid"
 )
@@ -107,8 +108,13 @@ func (d *D5Next) Close() error {
 // (which also confirms our field offsets line up with this unit's report framing).
 func (d *D5Next) readConfig() ([]byte, error) {
 	buf := make([]byte, d5nLen)
-	buf[0] = d5nReport
-	n, err := d.dev.GetFeatureReport(buf)
+	var n int
+	var err error
+	err = d5Retry(func() error {
+		buf[0] = d5nReport
+		n, err = d.dev.GetFeatureReport(buf)
+		return err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("get report 0x03: %w", err)
 	}
@@ -135,16 +141,38 @@ func (d *D5Next) writeConfigSave(cfg []byte, save bool) error {
 	c := CRC16USB(cfg[1:offCRC])
 	cfg[offCRC] = byte(c >> 8)
 	cfg[offCRC+1] = byte(c)
-	if _, err := d.dev.SendFeatureReport(cfg); err != nil {
+	if err := d5Retry(func() error { _, err := d.dev.SendFeatureReport(cfg); return err }); err != nil {
 		return fmt.Errorf("set report 0x03: %w", err)
 	}
 	if !save {
 		return nil
 	}
-	if _, err := d.dev.SendFeatureReport(saveReport); err != nil {
+	if err := d5Retry(func() error { _, err := d.dev.SendFeatureReport(saveReport); return err }); err != nil {
 		return fmt.Errorf("save report 0x02: %w", err)
 	}
 	return nil
+}
+
+// d5Tries and d5RetryDelay: CoolerControl sets the pump's speed through liquidctl, a separate
+// process using the same config report, and the D5 Next refuses a request ("broken pipe")
+// that overlaps one of liquidctl's. Such a refusal clears within milliseconds, so a request is
+// retried a few times. (Resending the same report is harmless: it's the whole report.)
+var (
+	d5Tries      = 4
+	d5RetryDelay = 60 * time.Millisecond
+)
+
+func d5Retry(do func() error) error {
+	var err error
+	for try := 0; try < d5Tries; try++ {
+		if try > 0 {
+			time.Sleep(d5RetryDelay)
+		}
+		if err = do(); err == nil {
+			return nil
+		}
+	}
+	return err
 }
 
 // SetColor sets a solid colour (static effect, on) from 8-bit RGB.
