@@ -1,5 +1,16 @@
 # aquapx settings (Qt6 window)
 
+Two tabs:
+
+- **Farbwerk**: a panel per RGB output: mode, strip type, "Copy settings from" another output,
+  the colours (colour wheel, R/G/B in %, hex, a palette and a brightness bar; colour 1 and
+  colour 2 for temperature modes, with the gradient between them drawn around the wheel), the
+  temperature source's live reading, the gradient range and the fading effect. Mode and colours
+  apply when **Set mode and colours here** is ticked (CoolerControl's lighting setting for that
+  output is then ignored); strip type, range and fading always apply. Refresh speed, low-pass
+  filter and optimised colours aren't decoded yet.
+- **Ranges**: Blend and on-device sensor-mode ranges, described below.
+
 A standalone Qt6 window for aquapx's ranges: Blend modes, the devices' sensor modes and the
 Farbwerk temperature modes. Each output has a range bar drawing its range, with the live sensor
 reading marked where the plugin knows which sensor the output follows (the Blend source it's

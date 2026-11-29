@@ -1,11 +1,15 @@
-// aquapx-settings-qt: a standalone Qt6 window for aquapx's ranges (Blend modes, the devices'
-// sensor modes, Farbwerk temperature modes). It talks to the plugin over its settings socket
-// (/run/aquapx-ui.sock; see internal/service/uisock.go): one JSON object per line each way.
-//
-// Each row has a range bar: the range drawn on a scale, with the live sensor reading marked
-// where the plugin knows which sensor the output follows.
+// aquapx-settings-qt: a standalone Qt6 window for aquapx's settings. Two tabs:
+//   - Farbwerk: per RGB output, mode and colours (colour wheel, RGB, hex, palette,
+//     brightness), strip type, gradient range and fading effect (farbwerk.h).
+//   - Ranges: Blend and on-device sensor-mode ranges, each with a range bar showing the live
+//     sensor reading where the plugin knows which sensor the output follows.
+// It talks to the plugin over its settings socket (/run/aquapx-ui.sock; see
+// internal/service/uisock.go): one JSON object per line each way.
+
+#include "farbwerk.h"
 
 #include <QApplication>
+#include <QTabWidget>
 #include <QCheckBox>
 #include <QDoubleSpinBox>
 #include <QFile>
@@ -165,11 +169,11 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
-// Window
+// Ranges tab
 
 struct Row {
-    QString section; // "blend", "sensor", "farbwerk"
-    QString key;     // "d5pump", "1", ...
+    QString section; // "blend" or "sensor"
+    QString key;     // "d5pump", ...
     QDoubleSpinBox *from = nullptr;
     QDoubleSpinBox *to = nullptr;
     QCheckBox *useDefault = nullptr; // Blend rows only
@@ -178,17 +182,14 @@ struct Row {
     QJsonArray original; // the range as loaded, to tell what changed
 };
 
-class Window : public QWidget
+class RangesPage : public QWidget
 {
 public:
-    Window()
+    std::function<void()> onChanged;
+
+    RangesPage()
     {
-        setWindowTitle(QStringLiteral("aquapx settings"));
-        resize(780, 760);
-
-        auto *content = new QWidget;
-        auto *v = new QVBoxLayout(content);
-
+        auto *v = new QVBoxLayout(this);
         v->addWidget(section(QStringLiteral("Blend modes"),
                              QStringLiteral("The range a Blend mode spreads its colours across, in the unit of "
                                             "its sensor. \"Default\" uses that sensor's default range."),
@@ -205,41 +206,65 @@ public:
                               {"d5rgbpx", "D5 Next RGBpx LED"},
                               {"leakshield", "LEAKSHIELD"}},
                              0, 65535));
-        v->addWidget(section(QStringLiteral("Farbwerk temperature modes"),
-                             QStringLiteral("Each output's temperature range in °C: its first colour at From, its "
-                                            "second at To. 0–0 means not set."),
-                             QStringLiteral("farbwerk"),
-                             {{"1", "RGB Output 1"}, {"2", "RGB Output 2"}, {"3", "RGB Output 3"}, {"4", "RGB Output 4"}},
-                             1, 300));
+        auto *fw = new QLabel(QStringLiteral("The Farbwerk's temperature ranges are on the Farbwerk tab."));
+        fw->setForegroundRole(QPalette::PlaceholderText);
+        v->addWidget(fw);
         v->addStretch();
+    }
 
-        auto *scroll = new QScrollArea;
-        scroll->setWidgetResizable(true);
-        scroll->setWidget(content);
+    void load(const QJsonObject &settings, const QJsonObject &readings, const QJsonObject &blend)
+    {
+        readings_ = readings;
+        blend_ = blend;
+        for (Row &row : rows_) {
+            const QJsonArray r = settings.value(row.section).toObject().value(row.key).toArray();
+            row.original = r;
+            const QSignalBlocker b1(row.from), b2(row.to);
+            row.from->setValue(r.size() == 2 ? r.at(0).toDouble() : 0);
+            row.to->setValue(r.size() == 2 ? r.at(1).toDouble() : 0);
+            if (row.useDefault) {
+                const QSignalBlocker b3(row.useDefault);
+                row.useDefault->setChecked(r.size() != 2);
+                row.from->setEnabled(r.size() == 2);
+                row.to->setEnabled(r.size() == 2);
+            }
+            updateBar(row);
+        }
+    }
 
-        auto *save = new QPushButton(QStringLiteral("Save"));
-        save->setDefault(true);
-        auto *reload = new QPushButton(QStringLiteral("Reload"));
-        status_ = new QLabel;
-        status_->setWordWrap(true);
-        auto *bar = new QHBoxLayout;
-        bar->addWidget(save);
-        bar->addWidget(reload);
-        bar->addWidget(status_, 1);
+    void setReadings(const QJsonObject &readings, const QJsonObject &blend)
+    {
+        readings_ = readings;
+        blend_ = blend;
+        for (Row &row : rows_)
+            updateBar(row);
+    }
 
-        auto *outer = new QVBoxLayout(this);
-        outer->addWidget(scroll, 1);
-        outer->addLayout(bar);
-
-        connect(save, &QPushButton::clicked, this, [this] { saveSettings(); });
-        connect(reload, &QPushButton::clicked, this, [this] { load(); });
-
-        // Keep the readings live without touching what's being edited.
-        auto *timer = new QTimer(this);
-        connect(timer, &QTimer::timeout, this, [this] { refreshReadings(); });
-        timer->start(2000);
-
-        load();
+    // collect writes the ranges into out; problems go into bad.
+    void collect(QJsonObject &out, QStringList &bad) const
+    {
+        for (const Row &row : rows_) {
+            QJsonObject sec = out.value(row.section).toObject();
+            const double from = row.from->value(), to = row.to->value();
+            const bool unchanged = row.original.size() == 2 && row.original.at(0).toDouble() == from &&
+                                   row.original.at(1).toDouble() == to;
+            if (row.useDefault && row.useDefault->isChecked()) {
+                sec.remove(row.key);
+            } else if (unchanged) {
+                // Leave it as loaded.
+            } else if (from == 0 && to == 0) {
+                sec.remove(row.key); // 0-0 means not set (e.g. a device that isn't connected)
+            } else if (!(to > from)) {
+                bad << QStringLiteral("%1 %2 (from must be below to)").arg(row.section, row.key);
+                continue;
+            } else {
+                sec.insert(row.key, QJsonArray{from, to});
+            }
+            if (sec.isEmpty())
+                out.remove(row.section);
+            else
+                out.insert(row.section, sec);
+        }
     }
 
 private:
@@ -283,19 +308,23 @@ private:
         grid->setColumnStretch(4, 1);
         v->addLayout(grid);
 
-        // Wire the rows added for this section. The handlers look rows up by index, so rows_
-        // growing (and moving) as later sections are added doesn't matter.
+        // Wire this section's rows. Handlers look rows up by index, so rows_ growing (and
+        // moving) as later sections are added doesn't matter.
         for (size_t i = 0; i < rows_.size(); i++) {
             if (rows_[i].section != name)
                 continue;
-            auto update = [this, i] { updateBar(rows_[i]); };
+            auto update = [this, i] {
+                updateBar(rows_[i]);
+                if (onChanged)
+                    onChanged();
+            };
             connect(rows_[i].from, &QDoubleSpinBox::valueChanged, this, update);
             connect(rows_[i].to, &QDoubleSpinBox::valueChanged, this, update);
             if (rows_[i].useDefault) {
-                connect(rows_[i].useDefault, &QCheckBox::toggled, this, [this, i](bool on) {
+                connect(rows_[i].useDefault, &QCheckBox::toggled, this, [this, i, update](bool on) {
                     rows_[i].from->setEnabled(!on);
                     rows_[i].to->setEnabled(!on);
-                    updateBar(rows_[i]);
+                    update();
                 });
             }
         }
@@ -312,7 +341,7 @@ private:
         return s;
     }
 
-    // The Blend source an output is following now, if any.
+    // The sensor an output follows now, as a readings key, if known.
     QString activeSource(const Row &row) const
     {
         if (row.section == QLatin1String("blend"))
@@ -349,6 +378,60 @@ private:
         }
     }
 
+    std::vector<Row> rows_;
+    QJsonObject readings_, blend_;
+};
+
+// ---------------------------------------------------------------------------------------------
+// Window
+
+class Window : public QWidget
+{
+public:
+    Window()
+    {
+        setWindowTitle(QStringLiteral("aquapx settings"));
+        resize(980, 680);
+
+        farbwerk_ = new FarbwerkPage;
+        ranges_ = new RangesPage;
+        auto *rangesScroll = new QScrollArea;
+        rangesScroll->setWidgetResizable(true);
+        rangesScroll->setWidget(ranges_);
+        auto *tabs = new QTabWidget;
+        tabs->addTab(farbwerk_, QStringLiteral("Farbwerk"));
+        tabs->addTab(rangesScroll, QStringLiteral("Ranges"));
+
+        auto changed = [this] { status(QStringLiteral("Unsaved changes")); };
+        farbwerk_->onChanged = changed;
+        ranges_->onChanged = changed;
+
+        auto *save = new QPushButton(QStringLiteral("Save"));
+        save->setDefault(true);
+        auto *reload = new QPushButton(QStringLiteral("Reload"));
+        status_ = new QLabel;
+        status_->setWordWrap(true);
+        auto *bar = new QHBoxLayout;
+        bar->addWidget(save);
+        bar->addWidget(reload);
+        bar->addWidget(status_, 1);
+
+        auto *outer = new QVBoxLayout(this);
+        outer->addWidget(tabs, 1);
+        outer->addLayout(bar);
+
+        connect(save, &QPushButton::clicked, this, [this] { saveSettings(); });
+        connect(reload, &QPushButton::clicked, this, [this] { load(); });
+
+        // Keep the readings live without touching what's being edited.
+        auto *timer = new QTimer(this);
+        connect(timer, &QTimer::timeout, this, [this] { refreshReadings(); });
+        timer->start(2000);
+
+        load();
+    }
+
+private:
     void status(const QString &text, bool error = false)
     {
         status_->setText(text);
@@ -366,26 +449,12 @@ private:
             return;
         }
         settings_ = resp->value(QStringLiteral("settings")).toObject();
-        readings_ = resp->value(QStringLiteral("readings")).toObject();
-        blend_ = resp->value(QStringLiteral("blend")).toObject();
-        for (Row &row : rows_) {
-            const QJsonArray r = settings_.value(row.section).toObject().value(row.key).toArray();
-            row.original = r;
-            const QSignalBlocker b1(row.from), b2(row.to);
-            if (r.size() == 2) {
-                row.from->setValue(r.at(0).toDouble());
-                row.to->setValue(r.at(1).toDouble());
-            } else {
-                row.from->setValue(0);
-                row.to->setValue(0);
-            }
-            if (row.useDefault) {
-                row.useDefault->setChecked(r.size() != 2);
-                row.from->setEnabled(r.size() == 2);
-                row.to->setEnabled(r.size() == 2);
-            }
-            updateBar(row);
-        }
+        const QJsonObject readings = resp->value(QStringLiteral("readings")).toObject();
+        const QJsonObject blend = resp->value(QStringLiteral("blend")).toObject();
+        farbwerk_->setOutputs(resp->value(QStringLiteral("outputs")).toArray());
+        farbwerk_->load(settings_);
+        farbwerk_->setReadings(readings);
+        ranges_->load(settings_, readings, blend);
         status(QStringLiteral("Loaded."));
     }
 
@@ -395,41 +464,20 @@ private:
         const auto resp = call(QJsonObject{{QStringLiteral("op"), QStringLiteral("get")}}, &err);
         if (!resp)
             return; // the next Save or Reload reports it
-        readings_ = resp->value(QStringLiteral("readings")).toObject();
-        blend_ = resp->value(QStringLiteral("blend")).toObject();
-        for (Row &row : rows_)
-            updateBar(row);
+        const QJsonObject readings = resp->value(QStringLiteral("readings")).toObject();
+        farbwerk_->setReadings(readings);
+        ranges_->setReadings(readings, resp->value(QStringLiteral("blend")).toObject());
     }
 
     void saveSettings()
     {
         QJsonObject out = settings_;
+        out.remove(QStringLiteral("open_window"));
         QStringList bad;
-        for (const Row &row : rows_) {
-            QJsonObject sec = out.value(row.section).toObject();
-            const double from = row.from->value(), to = row.to->value();
-            const bool unchanged = row.original.size() == 2 && row.original.at(0).toDouble() == from &&
-                                   row.original.at(1).toDouble() == to;
-            if (row.useDefault && row.useDefault->isChecked()) {
-                sec.remove(row.key);
-            } else if (unchanged) {
-                // Leave it as loaded (this includes a Farbwerk output's unset 0-0).
-            } else if (from == 0 && to == 0) {
-                // 0-0 means not set: nothing to save (e.g. a device that isn't connected).
-                sec.remove(row.key);
-            } else if (!(to > from)) {
-                bad << QStringLiteral("%1 %2").arg(row.section, row.key);
-                continue;
-            } else {
-                sec.insert(row.key, QJsonArray{from, to});
-            }
-            if (sec.isEmpty())
-                out.remove(row.section);
-            else
-                out.insert(row.section, sec);
-        }
+        ranges_->collect(out, bad);
+        farbwerk_->collect(out, bad);
         if (!bad.isEmpty()) {
-            status(QStringLiteral("From must be below To: %1").arg(bad.join(QStringLiteral(", "))), true);
+            status(QStringLiteral("Not saved: %1").arg(bad.join(QStringLiteral("; "))), true);
             return;
         }
         QString err;
@@ -442,8 +490,9 @@ private:
         status(QStringLiteral("Saved. The plugin applies it within a few seconds."));
     }
 
-    std::vector<Row> rows_;
-    QJsonObject settings_, readings_, blend_;
+    FarbwerkPage *farbwerk_ = nullptr;
+    RangesPage *ranges_ = nullptr;
+    QJsonObject settings_;
     QLabel *status_ = nullptr;
 };
 
