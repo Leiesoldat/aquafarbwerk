@@ -33,6 +33,10 @@ type Settings struct {
 	// (see OutputLighting and Outputs). The plugin applies them and ignores CoolerControl's
 	// lighting setting for those outputs; outputs not listed follow CoolerControl as usual.
 	Lighting map[string]OutputLighting `json:"lighting,omitempty"`
+	// D5Brightness is the D5 Next's master brightness (0-100 %; it dims the pump ring and the
+	// RGBpx LEDs) when set in the settings window. While set, the plugin ignores CoolerControl's
+	// "D5 Next Brightness" channel.
+	D5Brightness *int `json:"d5_brightness,omitempty"`
 	// OpenWindow is set (to the time, in ms since 1970) by the plugin page's "Open settings
 	// window" button: the plugin then opens the Qt settings window in the desktop session and
 	// clears it. Only a fixed program is started; this field can't choose what runs.

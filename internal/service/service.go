@@ -53,8 +53,9 @@ type Server struct {
 	// touch the device, because CoolerControl polls it every second and liquidctl uses the same
 	// config report for the pump speed (overlapping requests make the pump refuse one). So a
 	// change made with the CLI or aquasuite shows up after the next plugin start. -1 = unknown.
-	brightMu   sync.Mutex
-	pumpBright int
+	brightMu    sync.Mutex
+	pumpBright  int
+	brightOwned bool // the settings window sets it; CoolerControl's channel is ignored
 
 	// pageOwned: the outputs (aqua.Outputs keys) whose lighting is set on aquapx's settings
 	// page; CoolerControl's lighting requests for them are ignored. Guarded by pageMu.
@@ -524,15 +525,46 @@ func (s *Server) FixedDuty(_ context.Context, req *dsv1.FixedDutyRequest) (*dsv1
 	if dev == nil {
 		return &dsv1.FixedDutyResponse{}, nil
 	}
-	pct := int(req.GetDuty())
-	if err := dev.SetBrightness(pct); err != nil {
-		log.Printf("fixed duty: brightness %d%% failed: %v", pct, err)
+	s.brightMu.Lock()
+	owned := s.brightOwned
+	s.brightMu.Unlock()
+	if owned {
+		log.Printf("fixed duty: D5 Next brightness is set in the aquapx settings window; ignoring CoolerControl's %d%%", req.GetDuty())
+		return &dsv1.FixedDutyResponse{}, nil
+	}
+	if err := s.setBrightness(int(req.GetDuty())); err != nil {
+		log.Printf("fixed duty: brightness %d%% failed: %v", req.GetDuty(), err)
 		return nil, err
+	}
+	return &dsv1.FixedDutyResponse{}, nil
+}
+
+// setBrightness writes the D5 Next's master brightness and updates the cache Status reports.
+func (s *Server) setBrightness(pct int) error {
+	dev := s.getDev()
+	if dev == nil {
+		return fmt.Errorf("D5 Next not connected")
+	}
+	if err := dev.SetBrightness(pct); err != nil {
+		return err
 	}
 	s.brightMu.Lock()
 	s.pumpBright = aqua.BrightnessByteToPercent(aqua.BrightnessPercentToByte(pct))
 	s.brightMu.Unlock()
-	return &dsv1.FixedDutyResponse{}, nil
+	return nil
+}
+
+// cachedBrightness is the D5 Next brightness the plugin last read or set, -1 if unknown.
+func (s *Server) cachedBrightness() int {
+	s.brightMu.Lock()
+	defer s.brightMu.Unlock()
+	return s.pumpBright
+}
+
+func (s *Server) setBrightnessOwned(owned bool) {
+	s.brightMu.Lock()
+	s.brightOwned = owned
+	s.brightMu.Unlock()
 }
 
 // Lighting applies a lighting mode and its colours from the CoolerControl UI to one output.

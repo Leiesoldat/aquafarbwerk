@@ -275,3 +275,48 @@ func TestSyncFarbwerkOptions(t *testing.T) {
 		t.Fatalf("sets = %v", sets)
 	}
 }
+
+// D5 brightness from the settings: owned while set, written only when it differs.
+func TestApplyBrightness(t *testing.T) {
+	cur, owned := 40, false
+	var writes []int
+	bt := &brightnessTarget{
+		current:  func() int { return cur },
+		set:      func(p int) error { writes = append(writes, p); cur = p; return nil },
+		setOwned: func(o bool) { owned = o },
+	}
+	retry := map[string]time.Time{}
+	applyBrightness(aqua.Settings{}, retry, bt)
+	if owned || len(writes) != 0 {
+		t.Fatalf("unset: owned=%v writes=%v", owned, writes)
+	}
+	v := 75
+	applyBrightness(aqua.Settings{D5Brightness: &v}, retry, bt)
+	applyBrightness(aqua.Settings{D5Brightness: &v}, retry, bt)
+	if !owned || len(writes) != 1 || writes[0] != 75 {
+		t.Fatalf("set: owned=%v writes=%v", owned, writes)
+	}
+	applyBrightness(aqua.Settings{}, retry, bt)
+	if owned {
+		t.Fatal("still owned after the setting was removed")
+	}
+}
+
+// Strips off: the output gets its "off" mode; on again restores the kept mode and colours.
+func TestPageLightingOff(t *testing.T) {
+	var got []string
+	d := testDeps(func() []rangeTarget { return nil }, nil)
+	d.applyLighting = func(key string, l aqua.OutputLighting) error {
+		got = append(got, l.Mode+fmt.Sprint(l.Colors))
+		return nil
+	}
+	applied, retry := map[string]string{}, map[string]time.Time{}
+	on := aqua.OutputLighting{Mode: "static", Colors: []string{"#ff0000"}}
+	off := on
+	off.Off = true
+	applyPageLighting(aqua.Settings{Lighting: map[string]aqua.OutputLighting{"d5rgbpx": off}}, applied, retry, d)
+	applyPageLighting(aqua.Settings{Lighting: map[string]aqua.OutputLighting{"d5rgbpx": on}}, applied, retry, d)
+	if len(got) != 2 || got[0] != "off[]" || got[1] != "static[#ff0000]" {
+		t.Fatalf("applied %v", got)
+	}
+}

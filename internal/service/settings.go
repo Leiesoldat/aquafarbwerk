@@ -96,9 +96,14 @@ const settingsPoll = 2 * time.Second
 func (s *Server) RunSettings(stop <-chan struct{}, path string) {
 	owner := UIOwner(filepath.Dir(path))
 	runSettings(stop, path, settingsPoll, settingsDeps{
-		targets:       s.rangeTargets,
-		openWindow:    func() error { return launchWindow(owner) },
-		fwOptions:     s.farbwerkOptions,
+		targets:    s.rangeTargets,
+		openWindow: func() error { return launchWindow(owner) },
+		fwOptions:  s.farbwerkOptions,
+		brightness: &brightnessTarget{
+			current:  s.cachedBrightness,
+			set:      s.setBrightness,
+			setOwned: s.setBrightnessOwned,
+		},
 		setPageOwned:  s.setPageOwned,
 		applyLighting: s.applyPageLighting,
 	})
@@ -114,6 +119,15 @@ type settingsDeps struct {
 	applyLighting func(key string, l aqua.OutputLighting) error
 	// fwOptions returns the Farbwerk's options access, or nil while there's no Farbwerk.
 	fwOptions func() *optionsTarget
+	// brightness is the D5 Next's master brightness access (nil in tests that don't use it).
+	brightness *brightnessTarget
+}
+
+// brightnessTarget sets the D5 Next's master brightness from the settings.
+type brightnessTarget struct {
+	current  func() int          // the brightness as far as the plugin knows, -1 if unknown
+	set      func(pct int) error // writes it to the D5 Next
+	setOwned func(bool)          // the settings (not CoolerControl) control it
 }
 
 // optionsTarget reads and writes the Farbwerk outputs' options (strip type, fading).
@@ -195,6 +209,7 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 			}
 		}
 		applyPageLighting(cur, applied, retryAt, d)
+		applyBrightness(cur, retryAt, d.brightness)
 		if d.fwOptions != nil {
 			if t := d.fwOptions(); t != nil {
 				if st, changed := syncFarbwerkOptions(path, cur, &knownOpts, retryAt, t); changed {
@@ -312,13 +327,21 @@ func applyPageLighting(cur aqua.Settings, applied map[string]string, retryAt map
 		if applied[key] == string(b) || time.Now().Before(retryAt[rk]) {
 			continue
 		}
-		if err := d.applyLighting(key, l); err != nil {
+		apply := l
+		if l.Off {
+			apply = aqua.OutputLighting{Mode: "off"}
+		}
+		if err := d.applyLighting(key, apply); err != nil {
 			log.Printf("settings: lighting %s: %v (retrying in a minute)", key, err)
 			retryAt[rk] = time.Now().Add(time.Minute)
 			continue
 		}
 		applied[key] = string(b)
-		log.Printf("settings: lighting %s -> %s %v (set on the aquapx page)", key, l.Mode, l.Colors)
+		if l.Off {
+			log.Printf("settings: lighting %s -> off (keeping %s %v for when it's on)", key, l.Mode, l.Colors)
+		} else {
+			log.Printf("settings: lighting %s -> %s %v (set on the aquapx page)", key, l.Mode, l.Colors)
+		}
 	}
 }
 
@@ -387,4 +410,27 @@ func syncFarbwerkOptions(path string, cur aqua.Settings, known *map[string]aqua.
 func validStrip(name string) bool {
 	_, ok := aqua.FarbwerkStripTypes[name]
 	return ok
+}
+
+// applyBrightness writes the settings' D5 Next brightness when it differs from what the D5 Next
+// has, and tells the plugin whether the settings or CoolerControl control it.
+func applyBrightness(cur aqua.Settings, retryAt map[string]time.Time, t *brightnessTarget) {
+	if t == nil {
+		return
+	}
+	if cur.D5Brightness == nil {
+		t.setOwned(false)
+		return
+	}
+	t.setOwned(true)
+	want := *cur.D5Brightness
+	if want < 0 || want > 100 || want == t.current() || time.Now().Before(retryAt["d5-brightness"]) {
+		return
+	}
+	if err := t.set(want); err != nil {
+		log.Printf("settings: D5 Next brightness %d%%: %v (retrying in a minute)", want, err)
+		retryAt["d5-brightness"] = time.Now().Add(time.Minute)
+		return
+	}
+	log.Printf("settings: D5 Next brightness -> %d%% (set in the settings window)", want)
 }

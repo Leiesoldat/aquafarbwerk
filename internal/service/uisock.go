@@ -176,6 +176,9 @@ func ValidateSettings(st aqua.Settings) error {
 		sort.Strings(bad)
 		return fmt.Errorf("bad ranges: %s", strings.Join(bad, ", "))
 	}
+	if b := st.D5Brightness; b != nil && (*b < 0 || *b > 100) {
+		bad = append(bad, fmt.Sprintf("d5_brightness %d", *b))
+	}
 	for k, o := range st.FarbwerkOptions {
 		if k < "1" || k > "4" || len(k) != 1 || !validStrip(o.Strip) {
 			bad = append(bad, fmt.Sprintf("farbwerk_options/%s strip %q", k, o.Strip))

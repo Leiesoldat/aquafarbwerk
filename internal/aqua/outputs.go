@@ -12,6 +12,9 @@ import (
 type OutputLighting struct {
 	Mode   string   `json:"mode"`
 	Colors []string `json:"colors,omitempty"`
+	// Off turns the output off (its "off" mode) while keeping Mode and Colors for when it's
+	// turned back on: the settings window's "Strips" switch.
+	Off bool `json:"off,omitempty"`
 }
 
 // OutputInfo describes one lighting output for the settings page and window: its key in
