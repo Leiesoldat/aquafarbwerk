@@ -26,6 +26,12 @@ Like aquasuite, changes apply on their own about 2 seconds after your last edit 
 then writes them to the device within a couple of seconds, with the save report); **Reload**
 reads the settings from the plugin again.
 
+The D5 Next and LEAKSHIELD tabs choose their effect from a "Select LED mode" list like
+aquasuite's (the RGBpx LED tab's gear, or "Select LED mode…" elsewhere): each mode has its
+description and an animated LED row, and the tab's own LED row animates the chosen effect in
+your colour. The previews approximate the effects; the device runs the real ones. The sound
+and AMBIENTpx effects are listed greyed out: they need data aquasuite streams from Windows.
+
 Farbwerk tabs also set the controller source low-pass filter, refresh speed (1-20), optimised
 colours, and the fading effect's speed (1-20) and brightness curve (drag its six middle points);
 "Unknown" means a value aquasuite set that aquapx can't show, and it's kept unless you change

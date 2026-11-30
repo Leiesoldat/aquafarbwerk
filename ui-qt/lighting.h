@@ -9,6 +9,7 @@
 // and "sensor"/<key>; the Farbwerk output options are "farbwerk_options"/N.
 #pragma once
 
+#include "modepicker.h"
 #include "widgets.h"
 
 #include <QComboBox>
@@ -39,6 +40,7 @@ struct ModeInfo {
     int minColours = 0, maxColours = 0;
     QString kind;   // "blend", "sensor", "temp" or "" (no range)
     QString source; // the reading it follows (a readings key)
+    QString desc;   // one-line description for the mode picker
 };
 
 // A range for one kind of mode, as shown and as loaded.
@@ -71,6 +73,15 @@ public:
         mode_->setMinimumWidth(220);
         auto *top = new QHBoxLayout;
         top->addWidget(mode_, 2);
+        // The D5 Next and LEAKSHIELD effects get aquasuite's "Select LED mode" list, with an
+        // animated LED row per mode, and a row here showing the chosen effect.
+        picker_ = key == QLatin1String("d5pump") || key == QLatin1String("d5rgbpx") || key == QLatin1String("leakshield");
+        if (picker_ && !aq_) {
+            pickButton_ = new QPushButton(QStringLiteral("Select LED mode\u2026"));
+            connect(pickButton_, &QPushButton::clicked, this, [this] { openPicker(); });
+            top->addWidget(pickButton_);
+            modeStrip_ = new EffectStrip(30, 12);
+        }
         if (fw_) {
             strip_ = new QComboBox;
             strip_->addItem(QStringLiteral("12V, Green, Red, Blue"), QStringLiteral("grb"));
@@ -235,6 +246,8 @@ public:
         } else {
             v->addWidget(own_);
             v->addLayout(top);
+            if (modeStrip_)
+                v->addWidget(modeStrip_);
             v->addLayout(body);
             if (curve_) {
                 curveTitle_ = new QLabel(QStringLiteral("Fading effect (brightness)"));
@@ -351,9 +364,10 @@ public:
             setBrightnessShown(pct);
     }
 
-    void setModes(const std::vector<ModeInfo> &modes)
+    void setModes(const std::vector<ModeInfo> &modes, const std::vector<ModeInfo> &unavailable = {})
     {
         modes_ = modes;
+        unavailable_ = unavailable;
         const QSignalBlocker b(mode_);
         const QString cur = mode_->currentData().toString();
         mode_->clear();
@@ -592,10 +606,9 @@ private:
         QFont gf = gear_->font();
         gf.setPointSizeF(gf.pointSizeF() > 0 ? gf.pointSizeF() * 1.8 : 18);
         gear_->setFont(gf);
-        gear_->setToolTip(QStringLiteral("Choose the effect"));
-        gear_->setPopupMode(QToolButton::InstantPopup);
+        gear_->setToolTip(QStringLiteral("Select LED mode"));
         gear_->setAutoRaise(true);
-        gear_->setMenu(new QMenu(gear_));
+        connect(gear_, &QToolButton::clicked, this, [this] { openPicker(); });
         own_->setText(QStringLiteral("Set here (CoolerControl's lighting setting is ignored)"));
         auto *row = new QHBoxLayout;
         row->addLayout(titles);
@@ -604,7 +617,7 @@ private:
         row->addSpacing(12);
         row->addWidget(own_);
         row->addWidget(gear_, 0, Qt::AlignTop);
-        leds_ = new LedPreview;
+        leds_ = new EffectStrip(30, 12);
         hv->addLayout(row);
         hv->addWidget(leds_);
         mode_->hide(); // the gear menu and Data source choose the mode
@@ -728,21 +741,71 @@ private:
             mode_->setCurrentIndex(i); // its handler refreshes and reports the change
     }
 
-    // fillMenus lists the effects in the gear menu and the sources in the Data source menu.
+    // openPicker shows the "Select LED mode" list and switches to the mode chosen there. On the
+    // RGBpx LED panel it lists the effects (sensors and Blend are under Data source, Off is the
+    // Strips switch); elsewhere every mode, grouped.
+    void openPicker()
+    {
+        std::vector<PickerMode> list;
+        QString lastSection;
+        for (const ModeInfo &m : modes_) {
+            const bool sensor = m.kind == QLatin1String("sensor"), blend = m.kind == QLatin1String("blend");
+            if (aq_ && (sensor || blend || m.name == QLatin1String("off")))
+                continue;
+            QString section = sensor ? QStringLiteral("Follow a sensor on the device")
+                                     : blend ? QStringLiteral("Blend (computed by the plugin)") : QStringLiteral("Effects");
+            PickerMode pm{m.name, m.label, m.desc, section == lastSection || aq_ ? QString() : section};
+            lastSection = section;
+            list.push_back(pm);
+        }
+        bool first = true;
+        for (const ModeInfo &m : unavailable_) {
+            PickerMode pm{m.name, m.label, m.desc, first ? QStringLiteral("Need aquasuite on Windows") : QString()};
+            pm.available = false;
+            pm.unavailableWhy = m.desc + QStringLiteral(" \u2013 needs sound or screen data from aquasuite");
+            list.push_back(pm);
+            first = false;
+        }
+        ModePicker dlg(title(), list, mode_->currentData().toString(), this);
+        if (dlg.exec() == QDialog::Accepted && dlg.chosen() != mode_->currentData().toString()) {
+            if (!own_->isChecked())
+                own_->setChecked(true); // choosing a mode here sets it here
+            chooseMode(dlg.chosen());
+        }
+    }
+
+    // updateStrip shows the chosen mode on an LED row: the effect animated in the chosen colour,
+    // or, for modes with several colours (gradients, Blend), those colours spread along it.
+    void updateStrip(EffectStrip *s) const
+    {
+        if (!s)
+            return;
+        const ModeInfo *m = currentMode();
+        if (!m || (stripsOn_ && !stripsOn_->isChecked())) {
+            s->setStatic({});
+            return;
+        }
+        const int n = colourCount();
+        if (n >= 2) {
+            s->setStatic(ledColours());
+            return;
+        }
+        s->setEffect(m->name, n == 1 ? col_[0] : fx::demoColour(m->name));
+    }
+
+    // fillMenus lists the sources in the Data source menu.
     void fillMenus()
     {
         if (!aq_)
             return;
-        QMenu *effects = gear_->menu();
         QMenu *sources = addSource_->menu();
-        effects->clear();
         sources->clear();
         const QString cur = mode_->currentData().toString();
         bool sensorHeader = false, blendHeader = false;
         for (const ModeInfo &m : modes_) {
-            if (m.name == QLatin1String("off"))
-                continue; // that's the Strips switch
-            QMenu *menu = effects;
+            if (m.kind.isEmpty())
+                continue; // effects are in the gear's list; Off is the Strips switch
+            QMenu *menu = sources;
             if (m.kind == QLatin1String("sensor")) {
                 if (!sensorHeader)
                     sources->addSection(QStringLiteral("On the D5 Next"));
@@ -765,12 +828,12 @@ private:
     // ledColours approximates the effect on the LED row.
     std::vector<QColor> ledColours() const
     {
-        std::vector<QColor> out(LedPreview::kLeds, QColor(60, 60, 60));
+        std::vector<QColor> out(kStripLeds, QColor(60, 60, 60));
         const int n = colourCount();
-        if (!stripsOn_ || !stripsOn_->isChecked())
+        if (stripsOn_ && !stripsOn_->isChecked())
             return out;
         const QString m = mode_->currentData().toString();
-        const int count = LedPreview::kLeds;
+        const int count = kStripLeds;
         if (m.contains(QLatin1String("rainbow"))) {
             for (int i = 0; i < count; i++)
                 out[i] = QColor::fromHsvF(double(i) / count, 1, 1);
@@ -806,11 +869,11 @@ private:
         sourceName_->setText(hasSource ? m->label : QString());
         removeSource_->setVisible(hasSource);
         addSource_->setVisible(!hasSource);
-        gear_->setEnabled(own);
+        // The gear stays enabled: choosing a mode there also switches "Set here" on.
         addSource_->setEnabled(own);
         removeSource_->setEnabled(own);
         stripsOn_->setEnabled(own);
-        leds_->setLeds(ledColours());
+        updateStrip(leds_);
         fillMenus();
     }
 
@@ -1003,6 +1066,7 @@ private:
         preview_->setStyleSheet(QStringLiteral("background: %1;").arg(n > 0 ? c.name() : QStringLiteral("transparent")));
         refreshSource();
         refreshAquasuite();
+        updateStrip(modeStrip_);
     }
 
     void refreshSource()
@@ -1052,7 +1116,11 @@ private:
     bool aq_ = false;
     QLabel *title_ = nullptr, *sourceName_ = nullptr, *brightValue_ = nullptr;
     QToolButton *gear_ = nullptr, *addSource_ = nullptr, *removeSource_ = nullptr;
-    LedPreview *leds_ = nullptr;
+    EffectStrip *leds_ = nullptr, *modeStrip_ = nullptr;
+    QPushButton *pickButton_ = nullptr;
+    bool picker_ = false;
+    std::vector<ModeInfo> unavailable_; // aquasuite modes aquapx can't offer (shown greyed out)
+    static constexpr int kStripLeds = 30;
     QSlider *speed_ = nullptr, *colourRange_ = nullptr, *brightSlider_ = nullptr;
     ToggleSwitch *reverse_ = nullptr, *stripsOn_ = nullptr;
     QPushButton *brightReset_ = nullptr;

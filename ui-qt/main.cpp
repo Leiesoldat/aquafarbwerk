@@ -200,16 +200,22 @@ private:
         for (const QJsonValue &ov : outputs) {
             const QJsonObject o = ov.toObject();
             const QString key = o.value(QStringLiteral("key")).toString();
-            std::vector<ModeInfo> modes;
-            for (const QJsonValue &mv : o.value(QStringLiteral("modes")).toArray()) {
-                const QJsonObject m = mv.toObject();
-                modes.push_back({m.value(QStringLiteral("name")).toString(), m.value(QStringLiteral("label")).toString(),
-                                 m.value(QStringLiteral("min")).toInt(), m.value(QStringLiteral("max")).toInt(),
-                                 m.value(QStringLiteral("kind")).toString(), m.value(QStringLiteral("source")).toString()});
-            }
+            auto parse = [](const QJsonArray &arr) {
+                std::vector<ModeInfo> modes;
+                for (const QJsonValue &mv : arr) {
+                    const QJsonObject m = mv.toObject();
+                    modes.push_back({m.value(QStringLiteral("name")).toString(), m.value(QStringLiteral("label")).toString(),
+                                     m.value(QStringLiteral("min")).toInt(), m.value(QStringLiteral("max")).toInt(),
+                                     m.value(QStringLiteral("kind")).toString(), m.value(QStringLiteral("source")).toString(),
+                                     m.value(QStringLiteral("desc")).toString()});
+                }
+                return modes;
+            };
+            const std::vector<ModeInfo> modes = parse(o.value(QStringLiteral("modes")).toArray());
+            const std::vector<ModeInfo> unavailable = parse(o.value(QStringLiteral("unavailable")).toArray());
             for (LightingPanel *p : panels_)
                 if (p->key() == key)
-                    p->setModes(modes);
+                    p->setModes(modes, unavailable);
         }
     }
 

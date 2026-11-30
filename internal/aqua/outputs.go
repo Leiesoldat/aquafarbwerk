@@ -23,6 +23,10 @@ type OutputInfo struct {
 	Key   string       `json:"key"`
 	Label string       `json:"label"`
 	Modes []OutputMode `json:"modes"`
+	// Unavailable are aquasuite modes the output has that aquapx can't offer (they need data
+	// aquasuite streams from the PC); mode pickers show them greyed out, so the list matches
+	// aquasuite's.
+	Unavailable []OutputMode `json:"unavailable,omitempty"`
 }
 
 // OutputMode is a LightingMode plus what kind of range it uses and which reading it follows,
@@ -38,18 +42,23 @@ type OutputMode struct {
 	LightingMode
 	Kind   string `json:"kind,omitempty"`
 	Source string `json:"source,omitempty"`
+	// Desc is a one-line description for mode pickers (aquasuite's, for its effects).
+	Desc string `json:"desc,omitempty"`
 }
 
 // Outputs lists every lighting output aquapx drives.
 func Outputs() []OutputInfo {
 	outs := []OutputInfo{
-		{"d5pump", "D5 Next pump ring", outputModes(PumpLightingModes(), D5NextSources)},
-		{"d5rgbpx", "D5 Next RGBpx LED", outputModes(StripLightingModes(), D5NextSources)},
-		{"hfn", "High Flow Next", outputModes([]LightingMode{{"static", "Colour", 1, 1}, {"status", "System Status (match fans)", 0, 0}}, nil)},
-		{"leakshield", "LEAKSHIELD", outputModes(LeakshieldLightingModes(), LeakshieldSources)},
+		{Key: "d5pump", Label: "D5 Next pump ring", Modes: outputModes(PumpLightingModes(), D5NextSources),
+			Unavailable: outputModes(D5HostDrivenModes(), nil)},
+		{Key: "d5rgbpx", Label: "D5 Next RGBpx LED", Modes: outputModes(StripLightingModes(), D5NextSources),
+			Unavailable: outputModes(D5HostDrivenModes(), nil)},
+		{Key: "hfn", Label: "High Flow Next", Modes: outputModes([]LightingMode{{"static", "Colour", 1, 1}, {"status", "System Status (match fans)", 0, 0}}, nil)},
+		{Key: "leakshield", Label: "LEAKSHIELD", Modes: outputModes(LeakshieldLightingModes(), LeakshieldSources)},
 	}
 	for n := 1; n <= 4; n++ {
-		outs = append(outs, OutputInfo{"fw" + strconv.Itoa(n), "Farbwerk RGB Output " + strconv.Itoa(n), outputModes(FarbwerkLightingModes(), nil)})
+		outs = append(outs, OutputInfo{Key: "fw" + strconv.Itoa(n), Label: "Farbwerk RGB Output " + strconv.Itoa(n),
+			Modes: outputModes(FarbwerkLightingModes(), nil)})
 	}
 	return outs
 }
@@ -58,13 +67,15 @@ func Outputs() []OutputInfo {
 func outputModes(ms []LightingMode, srcs []DataSource) []OutputMode {
 	out := make([]OutputMode, 0, len(ms))
 	for _, m := range ms {
-		om := OutputMode{LightingMode: m}
+		om := OutputMode{LightingMode: m, Desc: modeDescriptions[m.Name]}
 		if src, ok := BlendModeSource(m.Name); ok {
 			om.Kind, om.Source = "blend", src.Name
+			om.Desc = "Colours computed by the plugin from " + src.Label
 		}
 		for _, s := range srcs {
 			if strings.HasPrefix(m.Name, s.Name+"-") {
 				om.Kind, om.Source = "sensor", s.Name
+				om.Desc = "Follows " + s.Label + " on the device"
 			}
 		}
 		switch {
@@ -76,6 +87,34 @@ func outputModes(ms []LightingMode, srcs []DataSource) []OutputMode {
 		out = append(out, om)
 	}
 	return out
+}
+
+// modeDescriptions are mode pickers' one-line descriptions: aquasuite's for the D5 Next and
+// LEAKSHIELD effects (aquasuite has none for Single colour, Rain, Snowfall and Stardust), and
+// aquapx's own for the rest.
+var modeDescriptions = map[string]string{
+	"status":         "White when idle, orange under GPU load, like the fans",
+	"off":            "LEDs off",
+	"rainbow":        "Circulating colour change",
+	"swipingrainbow": "Continuous colour change",
+	"breathing":      "Cyclically changing brightness",
+	"colorshift":     "Colour shift with alternating direction",
+	"colorchange":    "Steady colour change",
+	"blinking":       "Steady blinking with background colour",
+	"colorsequence":  "Colours fade in sequentially",
+	"sequence":       "Colours slide in sequentially",
+	"scanner":        "Effect with alternating direction",
+	"laser":          "Scrolling block effect",
+	"wave":           "Scrolling effect with alternating colours",
+	"flame":          "Flame effect",
+	"colorswitch":    "Sensor controlled colour change",
+	"bargraph":       "Sensor controlled bar graph",
+	"colorgradient":  "Colour gradient",
+	"soundbars":      "Level controlled bar graph",
+	"soundflash":     "Sound controlled colour change",
+	"soundslider":    "Sound controlled effects",
+	"soundshift":     "Colours are shifted depending on the music",
+	"ambientpx":      "Map display content to LEDs",
 }
 
 // ParseHexColour parses "#rrggbb" (or "rrggbb").

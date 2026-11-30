@@ -203,6 +203,18 @@ func d5KnownMode(ch d5Channel, name string) bool {
 	return ok
 }
 
+// D5HostDrivenModes are the effects aquasuite drives from the PC (d5HostDriven), in its order,
+// for mode pickers to show as unavailable.
+func D5HostDrivenModes() []LightingMode {
+	return []LightingMode{
+		{"soundbars", "Sound Bars", 0, 0},
+		{"soundflash", "Sound Flash", 0, 0},
+		{"soundslider", "Sound Slider", 0, 0},
+		{"soundshift", "Sound Shift", 0, 0},
+		{"ambientpx", "AMBIENTpx", 0, 0},
+	}
+}
+
 // D5PumpSensorModes / D5RGBpxSensorModes are the sensor-controlled CoolerControl modes.
 func D5PumpSensorModes() []LightingMode { return dsLightingModes(D5NextSources, dsBright, dsSat) }
 func D5RGBpxSensorModes() []LightingMode {

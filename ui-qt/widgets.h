@@ -492,28 +492,7 @@ private:
     std::vector<QColor> colours_;
 };
 
-// ---------------------------------------------------------------------------------------------
-// LedPreview: a row of LED squares showing roughly what the effect looks like.
-
-class LedPreview : public QWidget
-{
-public:
-    static constexpr int kLeds = 30;
-
-    explicit LedPreview(QWidget *parent = nullptr) : QWidget(parent)
-    {
-        setFixedHeight(kCell + 2);
-        setMinimumWidth(kLeds * (kCell + 3));
-        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-        leds_.assign(kLeds, QColor(60, 60, 60));
-    }
-    void setLeds(const std::vector<QColor> &leds)
-    {
-        leds_ = leds;
-        leds_.resize(kLeds, QColor(60, 60, 60));
-        update();
-    }
-    QSize sizeHint() const override { return {kLeds * (kCell + 3), kCell + 2}; }
+}
 
 protected:
     void paintEvent(QPaintEvent *) override
