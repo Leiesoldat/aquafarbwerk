@@ -478,13 +478,29 @@ func TestEffectDefDefaults(t *testing.T) {
 
 // Reverse direction is only accepted for effects whose bit is known.
 func TestEffectReverseKnown(t *testing.T) {
-	if !EffectDefs["rainbow"].Reverse || !EffectDefs["swipingrainbow"].Reverse || EffectDefs["colorshift"].Reverse {
+	if !EffectDefs["rainbow"].Reverse || !EffectDefs["swipingrainbow"].Reverse || EffectDefs["breathing"].Reverse {
 		t.Error("Reverse flags")
 	}
-	if (EffectParams{Reverse: true}).ProblemFor("colorshift") == "" {
-		t.Error("reverse accepted for Colour shift")
+	if (EffectParams{Reverse: true}).ProblemFor("breathing") == "" {
+		t.Error("reverse accepted for Breathing, which has none")
 	}
 	if pr := (EffectParams{Reverse: true}).ProblemFor("swipingrainbow"); pr != "" {
 		t.Error(pr)
+	}
+}
+
+// Colour shift's reverse direction (capture of 2026-11-30: on, then off) is +2 0x02.
+func TestD5ColourShiftReverse(t *testing.T) {
+	blocks := loadBlocks(t, "d5_colorshift_reverse.txt")
+	if len(blocks) != 2 || d5EffectName(blocks[0][0]) != "colorshift" {
+		t.Fatalf("fixture: %d blocks", len(blocks))
+	}
+	def := EffectDefs["colorshift"]
+	for i, rev := range []bool{true, false} {
+		got := append([]byte(nil), blocks[1-i]...)
+		d5ApplyParams(got, def, EffectParams{Reverse: rev}, D5NextSources[0])
+		if string(got) != string(blocks[i]) {
+			t.Errorf("reverse %v:\n got %x\nwant %x", rev, got, blocks[i])
+		}
 	}
 }

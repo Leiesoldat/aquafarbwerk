@@ -318,5 +318,5 @@ match the captured block's values there (60, 80, 5, 20).
 
 Colour shift (from a screenshot): Speed, Colour range and Total area at +19, +21 and +23 (the
 captured block has 30, 50, 25, matching the screenshot); data-source switches speed and
-brightness. Its reverse direction bit isn't known: Rotating rainbow uses +2 0x02, Swiping
-rainbow 0x01, so each effect's needs a capture (reverse on, then off).
+brightness. Reverse direction is +2 0x02 (a capture switching it on, then off), as Rotating
+rainbow's; Swiping rainbow's is 0x01, so each effect's needs a capture.

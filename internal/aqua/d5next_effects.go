@@ -231,8 +231,8 @@ var EffectDefs = map[string]EffectDef{
 		Controls:   [2]string{"speed", "intensity"},
 	},
 	// Colour shift: from a screenshot, whose slider positions match the captured block's slots
-	// (30, 50, 25); speed and colour range go from 0, total area from 1. Its reverse direction bit isn't known yet (the captured effects use
-	// different ones), so reverse isn't offered. Its colour is the mode's.
+	// (30, 50, 25); speed and colour range go from 0, total area from 1. Reverse direction is
+	// +2 0x02, as Rotating rainbow's (captured). Its colour is the mode's.
 	"colorshift": {
 		Settings: []EffectSetting{
 			{"speed", "Speed", 19, 0, 100, 30},
@@ -241,6 +241,7 @@ var EffectDefs = map[string]EffectDef{
 		},
 		DataSource: true,
 		Controls:   [2]string{"speed", "brightness"},
+		ReverseBit: 0x02,
 	},
 	"swipingrainbow": {
 		Colours: []EffectColour{
