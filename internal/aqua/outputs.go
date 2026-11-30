@@ -20,14 +20,16 @@ type OutputLighting struct {
 	Effect *EffectParams `json:"effect,omitempty"`
 }
 
-// EffectParams are an effect's settings in aquasuite besides its colours (decoded for Rotating
-// rainbow on the D5 Next pump ring; the RGBpx LED block has the same layout).
+// EffectParams are an effect's settings in aquasuite besides its mode (decoded per effect on
+// the D5 Next pump ring, see EffectDefs; the RGBpx LED block has the same layout).
 type EffectParams struct {
-	Speed       *int `json:"speed,omitempty"`        // 0-100
-	ColourRange *int `json:"colour_range,omitempty"` // 0-100
-	Reverse     bool `json:"reverse,omitempty"`      // reverse direction
+	// Values are the effect's sliders by EffectSetting key ("speed", "colour_range", ...).
+	Values map[string]int `json:"values,omitempty"`
+	// Colours are its colours by EffectColour key ("point", "strip"), "#rrggbb".
+	Colours map[string]string `json:"colours,omitempty"`
+	Reverse bool              `json:"reverse,omitempty"` // reverse direction
 	// SpeedBy / BrightnessBy: the speed / brightness follow Source from 0 % at [0] to 100 %
-	// at [1], in its units. nil: off.
+	// at [1], in its units (effects with DataSource). nil: off.
 	SpeedBy      *[2]int `json:"speed_by,omitempty"`
 	BrightnessBy *[2]int `json:"brightness_by,omitempty"`
 	// Source is the D5NextSources name SpeedBy and BrightnessBy follow ("" = water).
@@ -38,30 +40,43 @@ type EffectParams struct {
 	Falling *int `json:"falling,omitempty"`
 }
 
-// effectParamModes are the effects whose EffectParams are decoded.
-var effectParamModes = map[string]bool{"rainbow": true}
-
-// EffectHasParams reports whether mode's EffectParams can be set (all of them).
-func EffectHasParams(mode string) bool { return effectParamModes[mode] }
-
-// EffectHasAttenuation reports whether mode follows a data source, so its Attenuation
-// (EffectParams.Rising / Falling) applies: the effects with settings, and the sensor modes
-// ("<source>-<kind>").
-func EffectHasAttenuation(mode string) bool {
-	return effectParamModes[mode] || strings.Contains(mode, "-") && !strings.HasPrefix(mode, "blend-")
+// EffectHasParams reports whether mode's EffectParams can be set (it has an EffectDefs entry).
+func EffectHasParams(mode string) bool {
+	_, ok := EffectDefs[mode]
+	return ok
 }
 
-// Problem describes what is wrong with p ("" if nothing).
-func (p EffectParams) Problem() string {
+// EffectHasAttenuation reports whether mode follows a data source, so its Attenuation
+// (EffectParams.Rising / Falling) applies: effects with a data source, and the sensor modes
+// ("<source>-<kind>").
+func EffectHasAttenuation(mode string) bool {
+	if d, ok := EffectDefs[mode]; ok {
+		return d.DataSource
+	}
+	return strings.Contains(mode, "-") && !strings.HasPrefix(mode, "blend-")
+}
+
+// ProblemFor describes what is wrong with p for mode ("" if nothing).
+func (p EffectParams) ProblemFor(mode string) string {
 	if _, ok := D5SourceByName(p.Source); !ok {
 		return fmt.Sprintf("source %q", p.Source)
 	}
-	for _, v := range []struct {
-		name string
-		v    *int
-	}{{"speed", p.Speed}, {"colour_range", p.ColourRange}} {
-		if v.v != nil && (*v.v < 0 || *v.v > 100) {
-			return fmt.Sprintf("%s %d (0-100)", v.name, *v.v)
+	def := EffectDefs[mode]
+	for k, v := range p.Values {
+		s, ok := def.setting(k)
+		if !ok {
+			return fmt.Sprintf("%q has no setting %q", mode, k)
+		}
+		if v < s.Min || v > s.Max {
+			return fmt.Sprintf("%s %d (%d-%d)", k, v, s.Min, s.Max)
+		}
+	}
+	for k, c := range p.Colours {
+		if _, ok := def.colour(k); !ok {
+			return fmt.Sprintf("%q has no colour %q", mode, k)
+		}
+		if _, err := ParseHexColour(c); err != nil {
+			return fmt.Sprintf("colour %s: %v", k, err)
 		}
 	}
 	for _, v := range []struct {
@@ -130,8 +145,9 @@ type OutputMode struct {
 	Source string `json:"source,omitempty"`
 	// Desc is a one-line description for mode pickers (aquasuite's, for its effects).
 	Desc string `json:"desc,omitempty"`
-	// Params: the mode's EffectParams can be set (OutputLighting.Effect).
-	Params bool `json:"params,omitempty"`
+	// Params: the mode's EffectParams can be set (OutputLighting.Effect); Effect lists them.
+	Params bool       `json:"params,omitempty"`
+	Effect *EffectDef `json:"effect,omitempty"`
 	// Attenuation: the mode follows a data source, so EffectParams' Rising / Falling apply.
 	Attenuation bool `json:"attenuation,omitempty"`
 }
@@ -154,7 +170,10 @@ func Outputs() []OutputInfo {
 	for k := range outs {
 		if outs[k].Key == "d5pump" || outs[k].Key == "d5rgbpx" {
 			for i := range outs[k].Modes {
-				outs[k].Modes[i].Params = EffectHasParams(outs[k].Modes[i].Name)
+				if def, ok := EffectDefs[outs[k].Modes[i].Name]; ok {
+					def := def
+					outs[k].Modes[i].Params, outs[k].Modes[i].Effect = true, &def
+				}
 				outs[k].Modes[i].Attenuation = EffectHasAttenuation(outs[k].Modes[i].Name)
 			}
 		}
@@ -263,7 +282,7 @@ func ValidateLighting(m map[string]OutputLighting) error {
 			}
 		}
 		if l.Effect != nil {
-			if p := l.Effect.Problem(); p != "" {
+			if p := l.Effect.ProblemFor(l.Mode); p != "" {
 				bad = append(bad, key+": effect "+p)
 			}
 		}

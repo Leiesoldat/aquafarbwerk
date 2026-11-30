@@ -260,23 +260,23 @@ func TestD5RainbowParams(t *testing.T) {
 		}
 		blocks = append(blocks, b)
 	}
-	ip := func(v int) *int { return &v }
 	rp := func(a, b int) *[2]int { return &[2]int{a, b} }
-	steps := []EffectParams{
-		{SpeedBy: rp(0, 70)}, {SpeedBy: rp(0, 100)}, {},
-		{Speed: ip(0)}, {Speed: ip(20)}, {Speed: ip(40)}, {Speed: ip(60)}, {Speed: ip(81)},
-		{Speed: ip(80)}, {Speed: ip(100)}, {Speed: ip(51)}, {Speed: ip(50)},
-		{BrightnessBy: rp(20, 70)}, {BrightnessBy: rp(0, 70)}, {BrightnessBy: rp(0, 100)}, {},
-		{ColourRange: ip(80)}, {ColourRange: ip(59)}, {ColourRange: ip(60)}, {ColourRange: ip(40)},
-		{ColourRange: ip(20)}, {ColourRange: ip(0)}, {ColourRange: ip(100)},
-		{Reverse: true}, {},
+	steps := []EffectParams{{SpeedBy: rp(0, 70)}, {SpeedBy: rp(0, 100)}, {}}
+	for _, v := range []int{0, 20, 40, 60, 81, 80, 100, 51, 50} {
+		steps = append(steps, EffectParams{Values: map[string]int{"speed": v}})
 	}
+	steps = append(steps, EffectParams{BrightnessBy: rp(20, 70)}, EffectParams{BrightnessBy: rp(0, 70)},
+		EffectParams{BrightnessBy: rp(0, 100)}, EffectParams{})
+	for _, v := range []int{80, 59, 60, 40, 20, 0, 100} {
+		steps = append(steps, EffectParams{Values: map[string]int{"colour_range": v}})
+	}
+	steps = append(steps, EffectParams{Reverse: true}, EffectParams{})
 	if len(blocks) != len(steps)+1 {
 		t.Fatalf("%d blocks for %d steps", len(blocks), len(steps))
 	}
 	for i, p := range steps {
 		got := append([]byte(nil), blocks[i]...)
-		d5ApplyParams(got, p, D5NextSources[0])
+		d5ApplyParams(got, EffectDefs["rainbow"], p, D5NextSources[0])
 		if string(got) != string(blocks[i+1]) {
 			t.Errorf("step %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
 		}
@@ -338,7 +338,7 @@ func TestD5Attenuation(t *testing.T) {
 			t.Errorf("%s: attenuation %d/%d", name, b[fxOffRising], b[fxOffFalling])
 		}
 	}
-	if (EffectParams{Rising: ip(0)}).Problem() == "" || (EffectParams{Falling: ip(101)}).Problem() == "" {
+	if (EffectParams{Rising: ip(0)}).ProblemFor("rainbow") == "" || (EffectParams{Falling: ip(101)}).ProblemFor("rainbow") == "" {
 		t.Error("out-of-range attenuation accepted")
 	}
 }
@@ -349,18 +349,93 @@ func TestD5RainbowSource(t *testing.T) {
 	blk, _ := hex.DecodeString(lsEffectBlocks["rainbow"])
 	r := [2]int{0, 2500}
 	p := EffectParams{SpeedBy: &r, Source: "pumpspeed"}
-	if pr := p.Problem(); pr != "" {
+	if pr := p.ProblemFor("rainbow"); pr != "" {
 		t.Fatal(pr)
 	}
 	src, _ := D5SourceByName(p.Source)
-	d5ApplyParams(blk, p, src)
+	d5ApplyParams(blk, EffectDefs["rainbow"], p, src)
 	if get16(blk, dsOffSource) != 0x000c || blk[dsOffFlags] != fxCtl1 || get16(blk, dsOffTo) != 2500 {
 		t.Errorf("block % x", blk[:17])
 	}
-	if (EffectParams{Source: "aquaero"}).Problem() == "" {
+	if (EffectParams{Source: "aquaero"}).ProblemFor("rainbow") == "" {
 		t.Error("unknown source accepted")
 	}
 	if s, ok := D5SourceByName(""); !ok || s.Name != "water" {
 		t.Error(`"" isn't Water Temp`)
+	}
+}
+
+// loadBlocks reads a fixture of "<n> <hex>" effect blocks (lines starting with # skipped).
+func loadBlocks(t *testing.T, name string) [][]byte {
+	t.Helper()
+	f, err := os.Open("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var blocks [][]byte
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := sc.Text()
+		if strings.HasPrefix(line, "#") || line == "" {
+			continue
+		}
+		_, h, _ := strings.Cut(line, " ")
+		b, err := hex.DecodeString(h)
+		if err != nil || len(b) != d5BlockLen {
+			t.Fatalf("bad fixture line %q", line)
+		}
+		blocks = append(blocks, b)
+	}
+	return blocks
+}
+
+// Swiping rainbow's settings (capture of 2026-11-30, pump ring): point colour, strip colour,
+// each of the five sliders stepped, reverse on and off; each write reproduced from the one
+// before.
+func TestD5SwipingParams(t *testing.T) {
+	blocks := loadBlocks(t, "d5_swiping_params.txt")
+	def := EffectDefs["swipingrainbow"]
+	steps := []EffectParams{
+		{Colours: map[string]string{"point": "#ff0081"}},
+		{Colours: map[string]string{"strip": "#ff6b16"}},
+	}
+	for _, s := range []struct {
+		key  string
+		vals []int
+	}{
+		{"point_speed", []int{1, 20, 41, 40, 60, 80, 100, 50, 21, 20}},
+		{"point_smoothness", []int{1, 21, 20, 40, 60, 80, 100, 50, 20}},
+		{"point_size", []int{1, 20, 40, 59, 60, 80, 100, 50, 20}},
+		{"colour_change_speed", []int{1, 20, 40, 60, 80, 100, 50, 20}},
+		{"colour_range", []int{1, 21, 20, 41, 40, 60, 80, 100, 50, 20}},
+	} {
+		for _, v := range s.vals {
+			steps = append(steps, EffectParams{Values: map[string]int{s.key: v}})
+		}
+	}
+	steps = append(steps, EffectParams{Reverse: true}, EffectParams{})
+	if len(blocks) != len(steps)+1 {
+		t.Fatalf("%d blocks for %d steps", len(blocks), len(steps))
+	}
+	for i, p := range steps {
+		if pr := p.ProblemFor("swipingrainbow"); pr != "" {
+			t.Fatalf("step %d: %s", i+1, pr)
+		}
+		got := append([]byte(nil), blocks[i]...)
+		d5ApplyParams(got, def, p, D5NextSources[0])
+		if string(got) != string(blocks[i+1]) {
+			t.Errorf("step %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
+		}
+	}
+	// The defaults are aquasuite's (the captured block before any change).
+	for _, st := range def.Settings {
+		if v := int(get16(blocks[0], st.Off)); v != st.Default {
+			t.Errorf("%s: default %d, block has %d", st.Key, st.Default, v)
+		}
+	}
+	if (EffectParams{Values: map[string]int{"speed": 10}}).ProblemFor("swipingrainbow") == "" ||
+		(EffectParams{Values: map[string]int{"point_size": 0}}).ProblemFor("swipingrainbow") == "" {
+		t.Error("an unknown setting or an out-of-range value was accepted")
 	}
 }

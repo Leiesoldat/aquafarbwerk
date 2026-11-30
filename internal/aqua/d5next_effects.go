@@ -130,20 +130,89 @@ var (
 	}}
 )
 
-// Effect settings in the effect block (decoded 2026-11-30 from an aquasuite capture of Rotating
-// rainbow on the pump ring). +1 holds two "control by data source" switches, each with its
-// own range: 0x40 uses +7..10 (Rotating rainbow: speed; Single colour: brightness; Bar
-// graph: rotation) and 0x80 uses +13..16 (Rotating rainbow: brightness; Single colour:
-// saturation). The source is +3..4.
+// Effect settings in the effect block (decoded 2026-11-30 from aquasuite captures of Rotating
+// and Swiping rainbow on the pump ring). +1 holds two "control by data source" switches,
+// each with its own range: 0x40 uses +7..10 (Rotating rainbow: speed; Single colour:
+// brightness; Bar graph: rotation) and 0x80 uses +13..16 (Rotating rainbow: brightness;
+// Single colour: saturation). The source is +3..4. The sliders are u16 BE from +19 on, in
+// the order aquasuite shows them; colours are the HSV slots from +43 (d5SlotBase).
 const (
 	fxOffRising    = 5 // attenuation of rising source values, 1-100
 	fxOffFalling   = 6 // attenuation of falling source values, 1-100
-	fxOffDir       = 2 // flags: fxReverse = reverse direction
-	fxReverse      = 0x02
-	fxOffSpeed     = 19 // effect speed, u16 BE, 0-100
-	fxOffRange     = 21 // colour range, u16 BE, 0-100
+	fxOffDir       = 2 // flags: an effect's ReverseBit = reverse direction
 	fxCtl1, fxCtl2 = 0x40, 0x80
 )
+
+// EffectSetting is one of an effect's sliders.
+type EffectSetting struct {
+	Key     string `json:"key"`
+	Label   string `json:"label"`
+	Off     int    `json:"-"` // u16 BE at this block offset
+	Min     int    `json:"min"`
+	Max     int    `json:"max"`
+	Default int    `json:"default"` // aquasuite's
+}
+
+// EffectColour is one of an effect's colours (an HSV slot of the block).
+type EffectColour struct {
+	Key     string `json:"key"`
+	Label   string `json:"label"`
+	Slot    int    `json:"-"`
+	Default string `json:"default"` // aquasuite's, "#rrggbb"
+}
+
+// EffectDef is what's decoded of an effect's settings, in aquasuite's order.
+type EffectDef struct {
+	Colours    []EffectColour  `json:"colours,omitempty"`
+	Settings   []EffectSetting `json:"settings,omitempty"`
+	ReverseBit byte            `json:"-"`          // its reverse direction flag at +2
+	DataSource bool            `json:"datasource"` // its speed and brightness can follow a data source
+}
+
+func (d EffectDef) setting(key string) (EffectSetting, bool) {
+	for _, s := range d.Settings {
+		if s.Key == key {
+			return s, true
+		}
+	}
+	return EffectSetting{}, false
+}
+
+func (d EffectDef) colour(key string) (EffectColour, bool) {
+	for _, c := range d.Colours {
+		if c.Key == key {
+			return c, true
+		}
+	}
+	return EffectColour{}, false
+}
+
+// EffectDefs are the D5 Next effects whose settings are decoded, from aquasuite captures
+// (testdata/d5_rainbow_params.txt, d5_swiping_params.txt).
+var EffectDefs = map[string]EffectDef{
+	"rainbow": {
+		Settings: []EffectSetting{
+			{"speed", "Speed", 19, 0, 100, 50},
+			{"colour_range", "Colour range", 21, 0, 100, 100},
+		},
+		ReverseBit: 0x02,
+		DataSource: true,
+	},
+	"swipingrainbow": {
+		Colours: []EffectColour{
+			{"point", "Point colour", 0, "#ffffff"},
+			{"strip", "Strip colour", 1, "#ffff00"},
+		},
+		Settings: []EffectSetting{
+			{"point_speed", "Point speed", 19, 1, 100, 35},
+			{"point_smoothness", "Point smoothness", 21, 1, 100, 10},
+			{"point_size", "Point size", 23, 1, 100, 5},
+			{"colour_change_speed", "Colour change speed", 25, 1, 100, 90},
+			{"colour_range", "Colour range", 27, 1, 100, 25},
+		},
+		ReverseBit: 0x01,
+	},
+}
 
 // d5ApplyAttenuation writes the Attenuation settings (decoded 2026-11-30 from an aquasuite
 // capture stepping both sliders: +5 rising, +6 falling; every effect block has them, 10 and
@@ -157,20 +226,40 @@ func d5ApplyAttenuation(blk []byte, p EffectParams) {
 	}
 }
 
-// d5ApplyParams writes effect settings into an effect block; src is the data source the
-// "by data source" controls follow.
-func d5ApplyParams(blk []byte, p EffectParams, src DataSource) {
+// d5PutSlot writes an RGB colour into colour slot n of an effect block, as the HSV record
+// aquasuite uses ([hue16 BE 0..1535][sat][val]).
+func d5PutSlot(blk []byte, n int, r, g, b byte) {
+	h, s, v := rgbToHSV(r, g, b)
+	hue := uint16(math.Round(h/360*hueFull)) % hueFull
+	off := d5SlotBase + 4*n
+	blk[off], blk[off+1] = byte(hue>>8), byte(hue)
+	blk[off+2] = byte(math.Round(s * 255))
+	blk[off+3] = byte(math.Round(v * 255))
+}
+
+// d5ApplyParams writes the settings of effect def into an effect block; src is the data
+// source the "by data source" controls follow.
+func d5ApplyParams(blk []byte, def EffectDef, p EffectParams, src DataSource) {
 	d5ApplyAttenuation(blk, p)
-	if p.Speed != nil {
-		put16(blk, fxOffSpeed, uint16(*p.Speed))
+	for _, s := range def.Settings {
+		if v, ok := p.Values[s.Key]; ok {
+			put16(blk, s.Off, uint16(v))
+		}
 	}
-	if p.ColourRange != nil {
-		put16(blk, fxOffRange, uint16(*p.ColourRange))
+	for _, c := range def.Colours {
+		if h, ok := p.Colours[c.Key]; ok {
+			if rgb, err := ParseHexColour(h); err == nil {
+				d5PutSlot(blk, c.Slot, rgb[0], rgb[1], rgb[2])
+			}
+		}
 	}
 	if p.Reverse {
-		blk[fxOffDir] |= fxReverse
+		blk[fxOffDir] |= def.ReverseBit
 	} else {
-		blk[fxOffDir] &^= fxReverse
+		blk[fxOffDir] &^= def.ReverseBit
+	}
+	if !def.DataSource {
+		return
 	}
 	var flags byte
 	if r := p.SpeedBy; r != nil {
@@ -193,7 +282,7 @@ func d5ApplyParams(blk []byte, p EffectParams, src DataSource) {
 // the RGBpx LED output: all of them for modes EffectHasParams lists, only Attenuation for
 // the sensor modes (which keep their own data-source switches and range).
 func (d *D5Next) SetEffectParams(strip bool, mode string, p EffectParams) error {
-	if pr := p.Problem(); pr != "" {
+	if pr := p.ProblemFor(mode); pr != "" {
 		return fmt.Errorf("bad effect settings: %s", pr)
 	}
 	ch := d5Pump
@@ -216,8 +305,8 @@ func (d *D5Next) SetEffectParams(strip bool, mode string, p EffectParams) error 
 	}
 	switch {
 	case EffectHasParams(mode):
-		src, _ := D5SourceByName(p.Source) // checked by Problem
-		d5ApplyParams(blk, p, src)
+		src, _ := D5SourceByName(p.Source) // checked by ProblemFor
+		d5ApplyParams(blk, EffectDefs[mode], p, src)
 	case EffectHasAttenuation(mode):
 		d5ApplyAttenuation(blk, p)
 	default:

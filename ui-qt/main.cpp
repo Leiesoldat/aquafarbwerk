@@ -219,7 +219,24 @@ private:
         for (const QJsonValue &ov : outputs) {
             const QJsonObject o = ov.toObject();
             const QString key = o.value(QStringLiteral("key")).toString();
-            auto parse = [](const QJsonArray &arr) {
+            // An effect's settings ("effect" of a mode: aqua.EffectDef).
+            auto parseFx = [](const QJsonObject &e) {
+                FxDef fx;
+                for (const QJsonValue &cv : e.value(QStringLiteral("colours")).toArray()) {
+                    const QJsonObject c = cv.toObject();
+                    fx.colours.push_back({c.value(QStringLiteral("key")).toString(), c.value(QStringLiteral("label")).toString(),
+                                          c.value(QStringLiteral("default")).toString()});
+                }
+                for (const QJsonValue &sv : e.value(QStringLiteral("settings")).toArray()) {
+                    const QJsonObject st = sv.toObject();
+                    fx.settings.push_back({st.value(QStringLiteral("key")).toString(), st.value(QStringLiteral("label")).toString(),
+                                           st.value(QStringLiteral("min")).toInt(), st.value(QStringLiteral("max")).toInt(100),
+                                           st.value(QStringLiteral("default")).toInt()});
+                }
+                fx.dataSource = e.value(QStringLiteral("datasource")).toBool();
+                return fx;
+            };
+            auto parse = [&parseFx](const QJsonArray &arr) {
                 std::vector<ModeInfo> modes;
                 for (const QJsonValue &mv : arr) {
                     const QJsonObject m = mv.toObject();
@@ -227,7 +244,8 @@ private:
                                      m.value(QStringLiteral("min")).toInt(), m.value(QStringLiteral("max")).toInt(),
                                      m.value(QStringLiteral("kind")).toString(), m.value(QStringLiteral("source")).toString(),
                                      m.value(QStringLiteral("desc")).toString(), m.value(QStringLiteral("params")).toBool(),
-                                     m.value(QStringLiteral("attenuation")).toBool()});
+                                     m.value(QStringLiteral("attenuation")).toBool(),
+                                     parseFx(m.value(QStringLiteral("effect")).toObject())});
                 }
                 return modes;
             };

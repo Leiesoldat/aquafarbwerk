@@ -286,3 +286,23 @@ aquasuite sets when one is chosen (+7..10 and +13..16):
 | 0x000b | Fan (%) | 0–100 |
 | 0x000c | Pump (rpm) | 0–2500 |
 | 0x000d | Pump (%) | 0–100 |
+
+### Swiping rainbow settings (decoded 2026-11-30)
+
+A capture of Swiping rainbow's settings on the pump ring (51 writes, every CRC valid, only the
+effect block changing; `internal/aqua/testdata/d5_swiping_params.txt`). The sliders are u16 BE
+from +19 on in aquasuite's order, as for Rotating rainbow, but the reverse flag is another bit:
+
+| Block offset | Field | Default |
+|---|---|---|
+| +2 | 0x01 = reverse direction (Rotating rainbow uses 0x02) | off |
+| +19..20 | point speed, 1–100 | 35 |
+| +21..22 | point smoothness, 1–100 | 10 |
+| +23..24 | point size, 1–100 | 5 |
+| +25..26 | colour change speed, 1–100 | 90 |
+| +27..28 | colour range, 1–100 | 25 |
+| +43..46 | point colour (colour slot 0, HSV) | white |
+| +47..50 | strip colour (colour slot 1, HSV) | yellow |
+
+So the sliders' meaning is per effect; `EffectDefs` in `internal/aqua/d5next_effects.go` holds
+each decoded effect's.

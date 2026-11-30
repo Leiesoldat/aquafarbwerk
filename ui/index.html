@@ -405,7 +405,7 @@ function renderLighting() {
     const fitFx = () => {
       const m = out.modes.find(x => x.name === mode.value);
       fx.el.hidden = !(m && (m.params || m.attenuation));
-      fx.setParams(!!(m && m.params));
+      fx.setMode(m);
       fx.setEnabled(check.checked);
     };
     mode.addEventListener('change', fitFx);
@@ -454,26 +454,29 @@ function renderLighting() {
   }
 }
 
-// effectSettings builds an effect's settings like aquasuite's (speed, or speed by the water
-// temperature; brightness by it; colour range; direction) from saved settings e. value() is
-// the "effect" to save; touched() is whether there's anything to save (loaded or edited), so
-// aquasuite's own settings are kept until changed here.
+// effectSettings builds an effect's settings like aquasuite's from saved settings e: the data
+// source and its controls (speed / brightness by data source, Attenuation) for effects that
+// have one, then the effect's colours and sliders (rebuilt for each effect from its "effect"
+// definition) and direction. value() is the "effect" to save; touched() is whether there's
+// anything to save (loaded or edited), so aquasuite's own settings are kept until changed here.
 function effectSettings(e, onEdit, sources) {
   e = e || {};
   sources = sources && sources.length ? sources : [{ name: 'water', label: 'Water Temp', unit: '°C', from: 20, to: 70 }];
   let touched = Object.keys(e).length > 0;
+  const vals = Object.assign({}, e.values), cols = Object.assign({}, e.colours);
   const el = document.createElement('div');
   el.className = 'fxrow';
   const inputs = [];
+  let enabled = true, mode = null;
   const edited = () => { touched = true; fit(); onEdit(); };
-  const slider = (v, def, min = 0) => {
+  const slider = (v, def, min = 0, max = 100, onInput = null) => {
     const r = document.createElement('input');
-    r.type = 'range'; r.min = String(min); r.max = '100'; r.step = '1';
+    r.type = 'range'; r.min = String(min); r.max = String(max); r.step = '1';
     r.value = String(Number.isInteger(v) ? v : def);
     const out = document.createElement('span');
     out.className = 'muted';
     out.textContent = r.value;
-    r.addEventListener('input', () => { out.textContent = r.value; edited(); });
+    r.addEventListener('input', () => { out.textContent = r.value; if (onInput) onInput(Number(r.value)); edited(); });
     inputs.push(r);
     const line = document.createElement('div');
     line.className = 'line';
@@ -503,6 +506,8 @@ function effectSettings(e, onEdit, sources) {
     inputs.push(on);
     return { on, from, to, lab, line, units: [u1, u2] };
   };
+  const text = t => Object.assign(document.createElement('span'), { textContent: t });
+  const blank = () => document.createElement('span');
   // The data source both "by data source" controls follow.
   const srcSel = document.createElement('select');
   for (const so of sources) {
@@ -523,14 +528,10 @@ function effectSettings(e, onEdit, sources) {
   const attGrid = document.createElement('div');
   attGrid.className = 'fxrow';
   attGrid.style.paddingLeft = '1rem';
-  attGrid.append(
-    Object.assign(document.createElement('span'), { className: 'muted', textContent: 'Filtering of fluctuating values' }),
-    document.createElement('span'),
-    Object.assign(document.createElement('span'), { textContent: 'Rising values' }), rising.line,
-    Object.assign(document.createElement('span'), { textContent: 'Falling values' }), falling.line);
+  attGrid.append(Object.assign(text('Filtering of fluctuating values'), { className: 'muted' }), blank(),
+    text('Rising values'), rising.line, text('Falling values'), falling.line);
   att.append(attSum, attGrid);
   const speedBy = bySource('Control speed by data source', e.speed_by);
-  const speed = slider(e.speed, 50);
   const brightBy = bySource('Control brightness by data source', e.brightness_by);
   srcSel.addEventListener('change', () => {
     // aquasuite sets the new source's default range when one is chosen.
@@ -538,7 +539,12 @@ function effectSettings(e, onEdit, sources) {
     for (const b of [speedBy, brightBy]) { b.from.value = String(so.from); b.to.value = String(so.to); }
     edited();
   });
-  const range = slider(e.colour_range, 100);
+  // The effect's own colours and sliders, rebuilt for each effect.
+  const dyn = document.createElement('div');
+  dyn.className = 'fxrow';
+  dyn.style.gridColumn = '1 / -1';
+  dyn.style.padding = '0';
+  let speedRow = [];
   const rev = document.createElement('input');
   rev.type = 'checkbox'; rev.className = 'pill'; rev.checked = !!e.reverse;
   rev.addEventListener('change', edited);
@@ -546,43 +552,76 @@ function effectSettings(e, onEdit, sources) {
   const revLab = document.createElement('label');
   revLab.className = 'line';
   revLab.append(rev, document.createTextNode('Reverse direction'));
-  const speedLabel = document.createElement('span');
-  speedLabel.textContent = 'Speed';
-  const blank = () => document.createElement('span');
-  const rangeLabel = Object.assign(document.createElement('span'), { textContent: 'Colour range' });
-  // Settings only effects with settings have (not the sensor modes, which only get Attenuation).
-  const srcLabel = Object.assign(document.createElement('span'), { textContent: 'Data source' });
-  const paramEls = [srcLabel, srcSel, blank(), speedBy.lab, blank(), speedBy.line, speedLabel, speed.line,
-                    blank(), brightBy.lab, blank(), brightBy.line, rangeLabel, range.line, blank(), revLab];
-  el.append(att, ...paramEls);
-  let params = true;
+  const srcLabel = text('Data source');
+  const dsEls = [srcLabel, srcSel, blank(), speedBy.lab, blank(), speedBy.line, blank(), brightBy.lab, blank(), brightBy.line];
+  const revCell = blank();
+  el.append(att, ...dsEls, dyn, revCell, revLab);
+  const def = () => (mode && mode.params && mode.effect) || null;
+  let builtFor = null;
+  const build = () => {
+    const d = def();
+    const name = d ? mode.name : '';
+    if (name === builtFor) return;
+    builtFor = name;
+    dyn.textContent = '';
+    speedRow = [];
+    if (!d) return;
+    for (const c of d.colours || []) {
+      const pick = document.createElement('input');
+      pick.type = 'color';
+      pick.value = cols[c.key] || c.default;
+      pick.addEventListener('input', () => { cols[c.key] = pick.value; edited(); });
+      inputs.push(pick);
+      dyn.append(text(c.label), pick);
+    }
+    for (const st of d.settings || []) {
+      const label = text(st.label);
+      const sl = slider(vals[st.key], st.default, st.min, st.max, v => { vals[st.key] = v; });
+      dyn.append(label, sl.line);
+      if (st.key === 'speed') speedRow = [label, sl.line]; // hidden while the speed follows the source
+    }
+    inputs.forEach(i => { i.disabled = !enabled; });
+  };
   const fit = () => {
-    paramEls.forEach(x => { x.hidden = !params; });
+    const d = def();
+    const ds = !!(d && d.datasource);
+    build();
+    att.hidden = !(ds || (mode && mode.attenuation && !(mode.params)));
+    dsEls.forEach(x => { x.hidden = !ds; });
+    dyn.hidden = revCell.hidden = revLab.hidden = !d;
     const unit = curSrc().unit;
     for (const b of [speedBy, brightBy]) b.units.forEach((u, i) => { u.textContent = i === 0 ? `${unit},` : unit; });
-    speedBy.line.hidden = !params || !speedBy.on.checked;
-    speed.line.hidden = speedLabel.hidden = !params || speedBy.on.checked;
-    brightBy.line.hidden = !params || !brightBy.on.checked;
+    speedBy.line.hidden = !ds || !speedBy.on.checked;
+    brightBy.line.hidden = !ds || !brightBy.on.checked;
+    speedRow.forEach(x => { x.hidden = speedBy.on.checked && ds; });
   };
-  fit();
   const pair = b => [Number(b.from.value), Number(b.to.value)];
   return {
     el,
     touched: () => touched,
-    setParams: on => { params = on; fit(); },
+    setMode: m => { mode = m || null; fit(); },
     // badInputs: range inputs that won't save (100 % must be above 0 %, whole numbers 0-10000).
-    badInputs: () => [speedBy, brightBy].filter(b => b.on.checked).flatMap(b => {
-      const [f, t] = pair(b);
-      const okNum = v => Number.isInteger(v) && v >= 0 && v <= 10000;
-      return okNum(f) && okNum(t) && t > f ? [] : [b.from, b.to];
-    }),
-    setEnabled: on => inputs.forEach(i => { i.disabled = !on; }),
+    badInputs: () => {
+      const d = def();
+      if (!d || !d.datasource) return [];
+      return [speedBy, brightBy].filter(b => b.on.checked).flatMap(b => {
+        const [f, t] = pair(b);
+        const okNum = v => Number.isInteger(v) && v >= 0 && v <= 10000;
+        return okNum(f) && okNum(t) && t > f ? [] : [b.from, b.to];
+      });
+    },
+    setEnabled: on => { enabled = on; inputs.forEach(i => { i.disabled = !on; }); },
     value: all => {
       const v = { rising: Number(rising.r.value), falling: Number(falling.r.value) };
-      if (!all) return v;
-      v.speed = Number(speed.r.value);
-      v.colour_range = Number(range.r.value);
+      const d = def();
+      if (!all || !d) return v;
+      const values = {}, colours = {};
+      for (const st of d.settings || []) values[st.key] = Number.isInteger(vals[st.key]) ? vals[st.key] : st.default;
+      for (const c of d.colours || []) colours[c.key] = cols[c.key] || c.default;
+      if (Object.keys(values).length) v.values = values;
+      if (Object.keys(colours).length) v.colours = colours;
       if (rev.checked) v.reverse = true;
+      if (!d.datasource) return v;
       if (speedBy.on.checked) v.speed_by = pair(speedBy);
       if (brightBy.on.checked) v.brightness_by = pair(brightBy);
       if (curSrc().name !== 'water') v.source = curSrc().name;

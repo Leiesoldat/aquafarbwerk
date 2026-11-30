@@ -29,13 +29,13 @@ func TestModeDescriptions(t *testing.T) {
 	}
 }
 
-// Rotating rainbow's settings are offered on the D5 Next outputs only.
+// Effect settings (Rotating and Swiping rainbow) are offered on the D5 Next outputs only.
 func TestModeParams(t *testing.T) {
 	for _, o := range Outputs() {
 		for _, m := range o.Modes {
 			d5 := o.Key == "d5pump" || o.Key == "d5rgbpx"
-			want := m.Name == "rainbow" && d5
-			if m.Params != want {
+			want := (m.Name == "rainbow" || m.Name == "swipingrainbow") && d5
+			if m.Params != want || (m.Effect != nil) != want {
 				t.Errorf("%s %s: params %v", o.Key, m.Name, m.Params)
 			}
 			wantAtt := d5 && (m.Name == "rainbow" || m.Kind == "sensor")

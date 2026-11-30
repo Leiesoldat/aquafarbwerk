@@ -12,6 +12,7 @@
 #include "modepicker.h"
 #include "widgets.h"
 
+#include <QColorDialog>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFontMetrics>
@@ -37,6 +38,20 @@
 #include <tuple>
 
 
+// An effect's decoded settings (aqua.EffectDef): its sliders and colours, in aquasuite's order.
+struct FxSetting {
+    QString key, label;
+    int min = 0, max = 100, def = 0;
+};
+struct FxColour {
+    QString key, label, def;
+};
+struct FxDef {
+    std::vector<FxColour> colours;
+    std::vector<FxSetting> settings;
+    bool dataSource = false;
+};
+
 struct ModeInfo {
     QString name, label;
     int minColours = 0, maxColours = 0;
@@ -45,6 +60,7 @@ struct ModeInfo {
     QString desc;   // one-line description for the mode picker
     bool params = false;      // its effect settings (speed, colour range, ...) can be set
     bool attenuation = false; // it follows a data source, so Attenuation can be set
+    FxDef fx;                 // its settings, when params
 };
 
 // A range for one kind of mode, as shown and as loaded.
@@ -53,6 +69,7 @@ struct RangeState {
     QJsonArray original; // as loaded ([] if not set)
     bool useDefault = false; // Blend: the sensor's default range
 };
+
 
 // A data source the effect settings can follow, with aquasuite's default range.
 struct SourceInfo {
@@ -675,26 +692,15 @@ private:
         right->addWidget(source_);
     }
 
-    // Speed, colour range and direction: shown like aquasuite's, but not decoded yet.
-    // buildEffectControls adds the effect's own settings, like aquasuite's: speed (or speed by
-    // data source), brightness by data source, colour range and direction. They're decoded
-    // for some effects only (ModeInfo::params); for the others a note says so.
+    // buildEffectControls adds the effect's own settings, like aquasuite's: the data source and
+    // its controls (speed / brightness by data source, Attenuation), then the effect's colours
+    // and sliders (built for each effect from its FxDef) and direction. They're decoded for
+    // some effects only (ModeInfo::params); for the others a note says so.
     void buildEffectControls(QVBoxLayout *right)
     {
         effectBox_ = new QWidget;
         auto *grid = new QGridLayout(effectBox_);
         grid->setContentsMargins(0, 4, 0, 0);
-        speed_ = new QSlider(Qt::Horizontal);
-        colourRange_ = new QSlider(Qt::Horizontal);
-        speedValue_ = new QLabel;
-        rangeValue_ = new QLabel;
-        for (QSlider *sl : {speed_, colourRange_}) {
-            sl->setRange(0, 100);
-            sl->setTickPosition(QSlider::TicksBelow);
-            sl->setTickInterval(5);
-        }
-        for (QLabel *l : {speedValue_, rangeValue_})
-            l->setMinimumWidth(QFontMetrics(l->font()).horizontalAdvance(QStringLiteral("100")) + 4);
         reverse_ = new ToggleSwitch(QStringLiteral("Reverse direction"));
         // "Control ... by data source": a switch, the source's range (0 % at From, 100 % at To)
         // and the live reading on a bar.
@@ -704,7 +710,6 @@ private:
             b.to = new QSpinBox;
             for (QSpinBox *sb : {b.from, b.to}) {
                 sb->setRange(0, 10000);
-                sb->setSuffix(QStringLiteral(" °C"));
                 sb->setKeyboardTracking(false);
             }
             b.bar = new RangeBar;
@@ -722,7 +727,6 @@ private:
         };
         bySource(QStringLiteral("speed"), speedBy_);
         bySource(QStringLiteral("brightness"), brightBy_);
-        speedLabel_ = new QLabel(QStringLiteral("Speed"));
         // Attenuation (aquasuite's "Filtering of fluctuating values"), folded like aquasuite's.
         attToggle_ = new QToolButton;
         attToggle_->setText(QStringLiteral("Attenuation"));
@@ -770,6 +774,10 @@ private:
             }
             effectEdited();
         });
+        // The effect's colours and sliders, rebuilt for each effect (buildFxSettings).
+        fxSettings_ = new QWidget;
+        new QGridLayout(fxSettings_);
+        fxSettings_->layout()->setContentsMargins(0, 0, 0, 0);
         int r = 0;
         grid->addWidget(fxSourceLabel_, r, 0);
         grid->addWidget(fxSource_, r++, 1, 1, 2, Qt::AlignLeft);
@@ -777,27 +785,82 @@ private:
         grid->addWidget(attBox_, r++, 0, 1, 3);
         grid->addWidget(speedBy_.on, r++, 0, 1, 3);
         grid->addWidget(speedBy_.row, r++, 0, 1, 3);
-        grid->addWidget(speedLabel_, r, 0);
-        grid->addWidget(speed_, r, 1);
-        grid->addWidget(speedValue_, r++, 2);
         grid->addWidget(brightBy_.on, r++, 0, 1, 3);
         grid->addWidget(brightBy_.row, r++, 0, 1, 3);
-        rangeLabel_ = new QLabel(QStringLiteral("Colour range"));
-        grid->addWidget(rangeLabel_, r, 0);
-        grid->addWidget(colourRange_, r, 1);
-        grid->addWidget(rangeValue_, r++, 2);
+        grid->addWidget(fxSettings_, r++, 0, 1, 3);
         grid->addWidget(reverse_, r++, 0, 1, 3);
         grid->setColumnStretch(1, 1);
         right->addWidget(effectBox_);
-        effectNote_ = new QLabel(QStringLiteral("This effect's speed, colour range and direction aren't decoded yet, "
-                                                "so it keeps aquasuite's settings (decoded so far: Rotating rainbow)."));
+        effectNote_ = new QLabel(QStringLiteral("This effect's settings (speed, colours, direction, ...) aren't decoded "
+                                                "yet, so it keeps aquasuite's (decoded so far: Rotating and Swiping "
+                                                "rainbow)."));
         effectNote_->setWordWrap(true);
         effectNote_->setForegroundRole(QPalette::PlaceholderText);
         right->addWidget(effectNote_);
-        connect(speed_, &QSlider::valueChanged, this, [this] { effectEdited(); });
-        connect(colourRange_, &QSlider::valueChanged, this, [this] { effectEdited(); });
         connect(reverse_, &QAbstractButton::toggled, this, [this] { effectEdited(); });
         setEffect(QJsonObject());
+    }
+
+    // buildFxSettings lays out the current effect's colours (a swatch button each) and sliders
+    // (with their value), from fxValues_ / fxColours_ or the effect's defaults.
+    void buildFxSettings()
+    {
+        const ModeInfo *m = currentMode();
+        const QString name = m && m->params ? m->name : QString();
+        if (name == fxBuiltFor_)
+            return;
+        fxBuiltFor_ = name;
+        auto *grid = static_cast<QGridLayout *>(fxSettings_->layout());
+        while (QLayoutItem *it = grid->takeAt(0)) {
+            delete it->widget();
+            delete it;
+        }
+        fxSpeedRow_.clear();
+        if (!m || !m->params)
+            return;
+        int r = 0;
+        for (const FxColour &c : m->fx.colours) {
+            auto *b = new QPushButton;
+            b->setFixedSize(56, 24);
+            const QString key = c.key, label = c.label, def = c.def;
+            auto paint = [b, this, key, def] {
+                b->setStyleSheet(QStringLiteral("QPushButton { background: %1; border: 1px solid palette(mid); border-radius: 4px; }")
+                                     .arg(fxColours_.value(key).toString(def)));
+            };
+            paint();
+            connect(b, &QPushButton::clicked, this, [this, key, label, def, paint] {
+                const QColor c = QColorDialog::getColor(QColor(fxColours_.value(key).toString(def)), this, label);
+                if (!c.isValid())
+                    return;
+                fxColours_.insert(key, c.name(QColor::HexRgb));
+                paint();
+                effectEdited();
+            });
+            grid->addWidget(new QLabel(c.label), r, 0);
+            grid->addWidget(b, r++, 1, Qt::AlignLeft);
+        }
+        for (const FxSetting &st : m->fx.settings) {
+            auto *sl = new QSlider(Qt::Horizontal);
+            sl->setRange(st.min, st.max);
+            sl->setTickPosition(QSlider::TicksBelow);
+            sl->setTickInterval(5);
+            sl->setValue(fxValues_.value(st.key).toInt(st.def));
+            auto *value = new QLabel(QString::number(sl->value()));
+            value->setMinimumWidth(QFontMetrics(value->font()).horizontalAdvance(QStringLiteral("100")) + 4);
+            auto *label = new QLabel(st.label);
+            const QString key = st.key;
+            connect(sl, &QSlider::valueChanged, this, [this, key, value](int v) {
+                fxValues_.insert(key, v);
+                value->setText(QString::number(v));
+                effectEdited();
+            });
+            grid->addWidget(label, r, 0);
+            grid->addWidget(sl, r, 1);
+            grid->addWidget(value, r++, 2);
+            if (st.key == QLatin1String("speed")) // hidden while the speed follows the data source
+                fxSpeedRow_ = {label, sl, value};
+        }
+        grid->setColumnStretch(1, 1);
     }
 
     // setEffect shows effect settings ("effect" of the output's lighting); missing ones show
@@ -806,12 +869,13 @@ private:
     {
         if (!effectBox_)
             return;
-        const QSignalBlocker b1(speed_), b2(colourRange_), b3(reverse_), b4(speedBy_.on), b5(speedBy_.from),
-            b6(speedBy_.to), b7(brightBy_.on), b8(brightBy_.from), b9(brightBy_.to), b10(rising_), b11(falling_);
-        speed_->setValue(e.value(QStringLiteral("speed")).toInt(50));
+        const QSignalBlocker b3(reverse_), b4(speedBy_.on), b5(speedBy_.from), b6(speedBy_.to), b7(brightBy_.on),
+            b8(brightBy_.from), b9(brightBy_.to), b10(rising_), b11(falling_);
+        fxValues_ = e.value(QStringLiteral("values")).toObject();
+        fxColours_ = e.value(QStringLiteral("colours")).toObject();
+        fxBuiltFor_ = QStringLiteral("\n"); // rebuild with these values
         rising_->setValue(e.value(QStringLiteral("rising")).toInt(10)); // aquasuite's defaults
         falling_->setValue(e.value(QStringLiteral("falling")).toInt(15));
-        colourRange_->setValue(e.value(QStringLiteral("colour_range")).toInt(100));
         reverse_->setChecked(e.value(QStringLiteral("reverse")).toBool());
         auto load = [&](const QString &k, BySource &b) {
             const QJsonArray r = e.value(k).toArray();
@@ -828,16 +892,27 @@ private:
     }
 
     // effectJson is the effect settings as shown, for "effect" in the output's lighting: all of
-    // them for modes with settings, Attenuation only for the sensor modes.
+    // them for modes with settings (only the current effect's sliders and colours), Attenuation
+    // only for the sensor modes.
     QJsonObject effectJson(bool all) const
     {
         QJsonObject e{{QStringLiteral("rising"), rising_->value()}, {QStringLiteral("falling"), falling_->value()}};
-        if (!all)
+        const ModeInfo *m = currentMode();
+        if (!all || !m)
             return e;
-        e.insert(QStringLiteral("speed"), speed_->value());
-        e.insert(QStringLiteral("colour_range"), colourRange_->value());
+        QJsonObject values, colours;
+        for (const FxSetting &st : m->fx.settings)
+            values.insert(st.key, fxValues_.value(st.key).toInt(st.def));
+        for (const FxColour &c : m->fx.colours)
+            colours.insert(c.key, fxColours_.value(c.key).toString(c.def));
+        if (!values.isEmpty())
+            e.insert(QStringLiteral("values"), values);
+        if (!colours.isEmpty())
+            e.insert(QStringLiteral("colours"), colours);
         if (reverse_->isChecked())
             e.insert(QStringLiteral("reverse"), true);
+        if (!m->fx.dataSource)
+            return e;
         if (speedBy_.on->isChecked())
             e.insert(QStringLiteral("speed_by"), QJsonArray{speedBy_.from->value(), speedBy_.to->value()});
         if (brightBy_.on->isChecked())
@@ -890,30 +965,40 @@ private:
         changed();
     }
 
-    // fitEffect shows the effect settings for modes that have them (the note otherwise), the
-    // speed slider only while the speed doesn't follow the data source, and the readings.
+    // fitEffect shows the effect settings for modes that have them (the note otherwise): the
+    // data-source parts for effects with a data source, the speed slider only while the speed
+    // doesn't follow it, and the readings.
     void fitEffect()
     {
         if (!effectBox_)
             return;
         const ModeInfo *m = currentMode();
         const bool params = m && m->params;
+        const bool ds = params && m->fx.dataSource;
+        buildFxSettings();
         effectBox_->setVisible(params || (m && m->attenuation));
-        for (QWidget *w : std::initializer_list<QWidget *>{speedBy_.on, brightBy_.on, colourRange_, rangeValue_, rangeLabel_, reverse_})
-            w->setVisible(params);
+        fxSettings_->setVisible(params);
+        reverse_->setVisible(params);
+        for (QWidget *w : std::initializer_list<QWidget *>{speedBy_.on, brightBy_.on})
+            w->setVisible(ds);
+        // Attenuation filters the data source: for effects with one and the sensor modes.
+        for (QWidget *w : std::initializer_list<QWidget *>{attToggle_})
+            w->setVisible(ds || (m && m->attenuation && !params));
+        if (!attToggle_->isVisible())
+            attBox_->hide();
+        else
+            attBox_->setVisible(attToggle_->isChecked());
         risingValue_->setText(QString::number(rising_->value()));
         fallingValue_->setText(QString::number(falling_->value()));
         effectNote_->setVisible(m && m->kind.isEmpty() && !params && m->name != QLatin1String("off") &&
                                 m->name != QLatin1String("static") && m->name != QLatin1String("status"));
         effectBox_->setEnabled(own_->isChecked());
-        for (QWidget *w : std::initializer_list<QWidget *>{speedLabel_, speed_, speedValue_})
-            w->setVisible(params && !speedBy_.on->isChecked());
-        speedBy_.row->setVisible(params && speedBy_.on->isChecked());
-        brightBy_.row->setVisible(params && brightBy_.on->isChecked());
-        speedValue_->setText(QString::number(speed_->value()));
-        rangeValue_->setText(QString::number(colourRange_->value()));
-        fxSource_->setVisible(params && !sources_.empty());
-        fxSourceLabel_->setVisible(params && !sources_.empty());
+        for (QWidget *w : fxSpeedRow_)
+            w->setVisible(!speedBy_.on->isChecked());
+        speedBy_.row->setVisible(ds && speedBy_.on->isChecked());
+        brightBy_.row->setVisible(ds && brightBy_.on->isChecked());
+        fxSource_->setVisible(ds && !sources_.empty());
+        fxSourceLabel_->setVisible(ds && !sources_.empty());
         const SourceInfo *src = fxSource();
         const QString name = src ? src->name : QStringLiteral("water");
         const QString unit = src ? src->unit : QStringLiteral("°C");
@@ -1368,10 +1453,13 @@ private:
     bool picker_ = false;
     std::vector<ModeInfo> unavailable_; // aquasuite modes aquapx can't offer (shown greyed out)
     static constexpr int kStripLeds = 30;
-    QSlider *speed_ = nullptr, *colourRange_ = nullptr, *brightSlider_ = nullptr;
+    QSlider *brightSlider_ = nullptr;
+    QWidget *fxSettings_ = nullptr;       // the current effect's colours and sliders
+    QString fxBuiltFor_;                  // the effect fxSettings_ was built for
+    QJsonObject fxValues_, fxColours_;    // slider values and colours as set ("effect" values / colours)
+    std::vector<QWidget *> fxSpeedRow_;   // the "speed" slider's row (hidden while speed follows the source)
     QWidget *effectBox_ = nullptr;
-    QLabel *effectNote_ = nullptr, *speedLabel_ = nullptr, *speedValue_ = nullptr, *rangeValue_ = nullptr,
-           *rangeLabel_ = nullptr, *risingValue_ = nullptr, *fallingValue_ = nullptr;
+    QLabel *effectNote_ = nullptr, *risingValue_ = nullptr, *fallingValue_ = nullptr;
     QSlider *rising_ = nullptr, *falling_ = nullptr;
     QToolButton *attToggle_ = nullptr;
     QWidget *attBox_ = nullptr;
