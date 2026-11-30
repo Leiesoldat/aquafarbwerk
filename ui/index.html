@@ -626,6 +626,9 @@ function effectSettings(e, onEdit, sources) {
     build();
     att.hidden = !(ds || (mode && mode.attenuation && !(mode.params)));
     dsEls.forEach(x => { x.hidden = !ds; });
+    // Some effects (Flame) have only the first data-source switch.
+    const ds2 = ds && !!(d.controls && d.controls[1]);
+    dsEls[6].hidden = brightBy.lab.hidden = !ds2; // the blank cell before it and its switch
     dyn.hidden = !d;
     revCell.hidden = revLab.hidden = !(d && d.reverse); // only where its bit is decoded
     const unit = curSrc().unit;
@@ -636,11 +639,11 @@ function effectSettings(e, onEdit, sources) {
       brightBy.labText.textContent = `Control ${ctl[1]} by data source`;
     }
     speedBy.line.hidden = !ds || !speedBy.on.checked;
-    brightBy.line.hidden = !ds || !brightBy.on.checked;
+    brightBy.line.hidden = !ds2 || !brightBy.on.checked;
     // A slider a data-source switch takes over (same key, e.g. speed) is hidden while it's on.
     const ctl = (d && d.controls) || [];
     for (const [key, els] of Object.entries(rows)) {
-      const taken = ds && ((ctl[0] === key && speedBy.on.checked) || (ctl[1] === key && brightBy.on.checked));
+      const taken = ds && ((ctl[0] === key && speedBy.on.checked) || (ds2 && ctl[1] === key && brightBy.on.checked));
       els.forEach(x => { x.hidden = taken; });
     }
   };
@@ -676,7 +679,7 @@ function effectSettings(e, onEdit, sources) {
       if (rev.checked && d.reverse) v.reverse = true;
       if (!d.datasource) return v;
       if (speedBy.on.checked) v.control1_by = pair(speedBy);
-      if (brightBy.on.checked) v.control2_by = pair(brightBy);
+      if (brightBy.on.checked && d.controls && d.controls[1]) v.control2_by = pair(brightBy);
       if (curSrc().name !== 'water') v.source = curSrc().name;
       return v;
     },

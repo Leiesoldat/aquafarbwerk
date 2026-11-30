@@ -746,6 +746,64 @@ func TestD5WaveParams(t *testing.T) {
 	}
 }
 
+// Flame's settings (capture of 2026-11-30, pump ring), each write reproduced from the one before:
+// colour 1 and colour 2, then Intensity. aquasuite picks colours in HSV, and the two it wrote
+// have no exact RGB equivalent, so their slots may differ by one step per byte.
+func TestD5FlameParams(t *testing.T) {
+	blocks := loadBlocks(t, "d5_flame_params.txt")
+	def := EffectDefs["flame"]
+	v := func(n int) EffectParams { return EffectParams{Values: map[string]int{"intensity": n}} }
+	steps := []EffectParams{
+		{Colours: map[string]string{"colour1": "#be771a"}},
+		{Colours: map[string]string{"colour2": "#ff232c"}},
+		v(1), v(74), v(100), v(50),
+	}
+	if len(blocks) != len(steps)+1 {
+		t.Fatalf("%d blocks for %d steps", len(blocks), len(steps))
+	}
+	near := func(a, b []byte) bool {
+		for i := range a {
+			d := int(a[i]) - int(b[i])
+			if d < -1 || d > 1 {
+				return false
+			}
+		}
+		return true
+	}
+	for i, p := range steps {
+		if pr := p.ProblemFor("flame"); pr != "" {
+			t.Fatalf("write %d: %s", i+1, pr)
+		}
+		got := append([]byte(nil), blocks[i]...)
+		d5ApplyParams(got, def, p, D5NextSources[0])
+		ok := string(got) == string(blocks[i+1])
+		if !ok && len(p.Colours) > 0 {
+			ok = near(got, blocks[i+1])
+		}
+		if !ok {
+			t.Errorf("write %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
+		}
+	}
+	// Flame has only the first data-source switch.
+	if (EffectParams{Control2By: &[2]int{20, 70}}).ProblemFor("flame") == "" {
+		t.Error("a second data-source control accepted")
+	}
+	if pr := (EffectParams{Control1By: &[2]int{20, 70}}).ProblemFor("flame"); pr != "" {
+		t.Error(pr)
+	}
+	// aquasuite's default colours 1 and 2 are exact; its background (hue 200, saturation 200,
+	// value 25) has no RGB colour within a step, so the default is the nearest one.
+	b, _ := hex.DecodeString(lsEffectBlocks["flame"])
+	for _, c := range def.Colours[1:] {
+		blk := append([]byte(nil), b...)
+		rgb, _ := ParseHexColour(c.Default)
+		d5PutSlot(blk, c.Slot, rgb[0], rgb[1], rgb[2])
+		if string(blk) != string(b) {
+			t.Errorf("%s default %s", c.Key, c.Default)
+		}
+	}
+}
+
 // Blinking's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
 // before: the two data-source switches on and off, then (after the source was removed, write
 // 5, which aquapx doesn't do) the background colour, the colour list grown to 4 and shrunk to 2

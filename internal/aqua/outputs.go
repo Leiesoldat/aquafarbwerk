@@ -67,6 +67,9 @@ func (p EffectParams) ProblemFor(mode string) string {
 		return fmt.Sprintf("source %q", p.Source)
 	}
 	def := EffectDefs[mode]
+	if p.Control2By != nil && def.DataSource && def.Controls[1] == "" {
+		return fmt.Sprintf("%q has only one data-source control", mode)
+	}
 	if p.Reverse && !def.Reverse {
 		return fmt.Sprintf("%q's reverse direction isn't decoded", mode)
 	}

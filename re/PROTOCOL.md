@@ -424,3 +424,19 @@ A capture of Wave on the pump ring (28 writes, every CRC valid,
 | +25..26 | number of colours in the list | 1 |
 | +43..46 | background colour (slot 0) | #0f0f0f |
 | +47.. | the colour list from slot 1 (room for 5) | red |
+
+### Flame settings (decoded 2026-11-30)
+
+A capture of Flame on the pump ring (7 writes, every CRC valid,
+`internal/aqua/testdata/d5_flame_params.txt`). Flame has no switches and one data-source
+control (intensity):
+
+| Block offset | Field | Default |
+|---|---|---|
+| +1 | 0x40: intensity by data source (assumed, as the first control; not captured) | off |
+| +19..20 | intensity, 1–100 | 50 |
+| +43..46 | background colour (slot 0) | hue 200, sat 200, value 25 |
+| +47..50, +51..54 | colours 1 and 2 (slots 1, 2) | #967500, #ff7800 |
+
+aquasuite picks colours in HSV; some (its default background, and both colours in the
+capture) have no exact RGB equivalent, so aquapx writes the nearest.

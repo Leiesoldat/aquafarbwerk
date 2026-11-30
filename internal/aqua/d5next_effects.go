@@ -189,6 +189,7 @@ type EffectDef struct {
 	Reverse    bool              `json:"reverse"`    // it has a known ReverseBit (set in init)
 	DataSource bool              `json:"datasource"` // its two controls (Controls) can follow a data source
 	// Controls are what the two "control ... by data source" switches control, as aquasuite
+	// words them; an empty second one means the effect has only the first switch (Flame).
 	// words them ("speed", "brightness", "saturation", "intensity"); the first uses +1 0x40 and
 	// the range at +7..10, the second 0x80 and +13..16. A slider with the same key is what the
 	// switch takes over, so the UIs hide it while the switch is on.
@@ -374,6 +375,20 @@ var EffectDefs = map[string]EffectDef{
 		ReverseBit: 0x02,
 		DataSource: true,
 		Controls:   [2]string{"speed", "brightness"},
+	},
+	// Flame (captured 2026-11-30): a background and two colours (slots 0-2, no list) and
+	// Intensity (+19, 1–100). aquasuite offers one data-source switch, intensity.
+	"flame": {
+		Colours: []EffectColour{
+			{"background", "Background", 0, "#171305"},
+			{"colour1", "Colour 1", 1, "#967500"},
+			{"colour2", "Colour 2", 2, "#ff7800"},
+		},
+		Settings: []EffectSetting{
+			{"intensity", "Intensity", 19, 1, 100, 50},
+		},
+		DataSource: true,
+		Controls:   [2]string{"intensity", ""},
 	},
 	"swipingrainbow": {
 		Colours: []EffectColour{

@@ -1001,7 +1001,7 @@ private:
             return e;
         if (speedBy_.on->isChecked())
             e.insert(QStringLiteral("control1_by"), QJsonArray{speedBy_.from->value(), speedBy_.to->value()});
-        if (brightBy_.on->isChecked())
+        if (brightBy_.on->isChecked() && !m->fx.controls[1].isEmpty())
             e.insert(QStringLiteral("control2_by"), QJsonArray{brightBy_.from->value(), brightBy_.to->value()});
         if (const SourceInfo *src = fxSource(); src && src->name != QLatin1String("water"))
             e.insert(QStringLiteral("source"), src->name);
@@ -1084,8 +1084,10 @@ private:
         effectBox_->setVisible(params || (m && m->attenuation));
         fxSettings_->setVisible(params);
         reverse_->setVisible(params && m->fx.reverse);
-        for (QWidget *w : std::initializer_list<QWidget *>{speedBy_.on, brightBy_.on})
-            w->setVisible(ds);
+        // Some effects (Flame) have only the first data-source switch.
+        const bool ds2 = ds && !m->fx.controls[1].isEmpty();
+        speedBy_.on->setVisible(ds);
+        brightBy_.on->setVisible(ds2);
         if (ds) { // the switches are worded as aquasuite words them for this effect
             speedBy_.on->setText(QStringLiteral("Control %1 by data source").arg(m->fx.controls[0]));
             brightBy_.on->setText(QStringLiteral("Control %1 by data source").arg(m->fx.controls[1]));
@@ -1105,12 +1107,12 @@ private:
         // A slider a data-source switch takes over (same key, e.g. speed) is hidden while it's on.
         for (const auto &[key, row] : fxRows_) {
             const bool taken = ds && ((m->fx.controls[0] == key && speedBy_.on->isChecked()) ||
-                                      (m->fx.controls[1] == key && brightBy_.on->isChecked()));
+                                      (ds2 && m->fx.controls[1] == key && brightBy_.on->isChecked()));
             for (QWidget *w : row)
                 w->setVisible(!taken);
         }
         speedBy_.row->setVisible(ds && speedBy_.on->isChecked());
-        brightBy_.row->setVisible(ds && brightBy_.on->isChecked());
+        brightBy_.row->setVisible(ds2 && brightBy_.on->isChecked());
         fxSource_->setVisible(ds && !sources_.empty());
         fxSourceLabel_->setVisible(ds && !sources_.empty());
         const SourceInfo *src = fxSource();
