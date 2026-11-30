@@ -63,6 +63,9 @@ func (p EffectParams) ProblemFor(mode string) string {
 		return fmt.Sprintf("source %q", p.Source)
 	}
 	def := EffectDefs[mode]
+	if p.Reverse && !def.Reverse {
+		return fmt.Sprintf("%q's reverse direction isn't decoded", mode)
+	}
 	for k, v := range p.Values {
 		s, ok := def.setting(k)
 		if !ok {

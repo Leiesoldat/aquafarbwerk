@@ -475,3 +475,16 @@ func TestEffectDefDefaults(t *testing.T) {
 		}
 	}
 }
+
+// Reverse direction is only accepted for effects whose bit is known.
+func TestEffectReverseKnown(t *testing.T) {
+	if !EffectDefs["rainbow"].Reverse || !EffectDefs["swipingrainbow"].Reverse || EffectDefs["colorshift"].Reverse {
+		t.Error("Reverse flags")
+	}
+	if (EffectParams{Reverse: true}).ProblemFor("colorshift") == "" {
+		t.Error("reverse accepted for Colour shift")
+	}
+	if pr := (EffectParams{Reverse: true}).ProblemFor("swipingrainbow"); pr != "" {
+		t.Error(pr)
+	}
+}

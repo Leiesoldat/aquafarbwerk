@@ -590,7 +590,8 @@ function effectSettings(e, onEdit, sources) {
     build();
     att.hidden = !(ds || (mode && mode.attenuation && !(mode.params)));
     dsEls.forEach(x => { x.hidden = !ds; });
-    dyn.hidden = revCell.hidden = revLab.hidden = !d;
+    dyn.hidden = !d;
+    revCell.hidden = revLab.hidden = !(d && d.reverse); // only where its bit is decoded
     const unit = curSrc().unit;
     for (const b of [speedBy, brightBy]) b.units.forEach((u, i) => { u.textContent = i === 0 ? `${unit},` : unit; });
     if (ds) {
@@ -632,7 +633,7 @@ function effectSettings(e, onEdit, sources) {
       for (const c of d.colours || []) colours[c.key] = cols[c.key] || c.default;
       if (Object.keys(values).length) v.values = values;
       if (Object.keys(colours).length) v.colours = colours;
-      if (rev.checked) v.reverse = true;
+      if (rev.checked && d.reverse) v.reverse = true;
       if (!d.datasource) return v;
       if (speedBy.on.checked) v.control1_by = pair(speedBy);
       if (brightBy.on.checked) v.control2_by = pair(brightBy);

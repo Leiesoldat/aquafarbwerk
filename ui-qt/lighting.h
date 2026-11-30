@@ -50,7 +50,8 @@ struct FxDef {
     std::vector<FxColour> colours;
     std::vector<FxSetting> settings;
     bool dataSource = false;
-    QString controls[2]; // what the two "control ... by data source" switches control
+    bool reverse = false; // its reverse direction is decoded
+    QString controls[2];  // what the two "control ... by data source" switches control
 };
 
 struct ModeInfo {
@@ -908,7 +909,7 @@ private:
             e.insert(QStringLiteral("values"), values);
         if (!colours.isEmpty())
             e.insert(QStringLiteral("colours"), colours);
-        if (reverse_->isChecked())
+        if (reverse_->isChecked() && m->fx.reverse)
             e.insert(QStringLiteral("reverse"), true);
         if (!m->fx.dataSource)
             return e;
@@ -977,7 +978,7 @@ private:
         buildFxSettings();
         effectBox_->setVisible(params || (m && m->attenuation));
         fxSettings_->setVisible(params);
-        reverse_->setVisible(params);
+        reverse_->setVisible(params && m->fx.reverse);
         for (QWidget *w : std::initializer_list<QWidget *>{speedBy_.on, brightBy_.on})
             w->setVisible(ds);
         if (ds) { // the switches are worded as aquasuite words them for this effect

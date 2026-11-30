@@ -165,13 +165,21 @@ type EffectColour struct {
 type EffectDef struct {
 	Colours    []EffectColour  `json:"colours,omitempty"`
 	Settings   []EffectSetting `json:"settings,omitempty"`
-	ReverseBit byte            `json:"-"`          // its reverse direction flag at +2
+	ReverseBit byte            `json:"-"`          // its reverse direction flag at +2 (0: not known yet)
+	Reverse    bool            `json:"reverse"`    // it has a known ReverseBit (set in init)
 	DataSource bool            `json:"datasource"` // its two controls (Controls) can follow a data source
 	// Controls are what the two "control ... by data source" switches control, as aquasuite
 	// words them ("speed", "brightness", "saturation", "intensity"); the first uses +1 0x40 and
 	// the range at +7..10, the second 0x80 and +13..16. A slider with the same key is what the
 	// switch takes over, so the UIs hide it while the switch is on.
 	Controls [2]string `json:"controls,omitempty"`
+}
+
+func init() {
+	for name, d := range EffectDefs {
+		d.Reverse = d.ReverseBit != 0
+		EffectDefs[name] = d
+	}
 }
 
 func (d EffectDef) setting(key string) (EffectSetting, bool) {
@@ -221,6 +229,18 @@ var EffectDefs = map[string]EffectDef{
 		},
 		DataSource: true,
 		Controls:   [2]string{"speed", "intensity"},
+	},
+	// Colour shift: from a screenshot, whose slider positions match the captured block's slots
+	// (30, 50, 25). Its reverse direction bit isn't known yet (the captured effects use
+	// different ones), so reverse isn't offered. Its colour is the mode's.
+	"colorshift": {
+		Settings: []EffectSetting{
+			{"speed", "Speed", 19, 1, 100, 30},
+			{"colour_range", "Colour range", 21, 1, 100, 50},
+			{"total_area", "Total area", 23, 1, 100, 25},
+		},
+		DataSource: true,
+		Controls:   [2]string{"speed", "brightness"},
 	},
 	"swipingrainbow": {
 		Colours: []EffectColour{
