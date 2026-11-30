@@ -324,6 +324,28 @@ var EffectDefs = map[string]EffectDef{
 		DataSource: true,
 		Controls:   [2]string{"speed", "brightness"},
 	},
+	// Sequence (captured 2026-11-30): a background colour (slot 0), a colour list from slot 1
+	// with its count at +23, Speed (+19, 1–100), Smoothness (+21, 0–100), Delay after (+25) and
+	// before (+27) sequence (1–100), and Fade / Random colour / reverse (+2 0x04 / 0x08 / 0x02).
+	"sequence": {
+		Colours: []EffectColour{
+			{"background", "Background", 0, "#0f0f0f"},
+		},
+		ColourList: &EffectColourList{Label: "Colours", Max: 5, Slot: 1, CountOff: 23, Default: []string{"#ff0000", "#0000ff"}},
+		Settings: []EffectSetting{
+			{"speed", "Speed", 19, 1, 100, 25},
+			{"smoothness", "Smoothness", 21, 0, 100, 30},
+			{"delay_after", "Delay after sequence", 25, 1, 100, 10},
+			{"delay_before", "Delay before sequence", 27, 1, 100, 5},
+		},
+		Switches: []EffectSwitch{
+			{"fade", "Fade", 0x04, false},
+			{"random", "Random color", 0x08, false},
+		},
+		ReverseBit: 0x02,
+		DataSource: true,
+		Controls:   [2]string{"speed", "brightness"},
+	},
 	"swipingrainbow": {
 		Colours: []EffectColour{
 			{"point", "Point colour", 0, "#ffffff"},

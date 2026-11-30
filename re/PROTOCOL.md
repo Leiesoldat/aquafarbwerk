@@ -369,3 +369,20 @@ A capture of Colour sequence on the pump ring (21 writes, every CRC valid,
 | +43.. | the colour list from slot 0 (room for 6) | red, yellow |
 
 Removing a colour only lowers the count; the dropped slot keeps its colour.
+
+### Sequence settings (decoded 2026-11-30)
+
+A capture of Sequence on the pump ring (29 writes, every CRC valid,
+`internal/aqua/testdata/d5_sequence_params.txt`):
+
+| Block offset | Field | Default |
+|---|---|---|
+| +1 | 0x40 / 0x80: speed / brightness by data source | off |
+| +2 | 0x02 reverse direction, 0x04 Fade, 0x08 Random colour | off |
+| +19..20 | speed, 1–100 | 25 |
+| +21..22 | smoothness, 0–100 | 30 |
+| +23..24 | number of colours in the list | 2 |
+| +25..26 | delay after sequence, 1–100 | 10 |
+| +27..28 | delay before sequence, 1–100 | 5 |
+| +43..46 | background colour (slot 0) | #0f0f0f |
+| +47.. | the colour list from slot 1 (room for 5) | red, blue |

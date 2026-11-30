@@ -596,6 +596,49 @@ func TestD5ColorSequenceParams(t *testing.T) {
 	}
 }
 
+// Sequence's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
+// before: the second colour changed, a red colour added and removed, Fade, Random colour and
+// Reverse direction on and off, then Speed, Smoothness, Delay after and Delay before sequence.
+func TestD5SequenceParams(t *testing.T) {
+	blocks := loadBlocks(t, "d5_sequence_params.txt")
+	def := EffectDefs["sequence"]
+	const r, v2 = "#ff0000", "#8c12ff"
+	v := func(k string, n int) EffectParams { return EffectParams{Values: map[string]int{k: n}} }
+	sw := func(k string, on bool) EffectParams { return EffectParams{Switches: map[string]bool{k: on}} }
+	steps := []EffectParams{{ColourList: []string{r, v2}}, {ColourList: []string{r, v2, r}}, {ColourList: []string{r, v2}},
+		sw("fade", true), sw("fade", false), sw("random", true), sw("random", false), {Reverse: true}, {}}
+	for _, s := range []struct {
+		k  string
+		ns []int
+	}{{"speed", []int{1, 80, 100, 32, 24, 20}}, {"smoothness", []int{0, 68, 100, 30}},
+		{"delay_after", []int{1, 61, 100, 10}}, {"delay_before", []int{1, 66, 100, 4, 5}}} {
+		for _, n := range s.ns {
+			steps = append(steps, v(s.k, n))
+		}
+	}
+	if len(blocks) != len(steps)+1 {
+		t.Fatalf("%d blocks for %d steps", len(blocks), len(steps))
+	}
+	for i, p := range steps {
+		if pr := p.ProblemFor("sequence"); pr != "" {
+			t.Fatalf("write %d: %s", i+1, pr)
+		}
+		got := append([]byte(nil), blocks[i]...)
+		d5ApplyParams(got, def, p, D5NextSources[0])
+		if string(got) != string(blocks[i+1]) {
+			t.Errorf("write %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
+		}
+	}
+	// aquasuite's defaults: background #0f0f0f, red and blue, switches off.
+	b, _ := hex.DecodeString(lsEffectBlocks["sequence"])
+	if int(get16(b, def.ColourList.CountOff)) != len(def.ColourList.Default) || b[fxOffDir] != 0 {
+		t.Error("default colours or switches")
+	}
+	if (EffectParams{ColourList: make([]string, 6)}).ProblemFor("sequence") == "" {
+		t.Error("6 colours accepted (5 fit after the background)")
+	}
+}
+
 // Blinking's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
 // before: the two data-source switches on and off, then (after the source was removed, write
 // 5, which aquapx doesn't do) the background colour, the colour list grown to 4 and shrunk to 2
