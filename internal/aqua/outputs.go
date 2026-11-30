@@ -30,13 +30,24 @@ type EffectParams struct {
 	// Next's water temperature) from 0 % at [0] to 100 % at [1], in its units (°C). nil: off.
 	SpeedBy      *[2]int `json:"speed_by,omitempty"`
 	BrightnessBy *[2]int `json:"brightness_by,omitempty"`
+	// Rising / Falling: aquasuite's Attenuation ("filtering of fluctuating values") for rising
+	// and falling source values, 1-100 (defaults 10 and 15). For modes that follow a data source.
+	Rising  *int `json:"rising,omitempty"`
+	Falling *int `json:"falling,omitempty"`
 }
 
 // effectParamModes are the effects whose EffectParams are decoded.
 var effectParamModes = map[string]bool{"rainbow": true}
 
-// EffectHasParams reports whether mode's EffectParams can be set.
+// EffectHasParams reports whether mode's EffectParams can be set (all of them).
 func EffectHasParams(mode string) bool { return effectParamModes[mode] }
+
+// EffectHasAttenuation reports whether mode follows a data source, so its Attenuation
+// (EffectParams.Rising / Falling) applies: the effects with settings, and the sensor modes
+// ("<source>-<kind>").
+func EffectHasAttenuation(mode string) bool {
+	return effectParamModes[mode] || strings.Contains(mode, "-") && !strings.HasPrefix(mode, "blend-")
+}
 
 // Problem describes what is wrong with p ("" if nothing).
 func (p EffectParams) Problem() string {
@@ -46,6 +57,14 @@ func (p EffectParams) Problem() string {
 	}{{"speed", p.Speed}, {"colour_range", p.ColourRange}} {
 		if v.v != nil && (*v.v < 0 || *v.v > 100) {
 			return fmt.Sprintf("%s %d (0-100)", v.name, *v.v)
+		}
+	}
+	for _, v := range []struct {
+		name string
+		v    *int
+	}{{"rising", p.Rising}, {"falling", p.Falling}} {
+		if v.v != nil && (*v.v < 1 || *v.v > 100) {
+			return fmt.Sprintf("%s %d (1-100)", v.name, *v.v)
 		}
 	}
 	for _, r := range []struct {
@@ -88,6 +107,8 @@ type OutputMode struct {
 	Desc string `json:"desc,omitempty"`
 	// Params: the mode's EffectParams can be set (OutputLighting.Effect).
 	Params bool `json:"params,omitempty"`
+	// Attenuation: the mode follows a data source, so EffectParams' Rising / Falling apply.
+	Attenuation bool `json:"attenuation,omitempty"`
 }
 
 // Outputs lists every lighting output aquapx drives.
@@ -109,6 +130,7 @@ func Outputs() []OutputInfo {
 		if outs[k].Key == "d5pump" || outs[k].Key == "d5rgbpx" {
 			for i := range outs[k].Modes {
 				outs[k].Modes[i].Params = EffectHasParams(outs[k].Modes[i].Name)
+				outs[k].Modes[i].Attenuation = EffectHasAttenuation(outs[k].Modes[i].Name)
 			}
 		}
 	}

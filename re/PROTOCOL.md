@@ -259,6 +259,7 @@ valid, only the effect block [663:730) changing; `internal/aqua/testdata/d5_rain
 | +1 | 0x40 = control speed by data source, 0x80 = control brightness by data source |
 | +2 | 0x02 = reverse direction |
 | +3..4 | data source (0x0000 = water temperature) |
+| +5 / +6 | Attenuation ("filtering of fluctuating values"): rising / falling values, 1–100 (defaults 10 / 15 in every effect block but Sound bars) |
 | +7..10 | speed-by-source range: from / to, u16 BE, °C (0 % / 100 % speed) |
 | +13..16 | brightness-by-source range, same format |
 | +19..20 | speed, u16 BE 0–100 (shown in aquasuite only while not by data source) |
@@ -266,5 +267,6 @@ valid, only the effect block [663:730) changing; `internal/aqua/testdata/d5_rain
 
 The capture showed the two ranges are separate: each belongs to one of the two switches. For
 Single colour the switches are brightness and saturation, for Bar graph the first is rotation.
-aquasuite's "Attenuation" (collapsed in the capture) wasn't changed. The RGBpx LED's block has
-the same layout; its settings are untested.
+Attenuation came from a second capture stepping its two sliders (20 writes, every CRC valid,
+`internal/aqua/testdata/d5_attenuation.txt`). The RGBpx LED's block has the same layout; its
+settings are untested.

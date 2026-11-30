@@ -136,6 +136,8 @@ var (
 // graph: rotation) and 0x80 uses +13..16 (Rotating rainbow: brightness; Single colour:
 // saturation). The source is +3..4.
 const (
+	fxOffRising    = 5 // attenuation of rising source values, 1-100
+	fxOffFalling   = 6 // attenuation of falling source values, 1-100
 	fxOffDir       = 2 // flags: fxReverse = reverse direction
 	fxReverse      = 0x02
 	fxOffSpeed     = 19 // effect speed, u16 BE, 0-100
@@ -143,9 +145,22 @@ const (
 	fxCtl1, fxCtl2 = 0x40, 0x80
 )
 
+// d5ApplyAttenuation writes the Attenuation settings (decoded 2026-11-30 from an aquasuite
+// capture stepping both sliders: +5 rising, +6 falling; every effect block has them, 10 and
+// 15 by default).
+func d5ApplyAttenuation(blk []byte, p EffectParams) {
+	if p.Rising != nil {
+		blk[fxOffRising] = byte(*p.Rising)
+	}
+	if p.Falling != nil {
+		blk[fxOffFalling] = byte(*p.Falling)
+	}
+}
+
 // d5ApplyParams writes effect settings into an effect block; src is the data source the
 // "by data source" controls follow.
 func d5ApplyParams(blk []byte, p EffectParams, src DataSource) {
+	d5ApplyAttenuation(blk, p)
 	if p.Speed != nil {
 		put16(blk, fxOffSpeed, uint16(*p.Speed))
 	}
@@ -174,9 +189,10 @@ func d5ApplyParams(blk []byte, p EffectParams, src DataSource) {
 	blk[dsOffFlags] = flags
 }
 
-// SetEffectParams writes the current effect's settings on the pump ring (strip=false) or the
-// RGBpx LED output. The effect must be one EffectHasParams lists.
-func (d *D5Next) SetEffectParams(strip bool, p EffectParams) error {
+// SetEffectParams writes the settings of mode (just applied) on the pump ring (strip=false) or
+// the RGBpx LED output: all of them for modes EffectHasParams lists, only Attenuation for
+// the sensor modes (which keep their own data-source switches and range).
+func (d *D5Next) SetEffectParams(strip bool, mode string, p EffectParams) error {
 	if pr := p.Problem(); pr != "" {
 		return fmt.Errorf("bad effect settings: %s", pr)
 	}
@@ -191,10 +207,21 @@ func (d *D5Next) SetEffectParams(strip bool, p EffectParams) error {
 		return err
 	}
 	blk := cfg[ch.blockStart : ch.blockStart+d5BlockLen]
-	if name := d5EffectName(blk[0]); !EffectHasParams(name) {
-		return fmt.Errorf("the %s's effect (%q) has no settings aquapx can set", ch.name, name)
+	effect := mode
+	if m, ok := ch.dsModes[mode]; ok {
+		effect = m.kind.effect
 	}
-	d5ApplyParams(blk, p, D5NextSources[0])
+	if name := d5EffectName(blk[0]); name != effect {
+		return fmt.Errorf("the %s shows %q, not %q", ch.name, name, mode)
+	}
+	switch {
+	case EffectHasParams(mode):
+		d5ApplyParams(blk, p, D5NextSources[0])
+	case EffectHasAttenuation(mode):
+		d5ApplyAttenuation(blk, p)
+	default:
+		return fmt.Errorf("%q has no settings aquapx can set", mode)
+	}
 	return d.writeConfig(cfg)
 }
 

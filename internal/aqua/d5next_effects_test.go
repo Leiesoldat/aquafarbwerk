@@ -285,3 +285,60 @@ func TestD5RainbowParams(t *testing.T) {
 		t.Error("fixture isn't Rotating rainbow")
 	}
 }
+
+// Attenuation (capture of 2026-11-30, pump ring): rising values 1/16/21/40/60/80/100/51/50/1,
+// then falling values 21/20/39/40/60/80/100/50/1; each write reproduced from the one before.
+func TestD5Attenuation(t *testing.T) {
+	f, err := os.Open("testdata/d5_attenuation.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var blocks [][]byte
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := sc.Text()
+		if strings.HasPrefix(line, "#") || line == "" {
+			continue
+		}
+		_, h, _ := strings.Cut(line, " ")
+		b, err := hex.DecodeString(h)
+		if err != nil || len(b) != d5BlockLen {
+			t.Fatalf("bad fixture line %q", line)
+		}
+		blocks = append(blocks, b)
+	}
+	ip := func(v int) *int { return &v }
+	var steps []EffectParams
+	for _, v := range []int{1, 16, 21, 40, 60, 80, 100, 51, 50, 1} {
+		steps = append(steps, EffectParams{Rising: ip(v)})
+	}
+	for _, v := range []int{21, 20, 39, 40, 60, 80, 100, 50, 1} {
+		steps = append(steps, EffectParams{Falling: ip(v)})
+	}
+	if len(blocks) != len(steps)+1 {
+		t.Fatalf("%d blocks for %d steps", len(blocks), len(steps))
+	}
+	for i, p := range steps {
+		got := append([]byte(nil), blocks[i]...)
+		d5ApplyAttenuation(got, p)
+		if string(got) != string(blocks[i+1]) {
+			t.Errorf("step %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
+		}
+	}
+	// Every captured effect block starts with aquasuite's defaults, 10 and 15 (not the sound
+	// and AMBIENTpx effects: Sound bars has 1/1 there, likely its own settings).
+	for _, name := range D5NextEffects() {
+		if d5HostDriven[name] {
+			continue
+		}
+		h, _ := d5EffectBlock(name)
+		b, _ := hex.DecodeString(h)
+		if b[fxOffRising] != 10 || b[fxOffFalling] != 15 {
+			t.Errorf("%s: attenuation %d/%d", name, b[fxOffRising], b[fxOffFalling])
+		}
+	}
+	if (EffectParams{Rising: ip(0)}).Problem() == "" || (EffectParams{Falling: ip(101)}).Problem() == "" {
+		t.Error("out-of-range attenuation accepted")
+	}
+}

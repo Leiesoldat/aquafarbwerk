@@ -207,7 +207,8 @@ private:
                     modes.push_back({m.value(QStringLiteral("name")).toString(), m.value(QStringLiteral("label")).toString(),
                                      m.value(QStringLiteral("min")).toInt(), m.value(QStringLiteral("max")).toInt(),
                                      m.value(QStringLiteral("kind")).toString(), m.value(QStringLiteral("source")).toString(),
-                                     m.value(QStringLiteral("desc")).toString(), m.value(QStringLiteral("params")).toBool()});
+                                     m.value(QStringLiteral("desc")).toString(), m.value(QStringLiteral("params")).toBool(),
+                                     m.value(QStringLiteral("attenuation")).toBool()});
                 }
                 return modes;
             };

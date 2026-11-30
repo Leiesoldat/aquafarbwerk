@@ -68,12 +68,12 @@ func (s *Server) applyPageLighting(key string, l aqua.OutputLighting) error {
 	}
 	// The effect's own settings (speed, colour range, ...) go in a second write: CoolerControl's
 	// lighting request has no room for them, and selecting the effect resets them.
-	if l.Effect != nil && aqua.EffectHasParams(l.Mode) && (key == "d5pump" || key == "d5rgbpx") {
+	if l.Effect != nil && aqua.EffectHasAttenuation(l.Mode) && (key == "d5pump" || key == "d5rgbpx") {
 		d := s.getDev()
 		if d == nil {
 			return fmt.Errorf("D5 Next not connected")
 		}
-		return d.SetEffectParams(key == "d5rgbpx", *l.Effect)
+		return d.SetEffectParams(key == "d5rgbpx", l.Mode, *l.Effect)
 	}
 	return nil
 }

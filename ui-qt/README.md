@@ -34,7 +34,8 @@ and AMBIENTpx effects are listed greyed out: they need data aquasuite streams fr
 
 For Rotating rainbow, the pump ring and RGBpx LED tabs also set the effect's speed (or speed
 by water temperature), brightness by water temperature, colour range and direction, like
-aquasuite. Other effects keep aquasuite's settings until theirs are decoded.
+aquasuite. Modes that follow a sensor (Rotating rainbow, and the water temperature modes)
+also have aquasuite's Attenuation: how strongly rising and falling readings are smoothed. Other effects keep aquasuite's settings until theirs are decoded.
 
 Farbwerk tabs also set the controller source low-pass filter, refresh speed (1-20), optimised
 colours, and the fading effect's speed (1-20) and brightness curve (drag its six middle points);

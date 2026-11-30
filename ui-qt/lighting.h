@@ -34,6 +34,7 @@
 #include <QVBoxLayout>
 
 #include <map>
+#include <tuple>
 
 
 struct ModeInfo {
@@ -42,7 +43,8 @@ struct ModeInfo {
     QString kind;   // "blend", "sensor", "temp" or "" (no range)
     QString source; // the reading it follows (a readings key)
     QString desc;   // one-line description for the mode picker
-    bool params = false; // its effect settings (speed, colour range, ...) can be set
+    bool params = false;      // its effect settings (speed, colour range, ...) can be set
+    bool attenuation = false; // it follows a data source, so Attenuation can be set
 };
 
 // A range for one kind of mode, as shown and as loaded.
@@ -488,11 +490,11 @@ public:
             if (stripsOn_ && !stripsOn_->isChecked())
                 l.insert(QStringLiteral("off"), true);
             const ModeInfo *cm = currentMode();
-            if (effectBox_ && hasEffect_ && cm && cm->params) {
+            if (effectBox_ && hasEffect_ && cm && (cm->params || cm->attenuation)) {
                 for (const BySource *by : {&speedBy_, &brightBy_})
-                    if (by->on->isChecked() && by->to->value() <= by->from->value())
+                    if (cm->params && by->on->isChecked() && by->to->value() <= by->from->value())
                         bad << QStringLiteral("%1: the data source range's 100 % must be above its 0 %").arg(title());
-                l.insert(QStringLiteral("effect"), effectJson());
+                l.insert(QStringLiteral("effect"), effectJson(cm->params));
             }
             lighting.insert(key_, l);
         } else {
@@ -715,7 +717,42 @@ private:
         bySource(QStringLiteral("speed"), speedBy_);
         bySource(QStringLiteral("brightness"), brightBy_);
         speedLabel_ = new QLabel(QStringLiteral("Speed"));
+        // Attenuation (aquasuite's "Filtering of fluctuating values"), folded like aquasuite's.
+        attToggle_ = new QToolButton;
+        attToggle_->setText(QStringLiteral("Attenuation"));
+        attToggle_->setCheckable(true);
+        attToggle_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        attToggle_->setArrowType(Qt::RightArrow);
+        attToggle_->setAutoRaise(true);
+        attBox_ = new QWidget;
+        auto *ag = new QGridLayout(attBox_);
+        ag->setContentsMargins(24, 0, 0, 0);
+        ag->addWidget(new QLabel(QStringLiteral("Filtering of fluctuating values")), 0, 0, 1, 3);
+        rising_ = new QSlider(Qt::Horizontal);
+        falling_ = new QSlider(Qt::Horizontal);
+        risingValue_ = new QLabel;
+        fallingValue_ = new QLabel;
+        int ar = 1;
+        for (auto [sl, label, value] : {std::tuple{rising_, QStringLiteral("Rising values"), risingValue_},
+                                        std::tuple{falling_, QStringLiteral("Falling values"), fallingValue_}}) {
+            sl->setRange(1, 100);
+            sl->setTickPosition(QSlider::TicksBelow);
+            sl->setTickInterval(5);
+            value->setMinimumWidth(QFontMetrics(value->font()).horizontalAdvance(QStringLiteral("100")) + 4);
+            ag->addWidget(new QLabel(label), ar, 0);
+            ag->addWidget(sl, ar, 1);
+            ag->addWidget(value, ar++, 2);
+            connect(sl, &QSlider::valueChanged, this, [this] { effectEdited(); });
+        }
+        ag->setColumnStretch(1, 1);
+        attBox_->hide();
+        connect(attToggle_, &QToolButton::toggled, this, [this](bool open) {
+            attToggle_->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
+            attBox_->setVisible(open);
+        });
         int r = 0;
+        grid->addWidget(attToggle_, r++, 0, 1, 3, Qt::AlignLeft);
+        grid->addWidget(attBox_, r++, 0, 1, 3);
         grid->addWidget(speedBy_.on, r++, 0, 1, 3);
         grid->addWidget(speedBy_.row, r++, 0, 1, 3);
         grid->addWidget(speedLabel_, r, 0);
@@ -723,7 +760,8 @@ private:
         grid->addWidget(speedValue_, r++, 2);
         grid->addWidget(brightBy_.on, r++, 0, 1, 3);
         grid->addWidget(brightBy_.row, r++, 0, 1, 3);
-        grid->addWidget(new QLabel(QStringLiteral("Colour range")), r, 0);
+        rangeLabel_ = new QLabel(QStringLiteral("Colour range"));
+        grid->addWidget(rangeLabel_, r, 0);
         grid->addWidget(colourRange_, r, 1);
         grid->addWidget(rangeValue_, r++, 2);
         grid->addWidget(reverse_, r++, 0, 1, 3);
@@ -747,8 +785,10 @@ private:
         if (!effectBox_)
             return;
         const QSignalBlocker b1(speed_), b2(colourRange_), b3(reverse_), b4(speedBy_.on), b5(speedBy_.from),
-            b6(speedBy_.to), b7(brightBy_.on), b8(brightBy_.from), b9(brightBy_.to);
+            b6(speedBy_.to), b7(brightBy_.on), b8(brightBy_.from), b9(brightBy_.to), b10(rising_), b11(falling_);
         speed_->setValue(e.value(QStringLiteral("speed")).toInt(50));
+        rising_->setValue(e.value(QStringLiteral("rising")).toInt(10)); // aquasuite's defaults
+        falling_->setValue(e.value(QStringLiteral("falling")).toInt(15));
         colourRange_->setValue(e.value(QStringLiteral("colour_range")).toInt(100));
         reverse_->setChecked(e.value(QStringLiteral("reverse")).toBool());
         auto load = [&](const QString &k, BySource &b) {
@@ -763,10 +803,15 @@ private:
         fitEffect();
     }
 
-    // effectJson is the effect settings as shown, for "effect" in the output's lighting.
-    QJsonObject effectJson() const
+    // effectJson is the effect settings as shown, for "effect" in the output's lighting: all of
+    // them for modes with settings, Attenuation only for the sensor modes.
+    QJsonObject effectJson(bool all) const
     {
-        QJsonObject e{{QStringLiteral("speed"), speed_->value()}, {QStringLiteral("colour_range"), colourRange_->value()}};
+        QJsonObject e{{QStringLiteral("rising"), rising_->value()}, {QStringLiteral("falling"), falling_->value()}};
+        if (!all)
+            return e;
+        e.insert(QStringLiteral("speed"), speed_->value());
+        e.insert(QStringLiteral("colour_range"), colourRange_->value());
         if (reverse_->isChecked())
             e.insert(QStringLiteral("reverse"), true);
         if (speedBy_.on->isChecked())
@@ -791,14 +836,18 @@ private:
             return;
         const ModeInfo *m = currentMode();
         const bool params = m && m->params;
-        effectBox_->setVisible(params);
+        effectBox_->setVisible(params || (m && m->attenuation));
+        for (QWidget *w : std::initializer_list<QWidget *>{speedBy_.on, brightBy_.on, colourRange_, rangeValue_, rangeLabel_, reverse_})
+            w->setVisible(params);
+        risingValue_->setText(QString::number(rising_->value()));
+        fallingValue_->setText(QString::number(falling_->value()));
         effectNote_->setVisible(m && m->kind.isEmpty() && !params && m->name != QLatin1String("off") &&
                                 m->name != QLatin1String("static") && m->name != QLatin1String("status"));
         effectBox_->setEnabled(own_->isChecked());
         for (QWidget *w : std::initializer_list<QWidget *>{speedLabel_, speed_, speedValue_})
-            w->setVisible(!speedBy_.on->isChecked());
-        speedBy_.row->setVisible(speedBy_.on->isChecked());
-        brightBy_.row->setVisible(brightBy_.on->isChecked());
+            w->setVisible(params && !speedBy_.on->isChecked());
+        speedBy_.row->setVisible(params && speedBy_.on->isChecked());
+        brightBy_.row->setVisible(params && brightBy_.on->isChecked());
         speedValue_->setText(QString::number(speed_->value()));
         rangeValue_->setText(QString::number(colourRange_->value()));
         const QJsonObject w = readings_.value(QStringLiteral("water")).toObject();
@@ -1253,7 +1302,11 @@ private:
     static constexpr int kStripLeds = 30;
     QSlider *speed_ = nullptr, *colourRange_ = nullptr, *brightSlider_ = nullptr;
     QWidget *effectBox_ = nullptr;
-    QLabel *effectNote_ = nullptr, *speedLabel_ = nullptr, *speedValue_ = nullptr, *rangeValue_ = nullptr;
+    QLabel *effectNote_ = nullptr, *speedLabel_ = nullptr, *speedValue_ = nullptr, *rangeValue_ = nullptr,
+           *rangeLabel_ = nullptr, *risingValue_ = nullptr, *fallingValue_ = nullptr;
+    QSlider *rising_ = nullptr, *falling_ = nullptr;
+    QToolButton *attToggle_ = nullptr;
+    QWidget *attBox_ = nullptr;
     BySource speedBy_, brightBy_;
     bool hasEffect_ = false; // effect settings were loaded or edited here (else aquasuite's are kept)
     ToggleSwitch *reverse_ = nullptr, *stripsOn_ = nullptr;
