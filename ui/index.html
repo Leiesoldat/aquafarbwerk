@@ -34,7 +34,7 @@
   details.card:not([open]) { padding-top: .75rem; padding-bottom: .75rem; }
   details.sub summary { color: rgb(var(--muted)); }
   .bar.top { margin: .25rem 0 .5rem; }
-  /* Pill toggle for on/off options (Fading, and later Optimised colours). */
+  /* Pill toggle for on/off options (Fading, Optimised colours). */
   input.pill { appearance: none; width: 2.4rem; height: 1.3rem; border-radius: 1rem; position: relative;
                background: rgb(var(--border)); cursor: pointer; transition: background .15s; vertical-align: middle; }
   input.pill::after { content: ""; position: absolute; top: .15rem; left: .15rem; width: 1rem; height: 1rem;
@@ -148,6 +148,13 @@ settings here.</p>
     <table>
       <thead><tr><th>Output</th><th>From</th><th>To</th><th>Unit</th><th>Strip type</th><th>Fading</th></tr></thead>
       <tbody id="farbwerk"></tbody>
+    </table>
+    <p class="note" style="margin-top: .75rem">aquasuite's refresh speed, controller source low-pass
+    filter and optimised colours (for Aqua Computer LED strips). "Unknown" is a value aquasuite
+    set that aquapx can't show; it's kept unless you change it.</p>
+    <table>
+      <thead><tr><th>Output</th><th>Refresh speed</th><th>Low-pass filter</th><th>Optimised colours</th></tr></thead>
+      <tbody id="farbwerk-more"></tbody>
     </table>
   </details>
 
@@ -353,6 +360,7 @@ function renderLighting() {
 
 function render() {
   renderLighting();
+  document.getElementById('farbwerk-more').textContent = '';
   for (const section of Object.keys(ROWS)) {
     const body = document.getElementById(section);
     body.textContent = '';
@@ -387,7 +395,7 @@ function render() {
       }
       tr.appendChild(last);
       if (section === 'farbwerk') {
-        // Strip type and fading (settings "farbwerk_options").
+        // Strip type and fading (settings "farbwerk_options"); the rest goes in the second table.
         const o = (config.farbwerk_options || {})[key] || {};
         const strip = document.createElement('select');
         strip.dataset.opt = 'strip';
@@ -412,11 +420,59 @@ function render() {
         const c2 = document.createElement('td');
         c2.appendChild(fade);
         tr.append(c1, c2);
+        document.getElementById('farbwerk-more').appendChild(farbwerkMoreRow(key, label, o));
       }
       body.appendChild(tr);
     }
   }
   document.querySelectorAll('input').forEach(el => el.addEventListener('input', () => status('Unsaved changes')));
+}
+
+// farbwerkMoreRow is a Farbwerk output's row of refresh speed, low-pass filter and optimised
+// colours. A value the plugin couldn't read is shown as unknown and not sent unless changed.
+function farbwerkMoreRow(key, label, o) {
+  const tr = document.createElement('tr');
+  const name = document.createElement('td');
+  name.textContent = label;
+  const refresh = document.createElement('select');
+  refresh.dataset.opt = 'refresh';
+  refresh.dataset.key = key;
+  const speeds = [1, 5, 10, 15, 20];
+  if (!speeds.includes(o.refresh)) speeds.unshift('');
+  for (const v of speeds) {
+    const opt = document.createElement('option');
+    opt.value = String(v);
+    opt.textContent = v === '' ? 'Unknown' : String(v);
+    refresh.appendChild(opt);
+  }
+  refresh.value = speeds.includes(o.refresh) ? String(o.refresh) : '';
+  refresh.addEventListener('change', () => status('Unsaved changes'));
+  const filter = document.createElement('input');
+  filter.type = 'number';
+  filter.min = '0';
+  filter.max = '255';
+  filter.step = '1';
+  filter.placeholder = 'Unknown';
+  filter.dataset.opt = 'filter';
+  filter.dataset.key = key;
+  filter.value = Number.isInteger(o.filter) ? String(o.filter) : '';
+  const optim = document.createElement('input');
+  optim.type = 'checkbox';
+  optim.className = 'pill';
+  optim.dataset.opt = 'optimised';
+  optim.dataset.key = key;
+  optim.checked = o.optimised === true;
+  optim.dataset.known = typeof o.optimised === 'boolean' ? '1' : '';
+  optim.title = typeof o.optimised === 'boolean' ? 'Optimised colours' : 'Unknown: kept unless you switch it';
+  optim.addEventListener('change', () => { optim.dataset.known = '1'; optim.title = 'Optimised colours'; });
+  const cells = [name, refresh, filter, optim].map((el, i) => {
+    if (i === 0) return el;
+    const td = document.createElement('td');
+    td.appendChild(el);
+    return td;
+  });
+  tr.append(...cells);
+  return tr;
 }
 
 // The settings window opens on the desktop of the computer the plugin runs on, so the button
@@ -441,11 +497,27 @@ function collect() {
     document.querySelectorAll('select[data-opt="strip"]').forEach(sel => {
       const key = sel.dataset.key;
       const fade = document.querySelector(`input[data-opt="fading"][data-key="${key}"]`);
-      out.farbwerk_options[key] = { strip: sel.value, fading: !!(fade && fade.checked) };
+      const o = { strip: sel.value, fading: !!(fade && fade.checked) };
+      const refresh = document.querySelector(`select[data-opt="refresh"][data-key="${key}"]`);
+      if (refresh && refresh.value !== '') o.refresh = Number(refresh.value);
+      const optim = document.querySelector(`input[data-opt="optimised"][data-key="${key}"]`);
+      if (optim && optim.dataset.known) o.optimised = optim.checked;
+      out.farbwerk_options[key] = o;
     });
   }
   let ok = true;
   document.querySelectorAll('input').forEach(el => el.classList.remove('bad'));
+  document.querySelectorAll('input[data-opt="filter"]').forEach(el => {
+    const raw = el.value.trim();
+    if (raw === '' || !out.farbwerk_options || !out.farbwerk_options[el.dataset.key]) return;
+    const v = Number(raw);
+    if (!Number.isInteger(v) || v < 0 || v > 255) {
+      el.classList.add('bad');
+      ok = false;
+      return;
+    }
+    out.farbwerk_options[el.dataset.key].filter = v;
+  });
   for (const section of Object.keys(ROWS)) {
     for (const [key] of ROWS[section]) {
       const els = [0, 1].map(end =>

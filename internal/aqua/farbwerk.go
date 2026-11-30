@@ -46,11 +46,18 @@ const (
 
 	// Offsets within an output block.
 	fwOffMode     = 0  // low 7 bits: mode (FarbwerkModes); bit 7: fading effect
+	fwOffRefresh  = 2  // refresh speed, with fwOffRefresh2 (see FarbwerkRefreshSpeeds)
+	fwOffFilter   = 3  // controller source low-pass filter, the value aquasuite shows
 	fwOffFromTemp = 4  // gradient from, °C x 100, u16 BE
 	fwOffToTemp   = 6  // gradient to, °C x 100, u16 BE
 	fwOffColor1   = 8  // colour 1 (cold end): hue, sat, val, each u16 BE 0..4095
 	fwOffColor2   = 14 // colour 2 (hot end), same format
+	fwOffOptim    = 21 // optimised colours: u16 BE, fwOptimOn or fwOptimOff
 	fwOffStrip    = 23 // strip type (0 = 12V Green/Red/Blue, 1 = 12V Blue/Red/Green)
+	fwOffRefresh2 = 41 // second refresh speed byte
+
+	fwOptimOn  = 0x6487
+	fwOptimOff = 0xffff
 
 	fwFadeBit = 0x80
 	fwScale   = 4095 // colour component full scale
@@ -90,7 +97,12 @@ var fwSaveReport = []byte{0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 
 const (
 	FwModeSensor1   = 0x00 // physical temperature sensors 1-4: 0x00-0x03
 	FwModeSoftware1 = 0x04 // software sensors 1-4: 0x04-0x07
+	FwModePreset    = 0x08 // colour preset
+	FwModeExternal  = 0x09 // external controller source (aquabus, Bluetooth, USB)
 	FwModeRotating  = 0x0a // rotating colour change
+	FwModeSector    = 0x0b // rotating colour change within sector
+	FwModeSound     = 0x0c // sound controlled
+	FwModeAmbient   = 0x0d // AMBIENTpx
 )
 
 // fwDevice is the part of a HID handle the Farbwerk code uses (*ghid.Device; a fake in tests).
@@ -331,8 +343,8 @@ func fwSetMode(cfg []byte, n int, mode byte) error {
 //   - a temperature mode (see FarbwerkLightingModes): the mode, with colours c1 (cold end)
 //     and c2 (hot end); c2 defaults to c1
 //
-// Strip type, fading, optimised colours, refresh speed and low-pass filter are left as
-// aquasuite set them, and so is the gradient range unless it is empty (fwEnsureRange).
+// Strip type, fading, optimised colours, refresh speed and low-pass filter are left as they
+// are (SetOptions sets them), and so is the gradient range unless it is empty (fwEnsureRange).
 func fwApply(cfg []byte, n int, mode string, c1, c2 *[3]byte) error {
 	o, err := fwBlock(n)
 	if err != nil {
@@ -436,6 +448,56 @@ type FarbwerkOutput struct {
 	FromC, ToC     float64
 	Color1, Color2 [3]uint16 // hue, sat, val on 0..4095
 	StripType      byte
+	RefreshRaw     [2]byte // block +2 and +41; Refresh maps them to aquasuite's setting
+	Filter         byte    // controller source low-pass filter
+	OptimisedRaw   uint16  // fwOptimOn or fwOptimOff; Optimised reads it
+}
+
+// Refresh is the output's refresh speed as aquasuite shows it (a FarbwerkRefreshSpeeds key),
+// or 0 if the device holds a value aquapx can't map.
+func (o FarbwerkOutput) Refresh() int {
+	for k, v := range FarbwerkRefreshSpeeds {
+		if v == o.RefreshRaw {
+			return k
+		}
+	}
+	return 0
+}
+
+// Optimised reports the output's "optimized colors" setting, and whether the device's value
+// is one aquapx knows.
+func (o FarbwerkOutput) Optimised() (on, known bool) {
+	switch o.OptimisedRaw {
+	case fwOptimOn:
+		return true, true
+	case fwOptimOff:
+		return false, true
+	}
+	return false, false
+}
+
+// Options returns the output's FarbwerkOutputOptions (unknown values are nil).
+func (o FarbwerkOutput) Options() FarbwerkOutputOptions {
+	opts := FarbwerkOutputOptions{Strip: FarbwerkStripKey(o.StripType), Fading: o.Fading}
+	if r := o.Refresh(); r != 0 {
+		opts.Refresh = &r
+	}
+	f := int(o.Filter)
+	opts.Filter = &f
+	if on, ok := o.Optimised(); ok {
+		opts.Optimised = &on
+	}
+	return opts
+}
+
+// FarbwerkRefreshSpeeds maps aquasuite's refresh speed setting to the two bytes it writes
+// (block +2 and +41). Only these steps were captured; others are left alone.
+var FarbwerkRefreshSpeeds = map[int][2]byte{
+	1:  {100, 8},
+	5:  {40, 8},
+	10: {14, 8},
+	15: {5, 3},
+	20: {0, 0},
 }
 
 // Read returns all four outputs' settings.
@@ -457,13 +519,16 @@ func (f *Farbwerk) Read() ([fwOutputs]FarbwerkOutput, error) {
 	for n := 1; n <= fwOutputs; n++ {
 		o, _ := fwBlock(n)
 		out[n-1] = FarbwerkOutput{
-			Mode:      cfg[o+fwOffMode] &^ fwFadeBit,
-			Fading:    cfg[o+fwOffMode]&fwFadeBit != 0,
-			FromC:     float64(u16(o+fwOffFromTemp)) / 100,
-			ToC:       float64(u16(o+fwOffToTemp)) / 100,
-			Color1:    [3]uint16{u16(o + fwOffColor1), u16(o + fwOffColor1 + 2), u16(o + fwOffColor1 + 4)},
-			Color2:    [3]uint16{u16(o + fwOffColor2), u16(o + fwOffColor2 + 2), u16(o + fwOffColor2 + 4)},
-			StripType: cfg[o+fwOffStrip],
+			Mode:         cfg[o+fwOffMode] &^ fwFadeBit,
+			Fading:       cfg[o+fwOffMode]&fwFadeBit != 0,
+			FromC:        float64(u16(o+fwOffFromTemp)) / 100,
+			ToC:          float64(u16(o+fwOffToTemp)) / 100,
+			Color1:       [3]uint16{u16(o + fwOffColor1), u16(o + fwOffColor1 + 2), u16(o + fwOffColor1 + 4)},
+			Color2:       [3]uint16{u16(o + fwOffColor2), u16(o + fwOffColor2 + 2), u16(o + fwOffColor2 + 4)},
+			StripType:    cfg[o+fwOffStrip],
+			RefreshRaw:   [2]byte{cfg[o+fwOffRefresh], cfg[o+fwOffRefresh2]},
+			Filter:       cfg[o+fwOffFilter],
+			OptimisedRaw: u16(o + fwOffOptim),
 		}
 	}
 	return out, nil
@@ -476,8 +541,20 @@ func FarbwerkModeName(m byte) string {
 		return fmt.Sprintf("temperature sensor %d", m+1)
 	case m <= 0x07:
 		return fmt.Sprintf("software sensor %d", m-3)
-	case m == FwModeRotating:
+	}
+	switch m {
+	case FwModePreset:
+		return "colour preset"
+	case FwModeExternal:
+		return "external controller source"
+	case FwModeRotating:
 		return "rotating colour change"
+	case FwModeSector:
+		return "rotating colour change within sector"
+	case FwModeSound:
+		return "sound controlled"
+	case FwModeAmbient:
+		return "AMBIENTpx"
 	}
 	return fmt.Sprintf("unknown 0x%02x", m)
 }
@@ -712,6 +789,43 @@ func (f *Farbwerk) SetFading(n int, on bool) error {
 		}
 		return nil
 	})
+}
+
+// SetOptions sets output n's options in one write: strip type and fading, and refresh speed,
+// low-pass filter and optimised colours unless nil.
+func (f *Farbwerk) SetOptions(n int, opts FarbwerkOutputOptions) error {
+	if p := opts.Problem(); p != "" {
+		return fmt.Errorf("Farbwerk output %d: bad option %s", n, p)
+	}
+	return f.fwModify(func(cfg []byte) error { return fwSetOptions(cfg, n, opts) })
+}
+
+func fwSetOptions(cfg []byte, n int, opts FarbwerkOutputOptions) error {
+	o, err := fwBlock(n)
+	if err != nil {
+		return err
+	}
+	cfg[o+fwOffStrip] = FarbwerkStripTypes[opts.Strip]
+	if opts.Fading {
+		cfg[o+fwOffMode] |= fwFadeBit
+	} else {
+		cfg[o+fwOffMode] &^= fwFadeBit
+	}
+	if opts.Refresh != nil {
+		r := FarbwerkRefreshSpeeds[*opts.Refresh]
+		cfg[o+fwOffRefresh], cfg[o+fwOffRefresh2] = r[0], r[1]
+	}
+	if opts.Filter != nil {
+		cfg[o+fwOffFilter] = byte(*opts.Filter)
+	}
+	if opts.Optimised != nil {
+		v := uint16(fwOptimOff)
+		if *opts.Optimised {
+			v = fwOptimOn
+		}
+		cfg[o+fwOffOptim], cfg[o+fwOffOptim+1] = byte(v>>8), byte(v)
+	}
+	return nil
 }
 
 // FarbwerkStripKey is the FarbwerkStripTypes name of a strip type byte ("" if unknown).

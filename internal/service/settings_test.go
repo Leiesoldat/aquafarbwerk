@@ -276,6 +276,45 @@ func TestSyncFarbwerkOptions(t *testing.T) {
 	}
 }
 
+// Options a config.json from before refresh speed, low-pass filter and optimised colours lacks
+// are filled in from the device without a write; a later change is written.
+func TestSyncFarbwerkOptionsNewFields(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(`{"farbwerk_options":{"1":{"strip":"grb","fading":false}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ip := func(v int) *int { return &v }
+	on := true
+	dev := map[string]aqua.FarbwerkOutputOptions{"1": {Strip: "grb", Refresh: ip(10), Filter: ip(16), Optimised: &on}}
+	var sets []aqua.FarbwerkOutputOptions
+	tgt := &optionsTarget{
+		read: func() (map[string]aqua.FarbwerkOutputOptions, error) { return dev, nil },
+		set:  func(k string, o aqua.FarbwerkOutputOptions) error { sets = append(sets, o); return nil },
+	}
+	var known map[string]aqua.FarbwerkOutputOptions
+	retry := map[string]time.Time{}
+	cur, _ := aqua.LoadSettings(path)
+	cur, changed := syncFarbwerkOptions(path, cur, &known, retry, tgt)
+	saved, _ := aqua.LoadSettings(path)
+	if !changed || len(sets) != 0 || !saved.FarbwerkOptions["1"].Equal(dev["1"]) || !cur.FarbwerkOptions["1"].Equal(dev["1"]) {
+		t.Fatalf("fill: changed=%v sets=%v saved=%+v", changed, sets, saved.FarbwerkOptions["1"])
+	}
+	o := cur.FarbwerkOptions["1"]
+	o.Refresh = ip(20)
+	cur.FarbwerkOptions["1"] = o
+	syncFarbwerkOptions(path, cur, &known, retry, tgt)
+	syncFarbwerkOptions(path, cur, &known, retry, tgt)
+	if len(sets) != 1 || *sets[0].Refresh != 20 || *sets[0].Filter != 16 {
+		t.Fatalf("sets = %+v", sets)
+	}
+	o.Refresh = ip(7) // not a captured step: ignored
+	cur.FarbwerkOptions["1"] = o
+	syncFarbwerkOptions(path, cur, &known, retry, tgt)
+	if len(sets) != 1 {
+		t.Fatalf("bad refresh written: %+v", sets)
+	}
+}
+
 // D5 brightness from the settings: owned while set, written only when it differs.
 func TestApplyBrightness(t *testing.T) {
 	cur, owned := 40, false

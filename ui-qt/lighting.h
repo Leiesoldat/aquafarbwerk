@@ -1,11 +1,12 @@
 // The settings window's lighting panel: one per output (D5 Next pump ring and RGBpx LED,
 // LEAKSHIELD, Farbwerk RGB outputs). Mode and colours (colour wheel, RGB, hex, palette,
 // brightness); the mode's range with its live reading (Farbwerk temperature, Blend or on-device
-// sensor range); for Farbwerk outputs strip type and fading.
+// sensor range); for Farbwerk outputs strip type, fading, refresh speed, low-pass filter and
+// optimised colours.
 //
 // Settings keys (see internal/aqua/settings.go): mode and colours are page-set lighting
 // ("lighting"/<key>, applied while "Set here" is on); ranges are "farbwerk"/N, "blend"/<key>
-// and "sensor"/<key>; Farbwerk strip type and fading are "farbwerk_options"/N.
+// and "sensor"/<key>; the Farbwerk output options are "farbwerk_options"/N.
 #pragma once
 
 #include "widgets.h"
@@ -23,6 +24,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QSlider>
+#include <QSpinBox>
 #include <QToolButton>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -30,6 +32,8 @@
 #include <QVBoxLayout>
 
 #include <map>
+
+#include <iterator>
 
 struct ModeInfo {
     QString name, label;
@@ -169,11 +173,21 @@ public:
         if (fw_) {
             fading_ = new ToggleSwitch(QStringLiteral("Fading effect"));
             right->addWidget(fading_);
-            auto *notYet = new QLabel(QStringLiteral("Refresh speed, low-pass filter and optimised colours aren't "
-                                                     "decoded yet, so they keep aquasuite's settings."));
-            notYet->setWordWrap(true);
-            notYet->setForegroundRole(QPalette::PlaceholderText);
-            right->addWidget(notYet);
+            optimised_ = new ToggleSwitch(QStringLiteral("Optimised colours for Aqua Computer LED strip"));
+            right->addWidget(optimised_);
+            refresh_ = new QComboBox;
+            filter_ = new QSpinBox;
+            filter_->setRange(-1, 255); // -1: unknown (left as the Farbwerk has it)
+            filter_->setSpecialValueText(QStringLiteral("Unknown"));
+            filter_->setKeyboardTracking(false);
+            auto *og = new QGridLayout;
+            og->addWidget(new QLabel(QStringLiteral("Refresh speed")), 0, 0);
+            og->addWidget(refresh_, 0, 1);
+            og->addWidget(new QLabel(QStringLiteral("Controller source low-pass filter")), 1, 0);
+            og->addWidget(filter_, 1, 1);
+            og->setColumnStretch(2, 1);
+            right->addLayout(og);
+            setRefreshItems(-1);
         }
         if (!note.isEmpty()) {
             auto *n = new QLabel(note);
@@ -295,6 +309,15 @@ public:
             connect(strip_, &QComboBox::currentIndexChanged, this, [this] { changed(); });
         if (fading_)
             connect(fading_, &QAbstractButton::toggled, this, [this] { changed(); });
+        if (optimised_)
+            connect(optimised_, &QAbstractButton::toggled, this, [this] {
+                optimisedKnown_ = true;
+                changed();
+            });
+        if (refresh_)
+            connect(refresh_, &QComboBox::currentIndexChanged, this, [this] { changed(); });
+        if (filter_)
+            connect(filter_, &QSpinBox::valueChanged, this, [this] { changed(); });
         if (copy)
             connect(copy, &QPushButton::clicked, this, [this] {
                 if (onCopyFrom)
@@ -379,10 +402,14 @@ public:
         }
         if (fw_) {
             const QJsonObject o = settings.value(QStringLiteral("farbwerk_options")).toObject().value(QString::number(fw_)).toObject();
-            const QSignalBlocker b1(strip_), b2(fading_);
+            const QSignalBlocker b1(strip_), b2(fading_), b3(optimised_), b4(refresh_), b5(filter_);
             const int si = strip_->findData(o.value(QStringLiteral("strip")).toString(QStringLiteral("grb")));
             strip_->setCurrentIndex(si >= 0 ? si : 0);
             fading_->setChecked(o.value(QStringLiteral("fading")).toBool());
+            setRefreshItems(o.value(QStringLiteral("refresh")).toInt(-1));
+            filter_->setValue(o.contains(QStringLiteral("filter")) ? o.value(QStringLiteral("filter")).toInt() : -1);
+            optimisedKnown_ = o.value(QStringLiteral("optimised")).isBool();
+            optimised_->setChecked(o.value(QStringLiteral("optimised")).toBool());
             hasOptions_ = settings.value(QStringLiteral("farbwerk_options")).toObject().contains(QString::number(fw_));
         }
         sel_ = 0;
@@ -450,14 +477,21 @@ public:
 
         if (fw_ && hasOptions_) {
             QJsonObject opts = out.value(QStringLiteral("farbwerk_options")).toObject();
-            opts.insert(QString::number(fw_), QJsonObject{{QStringLiteral("strip"), strip_->currentData().toString()},
-                                                          {QStringLiteral("fading"), fading_->isChecked()}});
+            QJsonObject o{{QStringLiteral("strip"), strip_->currentData().toString()},
+                          {QStringLiteral("fading"), fading_->isChecked()}};
+            if (refresh_->currentData().toInt() > 0)
+                o.insert(QStringLiteral("refresh"), refresh_->currentData().toInt());
+            if (filter_->value() >= 0)
+                o.insert(QStringLiteral("filter"), filter_->value());
+            if (optimisedKnown_)
+                o.insert(QStringLiteral("optimised"), optimised_->isChecked());
+            opts.insert(QString::number(fw_), o);
             out.insert(QStringLiteral("farbwerk_options"), opts);
         }
     }
 
     // copyFrom takes another panel's mode (if this output has it), colours and, between
-    // Farbwerk outputs, strip type, fading and range.
+    // Farbwerk outputs, their options and range.
     void copyFrom(const LightingPanel &o)
     {
         {
@@ -471,9 +505,17 @@ public:
             col_[k] = o.col_[k];
         n_ = o.n_;
         if (fw_ && o.fw_) {
-            const QSignalBlocker b3(strip_), b4(fading_);
+            const QSignalBlocker b3(strip_), b4(fading_), b5(optimised_), b6(refresh_), b7(filter_);
             strip_->setCurrentIndex(o.strip_->currentIndex());
             fading_->setChecked(o.fading_->isChecked());
+            if (o.optimisedKnown_) {
+                optimised_->setChecked(o.optimised_->isChecked());
+                optimisedKnown_ = true;
+            }
+            if (o.refresh_->currentData().toInt() > 0)
+                setRefreshItems(o.refresh_->currentData().toInt());
+            if (o.filter_->value() >= 0)
+                filter_->setValue(o.filter_->value());
             if (o.ranges_.count(QStringLiteral("temp"))) {
                 RangeState &st = ranges_[QStringLiteral("temp")];
                 st.from = o.ranges_.at(QStringLiteral("temp")).from;
@@ -751,6 +793,20 @@ private:
         return std::clamp(n_, std::max(m->minColours, 1), std::min(m->maxColours, 4));
     }
 
+    // setRefreshItems fills the refresh speed list (aquasuite's captured steps) and selects v;
+    // a value that isn't one of them shows as Unknown and is left as the Farbwerk has it.
+    void setRefreshItems(int v)
+    {
+        const QSignalBlocker b(refresh_);
+        refresh_->clear();
+        const int steps[] = {1, 5, 10, 15, 20};
+        if (std::find(std::begin(steps), std::end(steps), v) == std::end(steps))
+            refresh_->addItem(QStringLiteral("Unknown"), -1);
+        for (int s : steps)
+            refresh_->addItem(QString::number(s), s);
+        refresh_->setCurrentIndex(refresh_->findData(v) >= 0 ? refresh_->findData(v) : 0);
+    }
+
     // fitCount sets up the colour-count and colour selectors for the current mode.
     void fitCount()
     {
@@ -926,7 +982,10 @@ private:
     bool hasOptions_ = false;
     QJsonObject readings_;
 
-    ToggleSwitch *own_ = nullptr, *fading_ = nullptr, *rangeDefault_ = nullptr;
+    ToggleSwitch *own_ = nullptr, *fading_ = nullptr, *optimised_ = nullptr, *rangeDefault_ = nullptr;
+    QComboBox *refresh_ = nullptr;
+    QSpinBox *filter_ = nullptr;
+    bool optimisedKnown_ = false; // the Farbwerk's optimised colours value is known (or set here)
     QComboBox *mode_ = nullptr, *strip_ = nullptr, *copyFrom_ = nullptr, *which_ = nullptr, *count_ = nullptr;
     QDoubleSpinBox *r_ = nullptr, *g_ = nullptr, *b_ = nullptr, *bright_ = nullptr, *from_ = nullptr, *to_ = nullptr;
     QLineEdit *hex_ = nullptr;

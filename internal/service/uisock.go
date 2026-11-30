@@ -187,8 +187,10 @@ func ValidateSettings(st aqua.Settings) error {
 		bad = append(bad, fmt.Sprintf("d5_brightness %d", *b))
 	}
 	for k, o := range st.FarbwerkOptions {
-		if k < "1" || k > "4" || len(k) != 1 || !validStrip(o.Strip) {
-			bad = append(bad, fmt.Sprintf("farbwerk_options/%s strip %q", k, o.Strip))
+		if k < "1" || k > "4" || len(k) != 1 {
+			bad = append(bad, fmt.Sprintf("farbwerk_options/%s", k))
+		} else if p := o.Problem(); p != "" {
+			bad = append(bad, fmt.Sprintf("farbwerk_options/%s %s", k, p))
 		}
 	}
 	if len(bad) > 0 {

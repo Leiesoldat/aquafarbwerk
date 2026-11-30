@@ -458,9 +458,10 @@ func runFarbwerk(args []string) {
 			"template": "built-in template (the Farbwerk can't be read and nothing was written yet)",
 		}[f.Source])
 		for i, o := range outs {
-			fmt.Printf("output %d: %s fading=%v gradient %.1f-%.1f°C colour1=%04x/%04x/%04x colour2=%04x/%04x/%04x strip=%s\n",
+			fmt.Printf("output %d: %s fading=%v gradient %.1f-%.1f°C colour1=%04x/%04x/%04x colour2=%04x/%04x/%04x strip=%s %s\n",
 				i+1, aqua.FarbwerkModeName(o.Mode), o.Fading, o.FromC, o.ToC,
-				o.Color1[0], o.Color1[1], o.Color1[2], o.Color2[0], o.Color2[1], o.Color2[2], aqua.FarbwerkStripName(o.StripType))
+				o.Color1[0], o.Color1[1], o.Color1[2], o.Color2[0], o.Color2[1], o.Color2[2], aqua.FarbwerkStripName(o.StripType),
+				fwOptionsText(o))
 		}
 	case "set":
 		if len(args) < 3 {
@@ -533,6 +534,67 @@ func runFarbwerk(args []string) {
 			fatal(err)
 		}
 		fmt.Printf("Farbwerk output %d strip type -> %s\n", n, aqua.FarbwerkStripName(t))
+	case "options":
+		optUsage := fmt.Errorf("usage: aquapx fw options <1-4> [refresh=1|5|10|15|20] [filter=0-255] [optimised=on|off]")
+		if len(args) < 2 {
+			fatal(optUsage)
+		}
+		n, err := strconv.Atoi(args[1])
+		if err != nil {
+			fatal(fmt.Errorf("bad output %q", args[1]))
+		}
+		outs, err := f.Read()
+		if err != nil {
+			fatal(err)
+		}
+		if n < 1 || n > len(outs) {
+			fatal(fmt.Errorf("output %d out of range 1-%d", n, len(outs)))
+		}
+		if len(args) < 3 {
+			fmt.Printf("output %d: %s\n", n, fwOptionsText(outs[n-1]))
+			return
+		}
+		opts := outs[n-1].Options()
+		if opts.Strip == "" {
+			opts.Strip = "grb" // unknown strip type byte: SetOptions needs one, so keep aquasuite's default
+			fmt.Println("note: unknown strip type; it will be set to 12V Green/Red/Blue (change it with 'aquapx fw strip')")
+		}
+		for _, a := range args[2:] {
+			k, v, ok := strings.Cut(strings.ToLower(a), "=")
+			if !ok {
+				fatal(optUsage)
+			}
+			switch k {
+			case "refresh":
+				x, err := strconv.Atoi(v)
+				if err != nil {
+					fatal(optUsage)
+				}
+				opts.Refresh = &x
+			case "filter":
+				x, err := strconv.Atoi(v)
+				if err != nil {
+					fatal(optUsage)
+				}
+				opts.Filter = &x
+			case "optimised", "optimized":
+				if v != "on" && v != "off" {
+					fatal(optUsage)
+				}
+				on := v == "on"
+				opts.Optimised = &on
+			default:
+				fatal(optUsage)
+			}
+		}
+		if err := f.SetOptions(n, opts); err != nil {
+			fatal(err)
+		}
+		outs, err = f.Read()
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Printf("Farbwerk output %d -> %s\n", n, fwOptionsText(outs[n-1]))
 	case "range":
 		if len(args) < 4 {
 			fatal(fmt.Errorf("usage: aquapx fw range <1-4> <from °C> <to °C>"))
@@ -665,6 +727,8 @@ usage:
   aquapx fw  dump                      Farbwerk: show all four outputs
   aquapx fw  set <1-4> <mode> [c1] [c2] Farbwerk output mode (see 'set' usage for modes)
   aquapx fw  strip <1-4> [grb|brg]     show / set an output's strip type (colour order)
+  aquapx fw  options <1-4> [k=v ...]   show / set refresh=1|5|10|15|20, filter=0-255,
+                                       optimised=on|off
   aquapx fw  range <1-4> <from> <to>   set an output's gradient range in °C
   aquapx fw  all on|off                all outputs off (brightness 0) / back on
   aquapx fw  sensors                   show the CPU/GPU temps aquapx feeds the Farbwerk
@@ -676,4 +740,17 @@ usage:
 func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "aquapx:", err)
 	os.Exit(1)
+}
+
+// fwOptionsText shows a Farbwerk output's refresh speed, low-pass filter and optimised colours.
+func fwOptionsText(o aqua.FarbwerkOutput) string {
+	refresh := fmt.Sprintf("unknown (%d/%d)", o.RefreshRaw[0], o.RefreshRaw[1])
+	if r := o.Refresh(); r != 0 {
+		refresh = strconv.Itoa(r)
+	}
+	optimised := fmt.Sprintf("unknown (%04x)", o.OptimisedRaw)
+	if on, ok := o.Optimised(); ok {
+		optimised = map[bool]string{true: "on", false: "off"}[on]
+	}
+	return fmt.Sprintf("refresh=%s filter=%d optimised=%s", refresh, o.Filter, optimised)
 }

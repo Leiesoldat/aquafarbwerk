@@ -484,3 +484,104 @@ func TestFarbwerkWriteRetryAndPacing(t *testing.T) {
 		t.Error("write refused every time but no error returned")
 	}
 }
+
+// Refresh speed, low-pass filter and optimised colours (captures of 2026-11-30, output 4):
+// SetOptions reproduces each of aquasuite's writes from the one before, and Read maps the
+// bytes back to aquasuite's settings.
+func TestFarbwerkOptionsCaptured(t *testing.T) {
+	fx, _ := loadFW(t)
+	ip := func(v int) *int { return &v }
+	bp := func(v bool) *bool { return &v }
+	steps := []struct {
+		capture   string
+		refresh   *int
+		filter    *int
+		optimised *bool
+	}{
+		{"refresh-2", ip(15), nil, nil},
+		{"refresh-3", ip(20), nil, nil},
+		{"lowpass-2", nil, ip(10), nil},
+		{"lowpass-3", nil, ip(16), nil},
+		{"optimised-2", nil, nil, bp(true)},
+		{"optimised-3", nil, nil, bp(false)},
+		{"optimised-4", nil, nil, bp(true)},
+	}
+	for _, s := range steps {
+		tag, i, _ := strings.Cut(s.capture, "-")
+		prev := fx[tag+"-"+itoa(int(i[0]-'0')-1)]
+		got := fwCopy(prev)
+		opts := fwOutputOf(t, prev, 4).Options()
+		opts.Refresh, opts.Filter, opts.Optimised = s.refresh, s.filter, s.optimised
+		if err := fwSetOptions(got, 4, opts); err != nil {
+			t.Fatal(err)
+		}
+		fwFixCRC(got)
+		if string(got) != string(fx[s.capture]) {
+			t.Errorf("%s: SetOptions doesn't reproduce the capture", s.capture)
+		}
+	}
+	for _, c := range []struct {
+		capture string
+		refresh int
+		filter  byte
+		optim   bool
+	}{
+		{"refresh-1", 10, 16, true}, {"refresh-2", 15, 16, true}, {"refresh-3", 20, 16, true},
+		{"lowpass-1", 20, 5, true}, {"lowpass-2", 20, 10, true},
+		{"optimised-1", 20, 16, false}, {"optimised-2", 20, 16, true},
+	} {
+		o := fwOutputOf(t, fx[c.capture], 4)
+		on, known := o.Optimised()
+		if o.Refresh() != c.refresh || o.Filter != c.filter || !known || on != c.optim {
+			t.Errorf("%s: refresh %d filter %d optimised %v/%v, want %d %d %v",
+				c.capture, o.Refresh(), o.Filter, on, known, c.refresh, c.filter, c.optim)
+		}
+	}
+}
+
+// Unknown device values read as nil options and are left alone by SetOptions.
+func TestFarbwerkOptionsUnknownKept(t *testing.T) {
+	fx, _ := loadFW(t)
+	cfg := fwCopy(fx["refresh-1"])
+	o, _ := fwBlock(4)
+	cfg[o+fwOffRefresh], cfg[o+fwOffRefresh2] = 77, 1
+	cfg[o+fwOffOptim], cfg[o+fwOffOptim+1] = 0x12, 0x34
+	opts := fwOutputOf(t, cfg, 4).Options()
+	if opts.Refresh != nil || opts.Optimised != nil || opts.Filter == nil {
+		t.Fatalf("options %+v", opts)
+	}
+	got := fwCopy(cfg)
+	if err := fwSetOptions(got, 4, opts); err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(cfg) {
+		t.Error("SetOptions changed unknown values")
+	}
+	bad := 7
+	opts.Refresh = &bad
+	if opts.Problem() == "" {
+		t.Error("refresh 7 accepted")
+	}
+}
+
+// aquasuite's mode list order gives the mode values after the software sensors.
+func TestFarbwerkModeNames(t *testing.T) {
+	for m, want := range map[byte]string{0x08: "colour preset", 0x09: "external controller source",
+		0x0a: "rotating colour change", 0x0b: "rotating colour change within sector",
+		0x0c: "sound controlled", 0x0d: "AMBIENTpx", 0x0e: "unknown 0x0e"} {
+		if got := FarbwerkModeName(m); got != want {
+			t.Errorf("0x%02x: %q, want %q", m, got, want)
+		}
+	}
+}
+
+// fwOutputOf decodes output n of a config buffer the way Read does.
+func fwOutputOf(t *testing.T, cfg []byte, n int) FarbwerkOutput {
+	t.Helper()
+	f := &Farbwerk{pending: fwCopy(cfg)}
+	outs, err := f.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return outs[n-1]
+}

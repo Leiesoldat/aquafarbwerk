@@ -130,7 +130,8 @@ type brightnessTarget struct {
 	setOwned func(bool)          // the settings (not CoolerControl) control it
 }
 
-// optionsTarget reads and writes the Farbwerk outputs' options (strip type, fading).
+// optionsTarget reads and writes the Farbwerk outputs' options (strip type, fading, refresh
+// speed, low-pass filter, optimised colours).
 type optionsTarget struct {
 	read func() (map[string]aqua.FarbwerkOutputOptions, error)
 	set  func(key string, o aqua.FarbwerkOutputOptions) error
@@ -150,7 +151,7 @@ func (s *Server) farbwerkOptions() *optionsTarget {
 			}
 			m := map[string]aqua.FarbwerkOutputOptions{}
 			for i, o := range outs {
-				m[strconv.Itoa(i+1)] = aqua.FarbwerkOutputOptions{Strip: aqua.FarbwerkStripKey(o.StripType), Fading: o.Fading}
+				m[strconv.Itoa(i+1)] = o.Options()
 			}
 			return m, nil
 		},
@@ -159,14 +160,7 @@ func (s *Server) farbwerkOptions() *optionsTarget {
 			if err != nil {
 				return err
 			}
-			t, ok := aqua.FarbwerkStripTypes[o.Strip]
-			if !ok {
-				return fmt.Errorf("unknown strip type %q", o.Strip)
-			}
-			if err := f.SetStripType(n, t); err != nil {
-				return err
-			}
-			return f.SetFading(n, o.Fading)
+			return f.SetOptions(n, o)
 		},
 	}
 }
@@ -363,22 +357,29 @@ func syncFarbwerkOptions(path string, cur aqua.Settings, known *map[string]aqua.
 		}
 		*known = m
 	}
-	var missing []string
+	var missing []string // outputs, or options of an output, the file lacks
 	for key, have := range *known {
 		want, ok := cur.FarbwerkOptions[key]
-		switch {
-		case !ok:
+		if !ok {
 			missing = append(missing, key)
-		case want == have:
-		case !validStrip(want.Strip):
-			// the page and window only offer known strip types; a bad hand edit is ignored
+			continue
+		}
+		// Options the file doesn't have yet (written before they existed) keep the device's.
+		want, filled := want.FillFrom(have)
+		if filled {
+			missing = append(missing, key)
+		}
+		switch {
+		case want.Equal(have):
+		case want.Problem() != "":
+			// the page and window only offer valid values; a bad hand edit is ignored
 		default:
 			if err := t.set(key, want); err != nil {
 				log.Printf("settings: Farbwerk output %s options: %v (retrying in a minute)", key, err)
 				retryAt[rk] = time.Now().Add(time.Minute)
 				return cur, false
 			}
-			log.Printf("settings: Farbwerk output %s -> strip %s, fading %v", key, want.Strip, want.Fading)
+			log.Printf("settings: Farbwerk output %s -> %s", key, describeOptions(want))
 			(*known)[key] = want
 		}
 	}
@@ -390,7 +391,9 @@ func syncFarbwerkOptions(path string, cur aqua.Settings, known *map[string]aqua.
 			st.FarbwerkOptions = map[string]aqua.FarbwerkOutputOptions{}
 		}
 		for _, key := range missing {
-			if _, ok := st.FarbwerkOptions[key]; !ok {
+			if o, ok := st.FarbwerkOptions[key]; ok {
+				st.FarbwerkOptions[key], _ = o.FillFrom((*known)[key])
+			} else {
 				st.FarbwerkOptions[key] = (*known)[key]
 			}
 		}
@@ -407,9 +410,19 @@ func syncFarbwerkOptions(path string, cur aqua.Settings, known *map[string]aqua.
 	return st, true
 }
 
-func validStrip(name string) bool {
-	_, ok := aqua.FarbwerkStripTypes[name]
-	return ok
+// describeOptions is a log line's summary of Farbwerk output options.
+func describeOptions(o aqua.FarbwerkOutputOptions) string {
+	s := fmt.Sprintf("strip %s, fading %v", o.Strip, o.Fading)
+	if o.Refresh != nil {
+		s += fmt.Sprintf(", refresh speed %d", *o.Refresh)
+	}
+	if o.Filter != nil {
+		s += fmt.Sprintf(", low-pass filter %d", *o.Filter)
+	}
+	if o.Optimised != nil {
+		s += fmt.Sprintf(", optimised colours %v", *o.Optimised)
+	}
+	return s
 }
 
 // applyBrightness writes the settings' D5 Next brightness when it differs from what the D5 Next

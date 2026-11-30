@@ -215,6 +215,9 @@ RGBpx LEDs is untested.
 ## Farbwerk (original, 0c70:f00a) (decoded 2026-11-27)
 
 Five aquasuite captures, all changes on RGB output 4, 28 config writes, every CRC valid.
+Four more on 2026-11-30 (refresh speed 10/15/20, low-pass filter 5/10/16, optimised colours
+on/off, brightness) confirm +2/+41, +3, +21..22 and the colour value below: 14 writes, every
+CRC valid. The mode names come from aquasuite's mode list, whose order matches the values.
 
 - Config: feature report `0x03`, 237 bytes, CRC-16/USB over [1:235] big-endian at 235. Save:
   output report `02 00 00 00 03 00 00 00 00 f4 fb`.
@@ -222,11 +225,11 @@ Five aquasuite captures, all changes on RGB output 4, 28 config writes, every CR
 
 | Offset | Field |
 |---|---|
-| +0 | mode (low 7 bits): 0x00–0x03 sensor 1–4, 0x04–0x07 software sensor 1–4, 0x0a rotating colour change (0x08 seen, unknown); bit 7 = fading effect |
+| +0 | mode (low 7 bits), in aquasuite's list order: 0x00–0x03 sensor 1–4, 0x04–0x07 software sensor 1–4, 0x08 colour preset, 0x09 external controller source (aquabus, Bluetooth, USB), 0x0a rotating colour change, 0x0b rotating colour change within sector, 0x0c sound controlled, 0x0d AMBIENTpx; bit 7 = fading effect |
 | +2 | refresh speed (UI 1/5/10/15/20 = 100/40/14/5/0), with +41 (8/8/8/3/0) |
-| +3 | low-pass filter |
+| +3 | controller source low-pass filter, the value aquasuite shows (5, 10, 16 captured) |
 | +4..5 / +6..7 | gradient from / to, °C × 100, u16 BE |
-| +8..13 / +14..19 | colour 1 / colour 2: hue, sat, val, each u16 BE on 0–4095 (val = the output's brightness slider) |
+| +8..13 / +14..19 | colour 1 / colour 2: hue, sat, val, each u16 BE on 0–4095 (val = the brightness slider, for the selected colour only) |
 | +21..22 | "optimized colors": 0x6487 on, 0xffff off |
 | +23 | strip type: 0 = 12V Green/Red/Blue, 1 = 12V Blue/Red/Green |
 

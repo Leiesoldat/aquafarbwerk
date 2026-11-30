@@ -44,9 +44,64 @@ type Settings struct {
 }
 
 // FarbwerkOutputOptions are a Farbwerk output's options besides mode, colours and range.
+// Refresh, Filter and Optimised are nil when unknown: a file written before they existed, or
+// a device value aquapx can't map. A nil field is left as the device has it.
 type FarbwerkOutputOptions struct {
 	Strip  string `json:"strip"`  // a FarbwerkStripTypes name: "grb" or "brg"
 	Fading bool   `json:"fading"` // aquasuite's "Fading effect"
+	// Refresh is aquasuite's "Refresh speed" setting: a FarbwerkRefreshSpeeds key.
+	Refresh *int `json:"refresh,omitempty"`
+	// Filter is aquasuite's "Controller source low-pass filter", 0-255 as aquasuite shows it.
+	Filter *int `json:"filter,omitempty"`
+	// Optimised is aquasuite's "Optimized colors for Aqua Computer LED strip".
+	Optimised *bool `json:"optimised,omitempty"`
+}
+
+// Equal reports whether o and p hold the same options.
+func (o FarbwerkOutputOptions) Equal(p FarbwerkOutputOptions) bool {
+	return o.Strip == p.Strip && o.Fading == p.Fading &&
+		eqPtr(o.Refresh, p.Refresh) && eqPtr(o.Filter, p.Filter) && eqPtr(o.Optimised, p.Optimised)
+}
+
+// FillFrom returns o with its unknown (nil) fields taken from p, and whether any was taken.
+func (o FarbwerkOutputOptions) FillFrom(p FarbwerkOutputOptions) (FarbwerkOutputOptions, bool) {
+	filled := false
+	if o.Refresh == nil && p.Refresh != nil {
+		v := *p.Refresh
+		o.Refresh, filled = &v, true
+	}
+	if o.Filter == nil && p.Filter != nil {
+		v := *p.Filter
+		o.Filter, filled = &v, true
+	}
+	if o.Optimised == nil && p.Optimised != nil {
+		v := *p.Optimised
+		o.Optimised, filled = &v, true
+	}
+	return o, filled
+}
+
+// Problem describes what is wrong with o ("" if nothing).
+func (o FarbwerkOutputOptions) Problem() string {
+	if _, ok := FarbwerkStripTypes[o.Strip]; !ok {
+		return fmt.Sprintf("strip %q", o.Strip)
+	}
+	if o.Refresh != nil {
+		if _, ok := FarbwerkRefreshSpeeds[*o.Refresh]; !ok {
+			return fmt.Sprintf("refresh %d", *o.Refresh)
+		}
+	}
+	if o.Filter != nil && (*o.Filter < 0 || *o.Filter > 255) {
+		return fmt.Sprintf("filter %d", *o.Filter)
+	}
+	return ""
+}
+
+func eqPtr[T comparable](a, b *T) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 // SensorOutputs are the Settings.Sensor keys.
