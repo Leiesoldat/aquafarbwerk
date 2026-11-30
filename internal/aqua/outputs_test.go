@@ -38,7 +38,7 @@ func TestModeParams(t *testing.T) {
 			if m.Params != want || (m.Effect != nil) != want {
 				t.Errorf("%s %s: params %v", o.Key, m.Name, m.Params)
 			}
-			wantAtt := d5 && (m.Name == "rainbow" || m.Name == "static" || m.Kind == "sensor")
+			wantAtt := d5 && (m.Name == "rainbow" || m.Name == "static" || m.Name == "breathing" || m.Kind == "sensor")
 			if m.Attenuation != wantAtt {
 				t.Errorf("%s %s: attenuation %v", o.Key, m.Name, m.Attenuation)
 			}

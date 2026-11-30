@@ -546,7 +546,7 @@ function effectSettings(e, onEdit, sources) {
   dyn.className = 'fxrow';
   dyn.style.gridColumn = '1 / -1';
   dyn.style.padding = '0';
-  let speedRow = [];
+  let rows = {}; // each slider's label and line, by setting key
   const rev = document.createElement('input');
   rev.type = 'checkbox'; rev.className = 'pill'; rev.checked = !!e.reverse;
   rev.addEventListener('change', edited);
@@ -566,7 +566,7 @@ function effectSettings(e, onEdit, sources) {
     if (name === builtFor) return;
     builtFor = name;
     dyn.textContent = '';
-    speedRow = [];
+    rows = {};
     if (!d) return;
     for (const c of d.colours || []) {
       const pick = document.createElement('input');
@@ -580,7 +580,7 @@ function effectSettings(e, onEdit, sources) {
       const label = text(st.label);
       const sl = slider(vals[st.key], st.default, st.min, st.max, v => { vals[st.key] = v; });
       dyn.append(label, sl.line);
-      if (st.key === 'speed') speedRow = [label, sl.line]; // hidden while the speed follows the source
+      rows[st.key] = [label, sl.line]; // hidden while a data-source switch takes it over
     }
     inputs.forEach(i => { i.disabled = !enabled; });
   };
@@ -600,8 +600,12 @@ function effectSettings(e, onEdit, sources) {
     }
     speedBy.line.hidden = !ds || !speedBy.on.checked;
     brightBy.line.hidden = !ds || !brightBy.on.checked;
-    // The speed slider, while the speed doesn't follow the source.
-    speedRow.forEach(x => { x.hidden = ds && (d.controls || [])[0] === 'speed' && speedBy.on.checked; });
+    // A slider a data-source switch takes over (same key, e.g. speed) is hidden while it's on.
+    const ctl = (d && d.controls) || [];
+    for (const [key, els] of Object.entries(rows)) {
+      const taken = ds && ((ctl[0] === key && speedBy.on.checked) || (ctl[1] === key && brightBy.on.checked));
+      els.forEach(x => { x.hidden = taken; });
+    }
   };
   const pair = b => [Number(b.from.value), Number(b.to.value)];
   return {

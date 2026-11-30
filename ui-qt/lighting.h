@@ -815,7 +815,7 @@ private:
             delete it->widget();
             delete it;
         }
-        fxSpeedRow_.clear();
+        fxRows_.clear();
         if (!m || !m->params)
             return;
         int r = 0;
@@ -857,8 +857,7 @@ private:
             grid->addWidget(label, r, 0);
             grid->addWidget(sl, r, 1);
             grid->addWidget(value, r++, 2);
-            if (st.key == QLatin1String("speed")) // hidden while the speed follows the data source
-                fxSpeedRow_ = {label, sl, value};
+            fxRows_[st.key] = {label, sl, value}; // hidden while a data-source switch takes it over
         }
         grid->setColumnStretch(1, 1);
     }
@@ -997,8 +996,13 @@ private:
         effectNote_->setVisible(m && m->kind.isEmpty() && !params && m->name != QLatin1String("off") &&
                                 m->name != QLatin1String("static") && m->name != QLatin1String("status"));
         effectBox_->setEnabled(own_->isChecked());
-        for (QWidget *w : fxSpeedRow_) // the speed slider, while the speed doesn't follow the source
-            w->setVisible(!(ds && m->fx.controls[0] == QLatin1String("speed") && speedBy_.on->isChecked()));
+        // A slider a data-source switch takes over (same key, e.g. speed) is hidden while it's on.
+        for (const auto &[key, row] : fxRows_) {
+            const bool taken = ds && ((m->fx.controls[0] == key && speedBy_.on->isChecked()) ||
+                                      (m->fx.controls[1] == key && brightBy_.on->isChecked()));
+            for (QWidget *w : row)
+                w->setVisible(!taken);
+        }
         speedBy_.row->setVisible(ds && speedBy_.on->isChecked());
         brightBy_.row->setVisible(ds && brightBy_.on->isChecked());
         fxSource_->setVisible(ds && !sources_.empty());
@@ -1461,7 +1465,7 @@ private:
     QWidget *fxSettings_ = nullptr;       // the current effect's colours and sliders
     QString fxBuiltFor_;                  // the effect fxSettings_ was built for
     QJsonObject fxValues_, fxColours_;    // slider values and colours as set ("effect" values / colours)
-    std::vector<QWidget *> fxSpeedRow_;   // the "speed" slider's row (hidden while speed follows the source)
+    std::map<QString, std::vector<QWidget *>> fxRows_; // each slider's row, by setting key
     QWidget *effectBox_ = nullptr;
     QLabel *effectNote_ = nullptr, *risingValue_ = nullptr, *fallingValue_ = nullptr;
     QSlider *rising_ = nullptr, *falling_ = nullptr;

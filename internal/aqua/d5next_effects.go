@@ -168,8 +168,9 @@ type EffectDef struct {
 	ReverseBit byte            `json:"-"`          // its reverse direction flag at +2
 	DataSource bool            `json:"datasource"` // its two controls (Controls) can follow a data source
 	// Controls are what the two "control ... by data source" switches control, as aquasuite
-	// words them ("speed", "brightness", "saturation"); the first uses +1 0x40 and the range
-	// at +7..10, the second 0x80 and +13..16.
+	// words them ("speed", "brightness", "saturation", "intensity"); the first uses +1 0x40 and
+	// the range at +7..10, the second 0x80 and +13..16. A slider with the same key is what the
+	// switch takes over, so the UIs hide it while the switch is on.
 	Controls [2]string `json:"controls,omitempty"`
 }
 
@@ -208,10 +209,9 @@ var EffectDefs = map[string]EffectDef{
 		DataSource: true,
 		Controls:   [2]string{"brightness", "saturation"},
 	},
-	// Breathing: from a screenshot of its settings, whose slider positions match the
-	// captured block's slots (60, 80, 5, 20); not captured itself, so the minimum (1 here,
-	// as Swiping rainbow's) and its data-source controls are unconfirmed. Its colour is the
-	// mode's.
+	// Breathing: from screenshots of its settings, whose slider positions match the captured
+	// block's slots (60, 80, 5, 20); its sliders start at 1 and its data-source switches are
+	// speed and intensity. Its colour is the mode's.
 	"breathing": {
 		Settings: []EffectSetting{
 			{"speed", "Speed", 19, 1, 100, 60},
@@ -219,6 +219,8 @@ var EffectDefs = map[string]EffectDef{
 			{"delay_max", "Delay max. brightness", 23, 1, 100, 5},
 			{"delay_min", "Delay min. brightness", 25, 1, 100, 20},
 		},
+		DataSource: true,
+		Controls:   [2]string{"speed", "intensity"},
 	},
 	"swipingrainbow": {
 		Colours: []EffectColour{
