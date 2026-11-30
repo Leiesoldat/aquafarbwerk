@@ -551,3 +551,63 @@ func TestD5ColourChangeParams(t *testing.T) {
 		}
 	}
 }
+
+// Blinking's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
+// before: the two data-source switches on and off, then (after the source was removed, write
+// 5, which aquapx doesn't do) the background colour, the colour list grown to 4 and shrunk to 2
+// (the list starts at slot 1; dropped slots keep their colours), speed, and the four switches.
+func TestD5BlinkingParams(t *testing.T) {
+	blocks := loadBlocks(t, "d5_blinking_params.txt")
+	def := EffectDefs["blinking"]
+	r := &[2]int{20, 70}
+	cl := func(c ...string) EffectParams { return EffectParams{ColourList: c} }
+	const c1, c2, c4, red = "#ff2ccf", "#8fff2c", "#2559ff", "#ff0000"
+	steps := map[int]EffectParams{
+		1: {Control1By: r}, 2: {}, 3: {Control2By: r}, 4: {},
+		6: {Colours: map[string]string{"background": "#5d5d5d"}},
+		7: cl(c1), 8: cl(c1, red), 9: cl(c1, c2), 10: cl(c1, c2, red), 11: cl(c1, c2, red, red),
+		12: cl(c1, c2, red, c4), 13: cl(c1, c2, red), 14: cl(c1, c2),
+	}
+	for i, v := range []int{1, 38, 84, 100, 34, 14, 65, 64, 41} {
+		steps[15+i] = EffectParams{Values: map[string]int{"speed": v}}
+	}
+	sw := map[string]bool{}
+	for i, k := range []string{"fade_in", "fade_out", "random", "slide"} {
+		sw[k] = true
+		cp := map[string]bool{}
+		for kk, vv := range sw {
+			cp[kk] = vv
+		}
+		steps[24+i] = EffectParams{Switches: cp}
+	}
+	if len(blocks) != 28 {
+		t.Fatalf("%d blocks", len(blocks))
+	}
+	for i := 1; i < len(blocks); i++ {
+		p, ok := steps[i]
+		if !ok {
+			continue // write 5: the data source removed
+		}
+		if pr := p.ProblemFor("blinking"); pr != "" {
+			t.Fatalf("write %d: %s", i, pr)
+		}
+		got := append([]byte(nil), blocks[i-1]...)
+		d5ApplyParams(got, def, p, D5NextSources[0])
+		if string(got) != string(blocks[i]) {
+			t.Errorf("write %d (%+v):\n got %x\nwant %x", i, p, got, blocks[i])
+		}
+	}
+	// aquasuite's defaults: one colour (red, slot 1), background at slot 0, Fade in and out on.
+	b, _ := hex.DecodeString(lsEffectBlocks["blinking"])
+	if int(get16(b, def.ColourList.CountOff)) != len(def.ColourList.Default) {
+		t.Error("default colour count")
+	}
+	for _, s := range def.Switches {
+		if (b[fxOffDir]&s.Bit != 0) != s.Default {
+			t.Errorf("%s default", s.Key)
+		}
+	}
+	if (EffectParams{ColourList: make([]string, 6)}).ProblemFor("blinking") == "" {
+		t.Error("6 colours accepted (5 fit after the background)")
+	}
+}

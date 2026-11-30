@@ -335,3 +335,19 @@ A capture of Colour change on the pump ring (14 writes, every CRC valid,
 
 Choosing a data source without switching a control on still stores the source (+3..4) and its
 default range in both ranges.
+
+### Blinking settings (decoded 2026-11-30)
+
+A capture of Blinking on the pump ring (28 writes, every CRC valid,
+`internal/aqua/testdata/d5_blinking_params.txt`):
+
+| Block offset | Field | Default |
+|---|---|---|
+| +1 | 0x40 / 0x80: speed / brightness by data source | off |
+| +2 | 0x02 Fade in, 0x04 Fade out, 0x08 Random colour, 0x10 Slide colours | Fade in, Fade out |
+| +19..20 | speed, 1–100 | 40 |
+| +21..22 | number of colours in the list | 1 |
+| +43..46 | background colour (slot 0) | #0f0f0f |
+| +47.. | the colour list from slot 1 (room for 5) | red |
+
+Removing the data source sets +3..4 to 0xffff and both ranges to 0–1000.

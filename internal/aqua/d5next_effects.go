@@ -169,11 +169,12 @@ type EffectSwitch struct {
 	Default bool   `json:"default"`
 }
 
-// EffectColourList is an effect's list of colours (aquasuite's "Colors" with a + button): the
-// first n colour slots, with n at CountOff (u16 BE). Slots past n keep what they had.
+// EffectColourList is an effect's list of colours (aquasuite's "Colors" with a + button): n
+// colour slots from Slot, with n at CountOff (u16 BE). Slots past them keep what they had.
 type EffectColourList struct {
 	Label    string   `json:"label"`
-	Max      int      `json:"max"` // the block has room for 6 slots
+	Max      int      `json:"max"` // the block has room for 6 slots, Slot..5
+	Slot     int      `json:"-"`
 	CountOff int      `json:"-"`
 	Default  []string `json:"default"`
 }
@@ -286,6 +287,26 @@ var EffectDefs = map[string]EffectDef{
 		DataSource: true,
 		Controls:   [2]string{"speed", "brightness"},
 	},
+	// Blinking (captured 2026-11-30): a background colour (slot 0), a colour list from slot 1
+	// with its count at +21, speed, and the Fade in / Fade out / Random colour / Slide colours
+	// switches (+2 0x02 / 0x04 / 0x08 / 0x10; Fade in and out on by default).
+	"blinking": {
+		Colours: []EffectColour{
+			{"background", "Background", 0, "#0f0f0f"},
+		},
+		ColourList: &EffectColourList{Label: "Colours", Max: 5, Slot: 1, CountOff: 21, Default: []string{"#ff0000"}},
+		Settings: []EffectSetting{
+			{"speed", "Speed", 19, 1, 100, 40},
+		},
+		Switches: []EffectSwitch{
+			{"fade_in", "Fade in", 0x02, true},
+			{"fade_out", "Fade out", 0x04, true},
+			{"random", "Random color", 0x08, false},
+			{"slide", "Slide colors", 0x10, false},
+		},
+		DataSource: true,
+		Controls:   [2]string{"speed", "brightness"},
+	},
 	"swipingrainbow": {
 		Colours: []EffectColour{
 			{"point", "Point colour", 0, "#ffffff"},
@@ -344,7 +365,7 @@ func d5ApplyParams(blk []byte, def EffectDef, p EffectParams, src DataSource) {
 	if l := def.ColourList; l != nil && len(p.ColourList) > 0 {
 		for i, h := range p.ColourList {
 			if rgb, err := ParseHexColour(h); err == nil {
-				d5PutSlot(blk, i, rgb[0], rgb[1], rgb[2])
+				d5PutSlot(blk, l.Slot+i, rgb[0], rgb[1], rgb[2])
 			}
 		}
 		put16(blk, l.CountOff, uint16(len(p.ColourList)))
