@@ -978,6 +978,7 @@ private:
             grid->addWidget(cl, r, 0);
             grid->addWidget(b, r++, 1, Qt::AlignLeft);
             fxRows_[c.key] = {cl, b}; // hidden while the switch it needs is off
+        }
         for (const FxSetting &st : m->fx.settings) {
             auto *sl = new QSlider(Qt::Horizontal);
             sl->setRange(st.min, st.max);
