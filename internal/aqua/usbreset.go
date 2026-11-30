@@ -104,11 +104,3 @@ func readHex16(path string) (uint16, error) {
 	v, err := strconv.ParseUint(strings.TrimSpace(string(b)), 16, 16)
 	return uint16(v), err
 }
-
-func readInt(path string) (int, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return 0, err
-	}
-	return strconv.Atoi(strings.TrimSpace(string(b)))
-}
