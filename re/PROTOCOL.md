@@ -219,7 +219,11 @@ Four more on 2026-11-30 (refresh speed 10/15/20, low-pass filter 5/10/16, optimi
 on/off, brightness) confirm +2/+41, +3, +21..22 and the colour value below: 14 writes, every
 CRC valid. The mode names come from aquasuite's mode list, whose order matches the values.
 Two more: refresh speed stepped 1→20 (20 writes) and the fading curve's six points then
-effect speed 1→20 (27 writes), every CRC valid.
+effect speed 1→20 (27 writes), every CRC valid. And Colour preset → Rotating colour change →
+within sector: only the mode byte changes (0x88 → 0x8a → 0x8b, fading bit kept). In aquasuite,
+Colour preset uses colour 1 (pulsed by the fading effect, with its speed and curve); within
+sector rotates through the hues from colour 1 to colour 2; both rotating modes show refresh
+speed and optimised colours, not the fading options.
 
 - Config: feature report `0x03`, 237 bytes, CRC-16/USB over [1:235] big-endian at 235. Save:
   output report `02 00 00 00 03 00 00 00 00 f4 fb`.

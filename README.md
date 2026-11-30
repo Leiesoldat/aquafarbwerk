@@ -127,8 +127,11 @@ One lighting channel.
 
 Channels **RGB Output 1**–**RGB Output 4** and **All**.
 
-- **Modes**: Off, Single Colour, Rotating Colour Change, CPU Temperature, GPU Temperature,
-  Temperature Sensor 1–4. Temperature modes take two colours: the cold and the hot end.
+- **Modes**: Off, Single Colour, Colour Preset, Rotating Colour Change, Rotating Colour Change
+  Within Sector, CPU Temperature, GPU Temperature, Temperature Sensor 1–4. Temperature modes
+  take two colours: the cold and the hot end. Colour Preset is aquasuite's own single-colour
+  mode (the fading effect pulses it); Within Sector rotates through the hues from colour 1 to
+  colour 2.
 - **CPU / GPU Temperature** use the Farbwerk's software sensors, which aquasuite feeds on
   Windows. The plugin feeds them instead, once a second: sensor 1 = CPU (hwmon `k10temp`,
   `zenpower` or `coretemp`), 2 = GPU (`nvidia-smi`, else `amdgpu`).
@@ -289,8 +292,8 @@ see [`re/PROTOCOL.md`](re/PROTOCOL.md). Tests replay the captured writes byte fo
   aquasuite's defaults).
 - CPU/GPU temperature as an *on-device* source on the D5 Next and LEAKSHIELD: aquasuite sends
   them no software sensor values over USB. Use the Blend modes instead.
-- Farbwerk: the Colour preset, External controller source, Rotating colour change within
-  sector, Sound controlled and AMBIENTpx modes (`fw dump` names them).
+- Farbwerk: the External controller source, Sound controlled and AMBIENTpx modes (`fw dump`
+  names them).
 
 ## Safety
 

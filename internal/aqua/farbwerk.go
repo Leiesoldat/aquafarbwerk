@@ -342,6 +342,8 @@ func fwSetMode(cfg []byte, n int, mode byte) error {
 //   - "off" / "static": solid colour (black for off), as a software-sensor-4 mode with both
 //     gradient colours equal
 //   - "rotating": rotating colour change (colours untouched)
+//   - "preset": colour preset, colour c1; "sector": rotating colour change between the hues
+//     of c1 and c2 (colours untouched when not given)
 //   - a temperature mode (see FarbwerkLightingModes): the mode, with colours c1 (cold end)
 //     and c2 (hot end); c2 defaults to c1
 //
@@ -365,6 +367,24 @@ func fwApply(cfg []byte, n int, mode string, c1, c2 *[3]byte) error {
 		m = FwModeSoftware1 + fwSolidSensor
 	case "rotating":
 		return fwSetMode(cfg, n, FwModeRotating)
+	case "preset", "sector":
+		// aquasuite's Colour preset (one colour, which the fading effect pulses) and Rotating
+		// colour change within sector (the hues from colour 1 to colour 2). No gradient range;
+		// without colours, the output's current ones are kept.
+		m := byte(FwModePreset)
+		if mode == "sector" {
+			m = FwModeSector
+		}
+		if err := fwSetMode(cfg, n, m); err != nil {
+			return err
+		}
+		if c1 != nil {
+			fwPutColor(cfg, o+fwOffColor1, c1[0], c1[1], c1[2])
+		}
+		if c2 != nil && mode == "sector" {
+			fwPutColor(cfg, o+fwOffColor2, c2[0], c2[1], c2[2])
+		}
+		return nil
 	default:
 		v, ok := fwTempModes[mode]
 		if !ok {
@@ -428,7 +448,9 @@ func FarbwerkLightingModes() []LightingMode {
 	return []LightingMode{
 		{"off", "Off", 0, 0},
 		{"static", "Single Colour", 1, 1},
+		{"preset", "Colour Preset", 1, 1},
 		{"rotating", "Rotating Colour Change", 0, 0},
+		{"sector", "Rotating Colour Change Within Sector", 2, 2},
 		{"cputemp", "CPU Temperature", 2, 2},
 		{"gputemp", "GPU Temperature", 2, 2},
 		{"sensor1", "Temperature Sensor 1", 2, 2},

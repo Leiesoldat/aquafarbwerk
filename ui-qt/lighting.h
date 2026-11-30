@@ -180,13 +180,15 @@ public:
             filter_->setSpecialValueText(QStringLiteral("Unknown"));
             filter_->setKeyboardTracking(false);
             auto *og = new QGridLayout;
-            og->addWidget(new QLabel(QStringLiteral("Controller source low-pass filter")), 0, 0);
+            filterLabel_ = new QLabel(QStringLiteral("Controller source low-pass filter"));
+            og->addWidget(filterLabel_, 0, 0);
             og->addWidget(filter_, 0, 1, Qt::AlignLeft);
             og->addWidget(new QLabel(QStringLiteral("Refresh speed")), 1, 0);
             og->addWidget(refresh_, 1, 1);
             og->addWidget(optimised_, 2, 0, 1, 2);
             og->addWidget(fading_, 3, 0, 1, 2);
-            og->addWidget(new QLabel(QStringLiteral("Effect speed")), 4, 0);
+            fadeSpeedLabel_ = new QLabel(QStringLiteral("Effect speed"));
+            og->addWidget(fadeSpeedLabel_, 4, 0);
             og->addWidget(fadeSpeed_, 4, 1);
             og->setColumnStretch(1, 1);
             right->addLayout(og);
@@ -235,10 +237,10 @@ public:
             v->addLayout(top);
             v->addLayout(body);
             if (curve_) {
-                auto *curveTitle = new QLabel(QStringLiteral("Fading effect (brightness)"));
-                curveTitle->setAlignment(Qt::AlignHCenter);
+                curveTitle_ = new QLabel(QStringLiteral("Fading effect (brightness)"));
+                curveTitle_->setAlignment(Qt::AlignHCenter);
                 v->addSpacing(8);
-                v->addWidget(curveTitle);
+                v->addWidget(curveTitle_);
                 v->addWidget(curve_);
             }
         }
@@ -828,6 +830,23 @@ private:
         return std::clamp(n_, std::max(m->minColours, 1), std::min(m->maxColours, 4));
     }
 
+    // fitFarbwerkOptions shows a Farbwerk output's options the way aquasuite does for the mode
+    // chosen here: the low-pass filter only in sensor modes, and no fading options in the
+    // rotating modes. While CoolerControl sets the mode, all are shown. The options are kept
+    // (and saved) either way; only what's shown changes.
+    void fitFarbwerkOptions()
+    {
+        if (!fw_)
+            return;
+        const QString m = own_->isChecked() ? mode_->currentData().toString() : QString();
+        const bool rotating = m == QLatin1String("rotating") || m == QLatin1String("sector");
+        const bool sensor = m.isEmpty() || kind_ == QLatin1String("temp");
+        for (QWidget *w : std::initializer_list<QWidget *>{filterLabel_, filter_})
+            w->setVisible(sensor);
+        for (QWidget *w : std::initializer_list<QWidget *>{fading_, fadeSpeedLabel_, fadeSpeed_, curveTitle_, curve_})
+            w->setVisible(!rotating);
+    }
+
     // fadeEnabled enables the fading speed and curve while the fading effect is on.
     void fadeEnabled(bool on)
     {
@@ -966,6 +985,7 @@ private:
             which_->setCurrentIndex(sel_);
             which_->setVisible(n >= 2);
         }
+        fitFarbwerkOptions();
         const QColor c = col_[sel_];
         {
             const QSignalBlocker b1(r_), b2(g_), b3(b_), b4(bright_);
@@ -1014,6 +1034,7 @@ private:
     StepSlider *refresh_ = nullptr, *fadeSpeed_ = nullptr;
     FadeCurve *curve_ = nullptr;
     QSpinBox *filter_ = nullptr;
+    QLabel *filterLabel_ = nullptr, *fadeSpeedLabel_ = nullptr, *curveTitle_ = nullptr;
     bool curveKnown_ = false; // the plugin has sent the Farbwerk's fading curve
     bool optimisedKnown_ = false; // the Farbwerk's optimised colours value is known (or set here)
     QComboBox *mode_ = nullptr, *strip_ = nullptr, *copyFrom_ = nullptr, *which_ = nullptr, *count_ = nullptr;

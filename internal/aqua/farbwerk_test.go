@@ -633,3 +633,37 @@ func TestFarbwerkStepsAndFading(t *testing.T) {
 		}
 	}
 }
+
+// Colour preset (0x08), rotating colour change (0x0a) and within sector (0x0b) (capture of
+// 2026-11-30, output 4): only the mode byte changes, and the fading bit stays.
+func TestFarbwerkPresetAndSector(t *testing.T) {
+	fx, _ := loadFW(t)
+	o, _ := fwBlock(4)
+	for _, s := range []struct {
+		prev, want, mode string
+	}{{"modes-1", "modes-2", "rotating"}, {"modes-2", "modes-3", "sector"}, {"modes-3", "modes-1", "preset"}} {
+		got := fwCopy(fx[s.prev])
+		if err := fwApply(got, 4, s.mode, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		fwFixCRC(got)
+		if string(got) != string(fx[s.want]) {
+			t.Errorf("%s from %s doesn't reproduce %s", s.mode, s.prev, s.want)
+		}
+	}
+	if fx["modes-1"][o] != fwFadeBit|FwModePreset || fx["modes-3"][o] != fwFadeBit|FwModeSector {
+		t.Error("mode values don't match the decoded table")
+	}
+	// With colours: preset writes colour 1 only; sector writes both.
+	got := fwCopy(fx["modes-1"])
+	c2 := got[o+fwOffColor2 : o+fwOffColor2+6]
+	before := string(c2)
+	_ = fwApply(got, 4, "preset", &[3]byte{255, 0, 0}, &[3]byte{0, 0, 255})
+	if string(got[o+fwOffColor2:o+fwOffColor2+6]) != before || get16(got, o+fwOffColor1+4) != fwScale {
+		t.Error("preset: colour 2 changed or colour 1 not written")
+	}
+	_ = fwApply(got, 4, "sector", &[3]byte{255, 0, 0}, &[3]byte{0, 0, 255})
+	if get16(got, o+fwOffColor2) != uint16(math.Round(240.0/360*fwScale)) {
+		t.Errorf("sector: colour 2 hue %d", get16(got, o+fwOffColor2))
+	}
+}
