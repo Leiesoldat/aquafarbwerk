@@ -19,6 +19,7 @@ package aqua
 import (
 	"fmt"
 	"math"
+	"strings"
 )
 
 const (
@@ -41,17 +42,39 @@ type DataSource struct {
 	ID       uint16 // block +3..4
 	From, To uint16 // aquasuite's default range, in Unit
 	Unit     string
+	// Read is the live reading, for the settings window and page (nil: one of BlendSources
+	// has it under the same name).
+	Read func() float64
 }
 
-// D5NextSources are the D5 Next's own sensors usable as a data source (pump ring and RGBpx).
+// D5NextSources are the D5 Next's own sensors usable as a data source (pump ring and RGBpx),
+// with the IDs and default ranges an aquasuite capture choosing each in turn showed
+// (2026-11-30). IDs 0x0002-0x0009 are software sensors 1-8, which aquasuite fills from the PC
+// (not offered until aquapx can feed them); Fan reads the D5 Next's fan header.
 var D5NextSources = []DataSource{
-	{"water", "Water Temp", 0x0000, 20, 70, "°C"},
+	{"water", "Water Temp", 0x0000, 20, 70, "°C", nil},
+	{"flow", "Flow", 0x0001, 0, 300, "l/h", func() float64 { return hwmonLabelled("d5next", "fan", "flow", 10) }},
+	{"fanspeed", "Fan Speed", 0x000a, 0, 2500, "rpm", func() float64 { return hwmonLabelled("d5next", "fan", "fan", 1) }},
+	{"fanduty", "Fan Power", 0x000b, 0, 100, "%", func() float64 { return hwmonPercent("d5next", "pwm2") }},
+	{"pumpspeed", "Pump Speed", 0x000c, 0, 2500, "rpm", nil},
+	{"pumpduty", "Pump Power", 0x000d, 0, 100, "%", func() float64 { return hwmonPercent("d5next", "pwm1") }},
+}
+
+// DataSourceOfMode returns the source a sensor mode ("<source>-<kind>") of one of srcs
+// follows ("" if mode isn't one).
+func DataSourceOfMode(mode string, srcs []DataSource) string {
+	for _, s := range srcs {
+		if strings.HasPrefix(mode, s.Name+"-") {
+			return s.Name
+		}
+	}
+	return ""
 }
 
 // LeakshieldSources are the LEAKSHIELD's own sensors usable as a data source.
 var LeakshieldSources = []DataSource{
-	{"pumpspeed", "Pump Speed", 0x0004, 0, 2500, "rpm"},
-	{"pressure", "Pressure", 0x0000, 0, 1000, "mbar"},
+	{"pumpspeed", "Pump Speed", 0x0004, 0, 2500, "rpm", nil},
+	{"pressure", "Pressure", 0x0000, 0, 1000, "mbar", nil},
 }
 
 // dsKind is how a data-source mode uses its source.

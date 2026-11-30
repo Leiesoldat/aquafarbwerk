@@ -61,6 +61,9 @@ type Server struct {
 	// page; CoolerControl's lighting requests for them are ignored. Guarded by pageMu.
 	pageMu    sync.Mutex
 	pageOwned map[string]bool
+	// sensorSrc: the data source each output's sensor mode follows, from the last lighting
+	// request in a sensor mode ("d5pump", "d5rgbpx", "leakshield"). Guarded by pageMu.
+	sensorSrc map[string]string
 
 	// blends is the running Blend loop per output ("leakshield", "d5pump", "d5rgbpx");
 	// guarded by loopMu.
@@ -645,6 +648,7 @@ func (s *Server) lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 		if err := dev.StripApplyLighting(st.GetMode(), r, g, b); err != nil {
 			return nil, err
 		}
+		s.noteSensorSource("d5rgbpx", aqua.DataSourceOfMode(st.GetMode(), aqua.D5NextSources))
 		return &dsv1.LightingResponse{}, nil
 	}
 	// The remaining outputs: the pump ring (the D5 Next's "Pump" channel), the High Flow Next
@@ -673,6 +677,7 @@ func (s *Server) lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 			if err := l.ApplyLightingColors(st.GetMode(), reqColours(st)); err != nil {
 				return nil, err
 			}
+			s.noteSensorSource(out, aqua.DataSourceOfMode(st.GetMode(), aqua.LeakshieldSources))
 		}
 	case "hfn":
 		if f := s.getHFN(); f != nil {
@@ -685,9 +690,31 @@ func (s *Server) lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 			if err := d.ApplyLighting(st.GetMode(), r, g, b); err != nil {
 				return nil, err
 			}
+			s.noteSensorSource(out, aqua.DataSourceOfMode(st.GetMode(), aqua.D5NextSources))
 		}
 	}
 	return &dsv1.LightingResponse{}, nil
+}
+
+// noteSensorSource records the source output's sensor mode follows (src "": not a sensor
+// mode, which leaves the last one: the range on the device still belongs to it).
+func (s *Server) noteSensorSource(out, src string) {
+	if src == "" {
+		return
+	}
+	s.pageMu.Lock()
+	defer s.pageMu.Unlock()
+	if s.sensorSrc == nil {
+		s.sensorSrc = map[string]string{}
+	}
+	s.sensorSrc[out] = src
+}
+
+// sensorSource is the source output's sensor mode last followed ("" if none since start).
+func (s *Server) sensorSource(out string) string {
+	s.pageMu.Lock()
+	defer s.pageMu.Unlock()
+	return s.sensorSrc[out]
 }
 
 // ResetChannel is a no-op success.

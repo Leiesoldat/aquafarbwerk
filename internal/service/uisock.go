@@ -210,6 +210,18 @@ func uiReadings() map[string]uiReading {
 		}
 		out[src.Name] = r
 	}
+	// The D5 Next's other sensors, for its sensor modes (the rest are Blend sources above).
+	for _, src := range aqua.D5NextSources {
+		if src.Read == nil {
+			continue
+		}
+		r := uiReading{Unit: src.Unit, Label: src.Label, From: float64(src.From), To: float64(src.To)}
+		if v := src.Read(); !math.IsNaN(v) {
+			v = math.Round(v*10) / 10
+			r.Value = &v
+		}
+		out[src.Name] = r
+	}
 	// The Farbwerk's own temperature sensors, for its "Temperature Sensor N" modes.
 	for n := 1; n <= 4; n++ {
 		r := uiReading{Unit: "°C", Label: "Farbwerk sensor " + strconv.Itoa(n)}

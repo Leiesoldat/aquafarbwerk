@@ -102,10 +102,12 @@ header), plus a **D5 Next Brightness** channel.
 - **D5 Next Brightness**: CoolerControl's lighting settings have no brightness, so it's a
   0–100% channel that appears like a fan; set a fixed value. It dims both the pump ring and the
   RGBpx LEDs.
-- **Sensor modes** (on the device itself): "Water Temp: Brightness" and "Water Temp:
-  Saturation" (your colour gets brighter / more saturated as the water warms), and on the
-  RGBpx LED "Water Temp: Bar Graph". Set the range on the [ranges page](#ranges-page), in °C
-  (aquasuite's default is 20–70).
+- **Sensor modes** (on the device itself), following the D5 Next's own Water Temp, Flow,
+  Pump Speed, Pump Power, Fan Speed or Fan Power (the fan header): Brightness and Saturation
+  (your colour gets brighter / more saturated as the value rises), and on the RGBpx LED Bar
+  Graph. Set the range on the [ranges page](#ranges-page), in the source's units; switching to
+  another source starts from aquasuite's default for it (water 20–70 °C, flow 0–300 l/h,
+  speeds 0–2500 rpm, power 0–100 %).
 - **Blend modes**: see below.
 - CLI only: Sound Bars, Sound Flash, Sound Slider, Sound Shift and AMBIENTpx. aquasuite
   animates these with audio or screen data from the PC, which aquapx doesn't send.

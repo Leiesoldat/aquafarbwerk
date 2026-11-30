@@ -22,6 +22,11 @@ type rangeTarget struct {
 	rec func(s *aqua.Settings, r [2]float64)
 	// want returns the range the settings ask for, if any.
 	want func(s aqua.Settings) ([2]float64, bool)
+	// Sensor ranges only: src is the data source the output follows now ("" if unknown),
+	// wantSrc the one the saved range belongs to, recSrc stores it.
+	src     func() string
+	wantSrc func(s aqua.Settings) string
+	recSrc  func(s *aqua.Settings, src string)
 }
 
 // rangeTargets lists the on-device ranges for the devices open now: the D5 Next's pump ring
@@ -43,7 +48,15 @@ func (s *Server) rangeTargets() []rangeTarget {
 				}
 				st.Sensor[out] = r
 			},
-			want: func(st aqua.Settings) ([2]float64, bool) { r, ok := st.Sensor[out]; return r, ok },
+			want:    func(st aqua.Settings) ([2]float64, bool) { r, ok := st.Sensor[out]; return r, ok },
+			src:     func() string { return s.sensorSource(out) },
+			wantSrc: func(st aqua.Settings) string { return st.SensorSource[out] },
+			recSrc: func(st *aqua.Settings, src string) {
+				if st.SensorSource == nil {
+					st.SensorSource = map[string]string{}
+				}
+				st.SensorSource[out] = src
+			},
 		}
 	}
 	if d := s.getDev(); d != nil {
@@ -171,6 +184,7 @@ const windowRequestMaxAge = time.Minute
 
 func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settingsDeps) {
 	known := map[string][2]float64{}                    // what each device has, as far as we know
+	knownSrc := map[string]string{}                     // sensor targets: the source known[key] was read for
 	retryAt := map[string]time.Time{}                   // failed writes and reads wait until then
 	applied := map[string]string{}                      // page-set lighting last applied per output, as JSON
 	var knownOpts map[string]aqua.FarbwerkOutputOptions // the Farbwerk's options, once read
@@ -216,8 +230,41 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 		}
 		var fill []rangeTarget
 		var fillVals [][2]float64
+		var fillSrc []string // sensor targets: the source fillVals belongs to ("" to leave)
+		var switched []bool  // the output changed source: overwrite the saved range
 		for _, t := range d.targets() {
 			if time.Now().Before(retryAt[t.key]) {
+				continue
+			}
+			src := ""
+			if t.src != nil {
+				src = t.src()
+			}
+			saved := ""
+			if t.wantSrc != nil {
+				saved = t.wantSrc(cur)
+			}
+			if src != "" && saved != "" && src != saved {
+				// The output follows another source than the saved range's (or the file
+				// predates sources): the range is the device's now (aquasuite's default for
+				// the new source, set with the mode), not the saved one in other units.
+				r, fresh := known[t.key]
+				if knownSrc[t.key] != src || !fresh { // read once per switch (the D5 Next dislikes extra reads)
+					var ok bool
+					var err error
+					r, ok, err = t.read()
+					if !ok {
+						log.Printf("settings: reading %s: %v (retrying in a minute)", t.key, err)
+						retryAt[t.key] = time.Now().Add(time.Minute)
+						continue
+					}
+					known[t.key], knownSrc[t.key] = r, src
+				}
+				fill = append(fill, t)
+				fillVals = append(fillVals, r)
+				fillSrc = append(fillSrc, src)
+				switched = append(switched, true)
+				log.Printf("settings: %s follows %s now, range %g-%g", t.key, src, r[0], r[1])
 				continue
 			}
 			have, seen := known[t.key]
@@ -235,6 +282,15 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 			case !ok:
 				fill = append(fill, t)
 				fillVals = append(fillVals, have)
+				fillSrc = append(fillSrc, src)
+				switched = append(switched, false)
+			case src != "" && saved == "":
+				// A saved range without its source (a file from before sources): it belongs to
+				// the source followed now; record that and keep the range.
+				fill = append(fill, t)
+				fillVals = append(fillVals, have)
+				fillSrc = append(fillSrc, src)
+				switched = append(switched, false)
 			case !aqua.ValidRange(want):
 				// The page validates; a bad hand edit is ignored rather than written.
 			case want != have:
@@ -250,8 +306,11 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 		if len(fill) > 0 {
 			err := aqua.UpdateSettings(path, func(st *aqua.Settings) error {
 				for i, t := range fill {
-					if _, ok := t.want(*st); !ok { // the page may have saved meanwhile
+					if _, ok := t.want(*st); !ok || switched[i] { // the page may have saved meanwhile
 						t.rec(st, fillVals[i])
+					}
+					if fillSrc[i] != "" {
+						t.recSrc(st, fillSrc[i])
 					}
 				}
 				return nil

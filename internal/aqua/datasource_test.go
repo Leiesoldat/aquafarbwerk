@@ -216,3 +216,56 @@ func TestGradientColours(t *testing.T) {
 		}
 	}
 }
+
+// The D5 Next's sources (capture of 2026-11-30 choosing each in turn): every hardware source's
+// ID is in D5NextSources, and the range aquasuite set when it was chosen is its default. IDs
+// 0x0002-0x0009 are the software sensors.
+func TestD5DataSources(t *testing.T) {
+	f, err := os.Open("testdata/d5_datasources.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var blocks [][]byte
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := sc.Text()
+		if strings.HasPrefix(line, "#") || line == "" {
+			continue
+		}
+		_, h, _ := strings.Cut(line, " ")
+		b, err := hex.DecodeString(h)
+		if err != nil || len(b) != d5BlockLen {
+			t.Fatalf("bad fixture line %q", line)
+		}
+		blocks = append(blocks, b)
+	}
+	seen := map[string]bool{}
+	for i, b := range blocks {
+		st := dsRead(b, D5NextSources)
+		id := get16(b, dsOffSource)
+		if id >= 0x0002 && id <= 0x0009 {
+			continue // software sensors 1-8
+		}
+		var src *DataSource
+		for k := range D5NextSources {
+			if D5NextSources[k].ID == id {
+				src = &D5NextSources[k]
+			}
+		}
+		if src == nil {
+			t.Errorf("write %d: source 0x%04x isn't in D5NextSources", i, id)
+			continue
+		}
+		seen[src.Name] = true
+		if st.Source != src.Name || st.From != src.From || st.To != src.To {
+			t.Errorf("write %d: %s %d-%d, want %s %d-%d", i, st.Source, st.From, st.To, src.Name, src.From, src.To)
+		}
+		if DataSourceOfMode(src.Name+"-bright", D5NextSources) != src.Name {
+			t.Errorf("%s: mode doesn't map back to its source", src.Name)
+		}
+	}
+	if len(seen) != len(D5NextSources) {
+		t.Errorf("capture covers %d of %d sources: %v", len(seen), len(D5NextSources), seen)
+	}
+}

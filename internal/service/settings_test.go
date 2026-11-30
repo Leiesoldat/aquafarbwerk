@@ -112,6 +112,54 @@ func TestRunSettingsAppliesAtStart(t *testing.T) {
 	waitFor(t, "the range to be applied", func() bool { v, _ := ls.get(); return v == [2]float64{0, 20} })
 }
 
+// A sensor range belongs to its source: a file from before sources keeps its range and gets
+// the source recorded; when the output switches source (the device then has aquasuite's
+// default for it), the device's range replaces the saved one instead of being overwritten.
+func TestRunSettingsSourceSwitch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(`{"sensor":{"d5pump":[25,60]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pump := &fakeRange{val: [2]float64{20, 70}}
+	var mu sync.Mutex
+	src := "water"
+	tgt := pump.target("d5pump")
+	tgt.src = func() string { mu.Lock(); defer mu.Unlock(); return src }
+	tgt.wantSrc = func(st aqua.Settings) string { return st.SensorSource["d5pump"] }
+	tgt.recSrc = func(st *aqua.Settings, s string) {
+		if st.SensorSource == nil {
+			st.SensorSource = map[string]string{}
+		}
+		st.SensorSource["d5pump"] = s
+	}
+	stop := make(chan struct{})
+	defer close(stop)
+	go runSettings(stop, path, 20*time.Millisecond, testDeps(func() []rangeTarget { return []rangeTarget{tgt} }, nil))
+
+	waitFor(t, "the source to be recorded and the saved range applied", func() bool {
+		s, _ := aqua.LoadSettings(path)
+		v, _ := pump.get()
+		return s.SensorSource["d5pump"] == "water" && s.Sensor["d5pump"] == [2]float64{25, 60} && v == [2]float64{25, 60}
+	})
+
+	// Switch to pump speed: the device now has aquasuite's default for it.
+	pump.mu.Lock()
+	pump.val = [2]float64{0, 2500}
+	pump.mu.Unlock()
+	mu.Lock()
+	src = "pumpspeed"
+	mu.Unlock()
+	_, writes := pump.get()
+	waitFor(t, "the device's range to replace the saved one", func() bool {
+		s, _ := aqua.LoadSettings(path)
+		return s.SensorSource["d5pump"] == "pumpspeed" && s.Sensor["d5pump"] == [2]float64{0, 2500}
+	})
+	time.Sleep(100 * time.Millisecond)
+	if v, n := pump.get(); n != writes || v != [2]float64{0, 2500} {
+		t.Fatalf("after the switch the device got %v (%d writes, was %d): the old range was written back", v, n, writes)
+	}
+}
+
 // The page's "Open settings window" button: a fresh request opens the window once and is
 // cleared; a stale one (saved while the plugin wasn't running) is cleared without opening.
 func TestRunSettingsWindowRequest(t *testing.T) {

@@ -270,3 +270,19 @@ Single colour the switches are brightness and saturation, for Bar graph the firs
 Attenuation came from a second capture stepping its two sliders (20 writes, every CRC valid,
 `internal/aqua/testdata/d5_attenuation.txt`). The RGBpx LED's block has the same layout; its
 settings are untested.
+
+### D5 Next data sources (decoded 2026-11-30)
+
+A capture choosing each data source in turn (14 writes, every CRC valid,
+`internal/aqua/testdata/d5_datasources.txt`) gives the source IDs at block +3..4 and the range
+aquasuite sets when one is chosen (+7..10 and +13..16):
+
+| ID | Source | Default range |
+|---|---|---|
+| 0x0000 | Water Temp. | 20–70 °C |
+| 0x0001 | Flow | 0–300 l/h |
+| 0x0002–0x0009 | Software sensors 1–8 (filled by aquasuite from the PC) | kept (°C) or 0–1000 |
+| 0x000a | Fan (rpm, the fan header) | 0–2500 |
+| 0x000b | Fan (%) | 0–100 |
+| 0x000c | Pump (rpm) | 0–2500 |
+| 0x000d | Pump (%) | 0–100 |

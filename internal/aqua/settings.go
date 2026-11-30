@@ -26,6 +26,10 @@ type Settings struct {
 	Blend    map[string][2]float64 `json:"blend,omitempty"`
 	Sensor   map[string][2]float64 `json:"sensor,omitempty"`
 	Farbwerk map[string][2]float64 `json:"farbwerk,omitempty"`
+	// SensorSource: the data source (a D5NextSources / LeakshieldSources name) each Sensor
+	// range belongs to. When an output switches source, its range is the device's (aquasuite's
+	// default for the new source) rather than the old source's, which is in other units.
+	SensorSource map[string]string `json:"sensor_source,omitempty"`
 	// FarbwerkOptions: per Farbwerk output ("1".."4"), its strip type and fading effect. Like
 	// the ranges, the plugin fills in the device's current values and writes changes.
 	FarbwerkOptions map[string]FarbwerkOutputOptions `json:"farbwerk_options,omitempty"`

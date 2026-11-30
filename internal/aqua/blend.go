@@ -48,6 +48,25 @@ func BlendSourceByName(name string) (BlendSource, bool) {
 	return BlendSource{}, false
 }
 
+// hwmonPercent reads a chip's PWM file (0-255, e.g. "pwm1") as a percentage.
+func hwmonPercent(chip, file string) float64 {
+	dirs, _ := filepath.Glob(filepath.Join(hwmonRoot, "hwmon*"))
+	for _, d := range dirs {
+		n, err := os.ReadFile(filepath.Join(d, "name"))
+		if err != nil || !strings.Contains(strings.ToLower(string(n)), chip) {
+			continue
+		}
+		v, err := os.ReadFile(filepath.Join(d, file))
+		if err != nil {
+			continue
+		}
+		if x, err := strconv.ParseFloat(strings.TrimSpace(string(v)), 64); err == nil {
+			return math.Round(x/255*1000) / 10
+		}
+	}
+	return math.NaN()
+}
+
 // hwmonLabelled reads the first <kind>*_input of the hwmon chip whose name contains chip and
 // whose label contains label (both case-insensitive), divided by div. kind "" matches any.
 // NaN if not found.
