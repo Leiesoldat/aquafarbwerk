@@ -1094,7 +1094,7 @@ func TestD5ColourSwitchBarEnds(t *testing.T) {
 }
 
 // Bar graph's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
-// before; writes 28-29 (+2 0x80, not identified) are skipped.
+// before.
 func TestD5BarGraphParams(t *testing.T) {
 	blocks := loadBlocks(t, "d5_bargraph_params.txt")
 	def := EffectDefs["bargraph"]
@@ -1122,6 +1122,7 @@ func TestD5BarGraphParams(t *testing.T) {
 		22: sw("show_ranges", false), 23: sw("show_ranges", true),
 		24: sw("show_peak", true),
 		25: {Colours: map[string]string{"peak": "#d2d2d2"}},
+		28: sw("blink1", true), 29: sw("blink1", false),
 		26: {Values: map[string]int{"peak_hold": 100}}, 27: {Values: map[string]int{"peak_hold": 0}},
 		30: {Control1By: &[2]int{20, 70}}, 31: {Control1By: &[2]int{10, 70}}, 32: {Control1By: &[2]int{10, 50}}, 33: {},
 		34: sw("reverse_rotation", true), 35: sw("reverse_rotation", false),
@@ -1134,7 +1135,7 @@ func TestD5BarGraphParams(t *testing.T) {
 	for i := 1; i < len(blocks); i++ {
 		p, ok := steps[i]
 		if !ok {
-			continue // +2 0x80, not identified
+			t.Fatalf("write %d not covered", i)
 		}
 		if pr := p.ProblemFor("bargraph"); pr != "" {
 			t.Fatalf("write %d: %s", i, pr)
@@ -1158,6 +1159,31 @@ func TestD5BarGraphParams(t *testing.T) {
 	}
 	if (EffectParams{ColourList: []string{r, y, r, y, r}, Limits: []int{1, 2, 3, 4}}).ProblemFor("bargraph") == "" {
 		t.Error("5 colours accepted (4 fit)")
+	}
+}
+
+// Bar graph's switches, one at a time (capture of 2026-11-30): Reverse direction off, the first
+// range's Blink on/off, Reverse rotation on/off, Show peak value on, its colour, Peak hold time
+// 64 / 100 / 0, Show peak value off.
+func TestD5BarGraphSwitches(t *testing.T) {
+	blocks := loadBlocks(t, "d5_bargraph_switches.txt")
+	def := EffectDefs["bargraph"]
+	sw := func(k string, on bool) EffectParams { return EffectParams{Switches: map[string]bool{k: on}} }
+	hold := func(v int) EffectParams { return EffectParams{Values: map[string]int{"peak_hold": v}} }
+	steps := []EffectParams{{}, sw("blink1", true), sw("blink1", false), sw("reverse_rotation", true), sw("reverse_rotation", false),
+		sw("show_peak", true), {Colours: map[string]string{"peak": "#dfdfdf"}}, hold(64), hold(100), hold(0), sw("show_peak", false)}
+	if len(blocks) != len(steps)+1 || blocks[0][fxOffDir]&def.ReverseBit == 0 {
+		t.Fatalf("fixture: %d blocks", len(blocks))
+	}
+	for i, p := range steps {
+		if pr := p.ProblemFor("bargraph"); pr != "" {
+			t.Fatalf("write %d: %s", i+1, pr)
+		}
+		got := append([]byte(nil), blocks[i]...)
+		d5ApplyParams(got, def, p, D5NextSources[0])
+		if string(got) != string(blocks[i+1]) {
+			t.Errorf("write %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
+		}
 	}
 }
 

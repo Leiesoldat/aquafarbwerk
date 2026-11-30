@@ -454,8 +454,8 @@ var EffectDefs = map[string]EffectDef{
 	// +19 to +21; Rotation (+23, 0-100), with "control rotation by data source" its one control
 	// (+1 0x40). +2: 0x04 Show bar, 0x02 Show ranges (both on by default), 0x01 Fade ranges, 0x20
 	// Show peak value (which shows the peak colour and Peak hold time, +33, 0-100), 0x10 Reverse
-	// rotation, 0x08 reverse direction (0x01 and 0x08 could be swapped: the capture doesn't
-	// tell). +2 0x80 changed too but isn't identified yet, so it's left alone.
+	// rotation, 0x08 reverse direction, 0x80 the first range's Blink (each range has a Blink
+	// switch in aquasuite; where the others are stored isn't known yet).
 	"bargraph": {
 		Colours: []EffectColour{
 			{"background", "Background", 0, "#050505"},
@@ -476,6 +476,7 @@ var EffectDefs = map[string]EffectDef{
 			{"fade_ranges", "Fade ranges", 0x01, false},
 			{"show_peak", "Show peak value", 0x20, false},
 			{"reverse_rotation", "Reverse rotation", 0x10, false},
+			{"blink1", "Blink (first range)", 0x80, false},
 		},
 		ReverseBit:   0x08,
 		DataSource:   true,
