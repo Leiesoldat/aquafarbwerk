@@ -804,6 +804,30 @@ func TestD5FlameParams(t *testing.T) {
 	}
 }
 
+// Flame's one data-source switch, "Control intensity by data source", is the first control
+// (+1 0x40, range at +7..10): capture of 2026-11-30 with it on, the range moved 20-70 to 15-70
+// to 15-50. Switching it on over the same block with the bit clear gives the first write.
+func TestD5FlameIntensityBySource(t *testing.T) {
+	blocks := loadBlocks(t, "d5_flame_intensity.txt")
+	def := EffectDefs["flame"]
+	if len(blocks) != 3 || blocks[0][1] != 0x40 {
+		t.Fatalf("fixture: %d blocks", len(blocks))
+	}
+	off := append([]byte(nil), blocks[0]...)
+	off[1] = 0
+	for i, r := range [][2]int{{20, 70}, {15, 70}, {15, 50}} {
+		from := off
+		if i > 0 {
+			from = blocks[i-1]
+		}
+		got := append([]byte(nil), from...)
+		d5ApplyParams(got, def, EffectParams{Control1By: &r}, D5NextSources[0])
+		if string(got) != string(blocks[i]) {
+			t.Errorf("range %v:\n got %x\nwant %x", r, got, blocks[i])
+		}
+	}
+}
+
 // Blinking's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
 // before: the two data-source switches on and off, then (after the source was removed, write
 // 5, which aquapx doesn't do) the background colour, the colour list grown to 4 and shrunk to 2

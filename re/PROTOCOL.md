@@ -433,7 +433,7 @@ control (intensity):
 
 | Block offset | Field | Default |
 |---|---|---|
-| +1 | 0x40: intensity by data source (assumed, as the first control; not captured) | off |
+| +1 | 0x40: intensity by data source, range at +7..10 (confirmed by a second capture) | off |
 | +19..20 | intensity, 1–100 | 50 |
 | +43..46 | background colour (slot 0) | hue 200, sat 200, value 25 |
 | +47..50, +51..54 | colours 1 and 2 (slots 1, 2) | #967500, #ff7800 |

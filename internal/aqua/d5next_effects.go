@@ -377,7 +377,8 @@ var EffectDefs = map[string]EffectDef{
 		Controls:   [2]string{"speed", "brightness"},
 	},
 	// Flame (captured 2026-11-30): a background and two colours (slots 0-2, no list) and
-	// Intensity (+19, 1–100). aquasuite offers one data-source switch, intensity.
+	// Intensity (+19, 1–100). aquasuite offers one data-source switch, intensity: the first
+	// control (+1 0x40, range +7..10; captured).
 	"flame": {
 		Colours: []EffectColour{
 			{"background", "Background", 0, "#171305"},
