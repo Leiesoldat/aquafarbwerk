@@ -383,7 +383,7 @@ function renderLighting() {
     check.addEventListener('change', () => { enable(); status('Unsaved changes'); });
     mode.addEventListener('change', () => { draw(); status('Unsaved changes'); });
     // Effect settings for modes that have them (Rotating rainbow on the D5 Next).
-    const fx = effectSettings(cur && cur.effect, () => status('Unsaved changes'));
+    const fx = effectSettings(cur && cur.effect, () => status('Unsaved changes'), out.sources);
     const fitFx = () => {
       const m = out.modes.find(x => x.name === mode.value);
       fx.el.hidden = !(m && (m.params || m.attenuation));
@@ -440,8 +440,9 @@ function renderLighting() {
 // temperature; brightness by it; colour range; direction) from saved settings e. value() is
 // the "effect" to save; touched() is whether there's anything to save (loaded or edited), so
 // aquasuite's own settings are kept until changed here.
-function effectSettings(e, onEdit) {
+function effectSettings(e, onEdit, sources) {
   e = e || {};
+  sources = sources && sources.length ? sources : [{ name: 'water', label: 'Water Temp', unit: '°C', from: 20, to: 70 }];
   let touched = Object.keys(e).length > 0;
   const el = document.createElement('div');
   el.className = 'fxrow';
@@ -470,7 +471,7 @@ function effectSettings(e, onEdit) {
     lab.append(on, document.createTextNode(label));
     const num = v => {
       const n = document.createElement('input');
-      n.type = 'number'; n.min = '0'; n.max = '150'; n.step = '1'; n.value = String(v);
+      n.type = 'number'; n.min = '0'; n.max = '10000'; n.step = '1'; n.value = String(v);
       n.addEventListener('input', edited);
       inputs.push(n);
       return n;
@@ -478,11 +479,23 @@ function effectSettings(e, onEdit) {
     const from = num(on.checked ? range[0] : 20), to = num(on.checked ? range[1] : 70);
     const line = document.createElement('div');
     line.className = 'line';
-    line.append(document.createTextNode('0 % at'), from, document.createTextNode('°C, 100 % at'), to, document.createTextNode('°C'));
+    const u1 = document.createElement('span'), u2 = document.createElement('span');
+    line.append(document.createTextNode('0 % at'), from, u1, document.createTextNode('100 % at'), to, u2);
     on.addEventListener('change', edited);
     inputs.push(on);
-    return { on, from, to, lab, line };
+    return { on, from, to, lab, line, units: [u1, u2] };
   };
+  // The data source both "by data source" controls follow.
+  const srcSel = document.createElement('select');
+  for (const so of sources) {
+    const o = document.createElement('option');
+    o.value = so.name;
+    o.textContent = so.label;
+    srcSel.appendChild(o);
+  }
+  srcSel.value = sources.some(so => so.name === e.source) ? e.source : sources[0].name;
+  inputs.push(srcSel);
+  const curSrc = () => sources.find(so => so.name === srcSel.value) || sources[0];
   // Attenuation (aquasuite's "Filtering of fluctuating values"), folded like aquasuite's.
   const att = document.createElement('details');
   att.style.gridColumn = '1 / -1';
@@ -498,9 +511,15 @@ function effectSettings(e, onEdit) {
     Object.assign(document.createElement('span'), { textContent: 'Rising values' }), rising.line,
     Object.assign(document.createElement('span'), { textContent: 'Falling values' }), falling.line);
   att.append(attSum, attGrid);
-  const speedBy = bySource('Control speed by data source (water temperature)', e.speed_by);
+  const speedBy = bySource('Control speed by data source', e.speed_by);
   const speed = slider(e.speed, 50);
-  const brightBy = bySource('Control brightness by data source (water temperature)', e.brightness_by);
+  const brightBy = bySource('Control brightness by data source', e.brightness_by);
+  srcSel.addEventListener('change', () => {
+    // aquasuite sets the new source's default range when one is chosen.
+    const so = curSrc();
+    for (const b of [speedBy, brightBy]) { b.from.value = String(so.from); b.to.value = String(so.to); }
+    edited();
+  });
   const range = slider(e.colour_range, 100);
   const rev = document.createElement('input');
   rev.type = 'checkbox'; rev.className = 'pill'; rev.checked = !!e.reverse;
@@ -514,12 +533,15 @@ function effectSettings(e, onEdit) {
   const blank = () => document.createElement('span');
   const rangeLabel = Object.assign(document.createElement('span'), { textContent: 'Colour range' });
   // Settings only effects with settings have (not the sensor modes, which only get Attenuation).
-  const paramEls = [blank(), speedBy.lab, blank(), speedBy.line, speedLabel, speed.line,
+  const srcLabel = Object.assign(document.createElement('span'), { textContent: 'Data source' });
+  const paramEls = [srcLabel, srcSel, blank(), speedBy.lab, blank(), speedBy.line, speedLabel, speed.line,
                     blank(), brightBy.lab, blank(), brightBy.line, rangeLabel, range.line, blank(), revLab];
   el.append(att, ...paramEls);
   let params = true;
   const fit = () => {
     paramEls.forEach(x => { x.hidden = !params; });
+    const unit = curSrc().unit;
+    for (const b of [speedBy, brightBy]) b.units.forEach((u, i) => { u.textContent = i === 0 ? `${unit},` : unit; });
     speedBy.line.hidden = !params || !speedBy.on.checked;
     speed.line.hidden = speedLabel.hidden = !params || speedBy.on.checked;
     brightBy.line.hidden = !params || !brightBy.on.checked;
@@ -530,10 +552,10 @@ function effectSettings(e, onEdit) {
     el,
     touched: () => touched,
     setParams: on => { params = on; fit(); },
-    // badInputs: range inputs that won't save (100 % must be above 0 %, whole °C 0-150).
+    // badInputs: range inputs that won't save (100 % must be above 0 %, whole numbers 0-10000).
     badInputs: () => [speedBy, brightBy].filter(b => b.on.checked).flatMap(b => {
       const [f, t] = pair(b);
-      const okNum = v => Number.isInteger(v) && v >= 0 && v <= 150;
+      const okNum = v => Number.isInteger(v) && v >= 0 && v <= 10000;
       return okNum(f) && okNum(t) && t > f ? [] : [b.from, b.to];
     }),
     setEnabled: on => inputs.forEach(i => { i.disabled = !on; }),
@@ -545,6 +567,7 @@ function effectSettings(e, onEdit) {
       if (rev.checked) v.reverse = true;
       if (speedBy.on.checked) v.speed_by = pair(speedBy);
       if (brightBy.on.checked) v.brightness_by = pair(brightBy);
+      if (curSrc().name !== 'water') v.source = curSrc().name;
       return v;
     },
   };

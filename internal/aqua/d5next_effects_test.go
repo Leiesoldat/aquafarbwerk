@@ -342,3 +342,25 @@ func TestD5Attenuation(t *testing.T) {
 		t.Error("out-of-range attenuation accepted")
 	}
 }
+
+// Rotating rainbow's "by data source" controls can follow any D5 Next source: its ID goes to
+// +3..4 (the capture of 2026-11-30 choosing each source changed only that and the ranges).
+func TestD5RainbowSource(t *testing.T) {
+	blk, _ := hex.DecodeString(lsEffectBlocks["rainbow"])
+	r := [2]int{0, 2500}
+	p := EffectParams{SpeedBy: &r, Source: "pumpspeed"}
+	if pr := p.Problem(); pr != "" {
+		t.Fatal(pr)
+	}
+	src, _ := D5SourceByName(p.Source)
+	d5ApplyParams(blk, p, src)
+	if get16(blk, dsOffSource) != 0x000c || blk[dsOffFlags] != fxCtl1 || get16(blk, dsOffTo) != 2500 {
+		t.Errorf("block % x", blk[:17])
+	}
+	if (EffectParams{Source: "aquaero"}).Problem() == "" {
+		t.Error("unknown source accepted")
+	}
+	if s, ok := D5SourceByName(""); !ok || s.Name != "water" {
+		t.Error(`"" isn't Water Temp`)
+	}
+}

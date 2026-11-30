@@ -214,9 +214,18 @@ private:
             };
             const std::vector<ModeInfo> modes = parse(o.value(QStringLiteral("modes")).toArray());
             const std::vector<ModeInfo> unavailable = parse(o.value(QStringLiteral("unavailable")).toArray());
+            std::vector<SourceInfo> sources;
+            for (const QJsonValue &sv : o.value(QStringLiteral("sources")).toArray()) {
+                const QJsonObject so = sv.toObject();
+                sources.push_back({so.value(QStringLiteral("name")).toString(), so.value(QStringLiteral("label")).toString(),
+                                   so.value(QStringLiteral("unit")).toString(), so.value(QStringLiteral("from")).toInt(),
+                                   so.value(QStringLiteral("to")).toInt()});
+            }
             for (LightingPanel *p : panels_)
-                if (p->key() == key)
+                if (p->key() == key) {
                     p->setModes(modes, unavailable);
+                    p->setSources(sources);
+                }
         }
     }
 

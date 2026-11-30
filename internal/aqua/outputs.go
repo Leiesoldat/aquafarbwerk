@@ -26,10 +26,12 @@ type EffectParams struct {
 	Speed       *int `json:"speed,omitempty"`        // 0-100
 	ColourRange *int `json:"colour_range,omitempty"` // 0-100
 	Reverse     bool `json:"reverse,omitempty"`      // reverse direction
-	// SpeedBy / BrightnessBy: the speed / brightness follow the output's data source (the D5
-	// Next's water temperature) from 0 % at [0] to 100 % at [1], in its units (°C). nil: off.
+	// SpeedBy / BrightnessBy: the speed / brightness follow Source from 0 % at [0] to 100 %
+	// at [1], in its units. nil: off.
 	SpeedBy      *[2]int `json:"speed_by,omitempty"`
 	BrightnessBy *[2]int `json:"brightness_by,omitempty"`
+	// Source is the D5NextSources name SpeedBy and BrightnessBy follow ("" = water).
+	Source string `json:"source,omitempty"`
 	// Rising / Falling: aquasuite's Attenuation ("filtering of fluctuating values") for rising
 	// and falling source values, 1-100 (defaults 10 and 15). For modes that follow a data source.
 	Rising  *int `json:"rising,omitempty"`
@@ -51,6 +53,9 @@ func EffectHasAttenuation(mode string) bool {
 
 // Problem describes what is wrong with p ("" if nothing).
 func (p EffectParams) Problem() string {
+	if _, ok := D5SourceByName(p.Source); !ok {
+		return fmt.Sprintf("source %q", p.Source)
+	}
 	for _, v := range []struct {
 		name string
 		v    *int
@@ -88,6 +93,26 @@ type OutputInfo struct {
 	// aquasuite streams from the PC); mode pickers show them greyed out, so the list matches
 	// aquasuite's.
 	Unavailable []OutputMode `json:"unavailable,omitempty"`
+	// Sources are the data sources the effect settings' "by data source" controls can follow
+	// (EffectParams.Source), with aquasuite's default range for each.
+	Sources []SourceInfo `json:"sources,omitempty"`
+}
+
+// SourceInfo describes a data source for a settings UI.
+type SourceInfo struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	Unit  string `json:"unit"`
+	From  int    `json:"from"`
+	To    int    `json:"to"`
+}
+
+func sourceInfos(srcs []DataSource) []SourceInfo {
+	out := make([]SourceInfo, len(srcs))
+	for i, s := range srcs {
+		out[i] = SourceInfo{s.Name, s.Label, s.Unit, int(s.From), int(s.To)}
+	}
+	return out
 }
 
 // OutputMode is a LightingMode plus what kind of range it uses and which reading it follows,
@@ -115,9 +140,9 @@ type OutputMode struct {
 func Outputs() []OutputInfo {
 	outs := []OutputInfo{
 		{Key: "d5pump", Label: "D5 Next pump ring", Modes: outputModes(PumpLightingModes(), D5NextSources),
-			Unavailable: outputModes(D5HostDrivenModes(), nil)},
+			Unavailable: outputModes(D5HostDrivenModes(), nil), Sources: sourceInfos(D5NextSources)},
 		{Key: "d5rgbpx", Label: "D5 Next RGBpx LED", Modes: outputModes(StripLightingModes(), D5NextSources),
-			Unavailable: outputModes(D5HostDrivenModes(), nil)},
+			Unavailable: outputModes(D5HostDrivenModes(), nil), Sources: sourceInfos(D5NextSources)},
 		{Key: "hfn", Label: "High Flow Next", Modes: outputModes([]LightingMode{{"static", "Colour", 1, 1}, {"status", "System Status (match fans)", 0, 0}}, nil)},
 		{Key: "leakshield", Label: "LEAKSHIELD", Modes: outputModes(LeakshieldLightingModes(), LeakshieldSources)},
 	}

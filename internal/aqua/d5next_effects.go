@@ -216,7 +216,8 @@ func (d *D5Next) SetEffectParams(strip bool, mode string, p EffectParams) error 
 	}
 	switch {
 	case EffectHasParams(mode):
-		d5ApplyParams(blk, p, D5NextSources[0])
+		src, _ := D5SourceByName(p.Source) // checked by Problem
+		d5ApplyParams(blk, p, src)
 	case EffectHasAttenuation(mode):
 		d5ApplyAttenuation(blk, p)
 	default:

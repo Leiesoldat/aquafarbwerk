@@ -60,6 +60,19 @@ var D5NextSources = []DataSource{
 	{"pumpduty", "Pump Power", 0x000d, 0, 100, "%", func() float64 { return hwmonPercent("d5next", "pwm1") }},
 }
 
+// D5SourceByName finds one of D5NextSources ("" is Water Temp, the first).
+func D5SourceByName(name string) (DataSource, bool) {
+	if name == "" {
+		return D5NextSources[0], true
+	}
+	for _, s := range D5NextSources {
+		if s.Name == name {
+			return s, true
+		}
+	}
+	return DataSource{}, false
+}
+
 // DataSourceOfMode returns the source a sensor mode ("<source>-<kind>") of one of srcs
 // follows ("" if mode isn't one).
 func DataSourceOfMode(mode string, srcs []DataSource) string {

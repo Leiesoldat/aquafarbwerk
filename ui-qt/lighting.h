@@ -54,6 +54,12 @@ struct RangeState {
     bool useDefault = false; // Blend: the sensor's default range
 };
 
+// A data source the effect settings can follow, with aquasuite's default range.
+struct SourceInfo {
+    QString name, label, unit;
+    int from = 0, to = 0;
+};
+
 // A "Control ... by data source" setting: its switch, range and bar.
 struct BySource {
     ToggleSwitch *on = nullptr;
@@ -693,11 +699,11 @@ private:
         // "Control ... by data source": a switch, the source's range (0 % at From, 100 % at To)
         // and the live reading on a bar.
         auto bySource = [this](const QString &what, BySource &b) {
-            b.on = new ToggleSwitch(QStringLiteral("Control %1 by data source (water temperature)").arg(what));
+            b.on = new ToggleSwitch(QStringLiteral("Control %1 by data source").arg(what));
             b.from = new QSpinBox;
             b.to = new QSpinBox;
             for (QSpinBox *sb : {b.from, b.to}) {
-                sb->setRange(0, 150);
+                sb->setRange(0, 10000);
                 sb->setSuffix(QStringLiteral(" °C"));
                 sb->setKeyboardTracking(false);
             }
@@ -750,7 +756,23 @@ private:
             attToggle_->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
             attBox_->setVisible(open);
         });
+        // The data source both "by data source" controls follow.
+        fxSource_ = new QComboBox;
+        fxSourceLabel_ = new QLabel(QStringLiteral("Data source"));
+        connect(fxSource_, &QComboBox::currentIndexChanged, this, [this] {
+            // aquasuite sets the new source's default range when one is chosen.
+            if (const SourceInfo *src = fxSource()) {
+                for (BySource *b : {&speedBy_, &brightBy_}) {
+                    const QSignalBlocker b1(b->from), b2(b->to);
+                    b->from->setValue(src->from);
+                    b->to->setValue(src->to);
+                }
+            }
+            effectEdited();
+        });
         int r = 0;
+        grid->addWidget(fxSourceLabel_, r, 0);
+        grid->addWidget(fxSource_, r++, 1, 1, 2, Qt::AlignLeft);
         grid->addWidget(attToggle_, r++, 0, 1, 3, Qt::AlignLeft);
         grid->addWidget(attBox_, r++, 0, 1, 3);
         grid->addWidget(speedBy_.on, r++, 0, 1, 3);
@@ -799,6 +821,8 @@ private:
         };
         load(QStringLiteral("speed_by"), speedBy_);
         load(QStringLiteral("brightness_by"), brightBy_);
+        fxSourceName_ = e.value(QStringLiteral("source")).toString(QStringLiteral("water"));
+        selectFxSource();
         hasEffect_ = !e.isEmpty();
         fitEffect();
     }
@@ -818,7 +842,43 @@ private:
             e.insert(QStringLiteral("speed_by"), QJsonArray{speedBy_.from->value(), speedBy_.to->value()});
         if (brightBy_.on->isChecked())
             e.insert(QStringLiteral("brightness_by"), QJsonArray{brightBy_.from->value(), brightBy_.to->value()});
+        if (const SourceInfo *src = fxSource(); src && src->name != QLatin1String("water"))
+            e.insert(QStringLiteral("source"), src->name);
         return e;
+    }
+
+    // setSources lists the data sources the effect settings can follow.
+    void setSources(const std::vector<SourceInfo> &sources)
+    {
+        sources_ = sources;
+        if (!fxSource_)
+            return;
+        {
+            const QSignalBlocker b(fxSource_);
+            fxSource_->clear();
+            for (const SourceInfo &src : sources_)
+                fxSource_->addItem(src.label, src.name);
+        }
+        selectFxSource();
+        fitEffect();
+    }
+
+    void selectFxSource()
+    {
+        if (!fxSource_)
+            return;
+        const QSignalBlocker b(fxSource_);
+        const int i = fxSource_->findData(fxSourceName_);
+        fxSource_->setCurrentIndex(i >= 0 ? i : 0);
+    }
+
+    const SourceInfo *fxSource() const
+    {
+        const QString name = fxSource_ ? fxSource_->currentData().toString() : QString();
+        for (const SourceInfo &src : sources_)
+            if (src.name == name)
+                return &src;
+        return nullptr;
     }
 
     void effectEdited()
@@ -850,11 +910,17 @@ private:
         brightBy_.row->setVisible(params && brightBy_.on->isChecked());
         speedValue_->setText(QString::number(speed_->value()));
         rangeValue_->setText(QString::number(colourRange_->value()));
-        const QJsonObject w = readings_.value(QStringLiteral("water")).toObject();
-        const QJsonValue v = w.value(QStringLiteral("value"));
+        fxSource_->setVisible(params && !sources_.empty());
+        fxSourceLabel_->setVisible(params && !sources_.empty());
+        const SourceInfo *src = fxSource();
+        const QString name = src ? src->name : QStringLiteral("water");
+        const QString unit = src ? src->unit : QStringLiteral("°C");
+        const QJsonValue v = readings_.value(name).toObject().value(QStringLiteral("value"));
         for (BySource *b : {&speedBy_, &brightBy_}) {
+            for (QSpinBox *sb : {b->from, b->to})
+                sb->setSuffix(QLatin1Char(' ') + unit);
             b->bar->setRange(b->from->value(), b->to->value());
-            b->bar->setReading(v.isDouble() ? std::optional<double>(v.toDouble()) : std::nullopt, QStringLiteral("°C"));
+            b->bar->setReading(v.isDouble() ? std::optional<double>(v.toDouble()) : std::nullopt, unit);
         }
     }
 
@@ -1307,6 +1373,10 @@ private:
     QSlider *rising_ = nullptr, *falling_ = nullptr;
     QToolButton *attToggle_ = nullptr;
     QWidget *attBox_ = nullptr;
+    QComboBox *fxSource_ = nullptr;
+    QLabel *fxSourceLabel_ = nullptr;
+    QString fxSourceName_ = QStringLiteral("water"); // as loaded, until the list arrives
+    std::vector<SourceInfo> sources_;
     BySource speedBy_, brightBy_;
     bool hasEffect_ = false; // effect settings were loaded or edited here (else aquasuite's are kept)
     ToggleSwitch *reverse_ = nullptr, *stripsOn_ = nullptr;
