@@ -161,13 +161,32 @@ type EffectColour struct {
 	Default string `json:"default"` // aquasuite's, "#rrggbb"
 }
 
+// EffectSwitch is one of an effect's on/off settings: a bit of +2, like reverse direction.
+type EffectSwitch struct {
+	Key     string `json:"key"`
+	Label   string `json:"label"`
+	Bit     byte   `json:"-"`
+	Default bool   `json:"default"`
+}
+
+// EffectColourList is an effect's list of colours (aquasuite's "Colors" with a + button): the
+// first n colour slots, with n at CountOff (u16 BE). Slots past n keep what they had.
+type EffectColourList struct {
+	Label    string   `json:"label"`
+	Max      int      `json:"max"` // the block has room for 6 slots
+	CountOff int      `json:"-"`
+	Default  []string `json:"default"`
+}
+
 // EffectDef is what's decoded of an effect's settings, in aquasuite's order.
 type EffectDef struct {
-	Colours    []EffectColour  `json:"colours,omitempty"`
-	Settings   []EffectSetting `json:"settings,omitempty"`
-	ReverseBit byte            `json:"-"`          // its reverse direction flag at +2 (0: not known yet)
-	Reverse    bool            `json:"reverse"`    // it has a known ReverseBit (set in init)
-	DataSource bool            `json:"datasource"` // its two controls (Controls) can follow a data source
+	ColourList *EffectColourList `json:"colour_list,omitempty"`
+	Colours    []EffectColour    `json:"colours,omitempty"`
+	Settings   []EffectSetting   `json:"settings,omitempty"`
+	Switches   []EffectSwitch    `json:"switches,omitempty"`
+	ReverseBit byte              `json:"-"`          // its reverse direction flag at +2 (0: not known yet)
+	Reverse    bool              `json:"reverse"`    // it has a known ReverseBit (set in init)
+	DataSource bool              `json:"datasource"` // its two controls (Controls) can follow a data source
 	// Controls are what the two "control ... by data source" switches control, as aquasuite
 	// words them ("speed", "brightness", "saturation", "intensity"); the first uses +1 0x40 and
 	// the range at +7..10, the second 0x80 and +13..16. A slider with the same key is what the
@@ -189,6 +208,15 @@ func (d EffectDef) setting(key string) (EffectSetting, bool) {
 		}
 	}
 	return EffectSetting{}, false
+}
+
+func (d EffectDef) switchBit(key string) (EffectSwitch, bool) {
+	for _, s := range d.Switches {
+		if s.Key == key {
+			return s, true
+		}
+	}
+	return EffectSwitch{}, false
 }
 
 func (d EffectDef) colour(key string) (EffectColour, bool) {
@@ -243,6 +271,21 @@ var EffectDefs = map[string]EffectDef{
 		Controls:   [2]string{"speed", "brightness"},
 		ReverseBit: 0x02,
 	},
+	// Colour change (captured 2026-11-30): speed, the Fade / Random colour / Slide colours
+	// switches (+2 0x04 / 0x08 / 0x10), and a list of colours whose count is at +21.
+	"colorchange": {
+		ColourList: &EffectColourList{Label: "Colours", Max: 6, CountOff: 21, Default: []string{"#ff0000", "#ffff00"}},
+		Settings: []EffectSetting{
+			{"speed", "Speed", 19, 1, 100, 40},
+		},
+		Switches: []EffectSwitch{
+			{"fade", "Fade", 0x04, true},
+			{"random", "Random color", 0x08, false},
+			{"slide", "Slide colors", 0x10, false},
+		},
+		DataSource: true,
+		Controls:   [2]string{"speed", "brightness"},
+	},
 	"swipingrainbow": {
 		Colours: []EffectColour{
 			{"point", "Point colour", 0, "#ffffff"},
@@ -295,6 +338,23 @@ func d5ApplyParams(blk []byte, def EffectDef, p EffectParams, src DataSource) {
 		if h, ok := p.Colours[c.Key]; ok {
 			if rgb, err := ParseHexColour(h); err == nil {
 				d5PutSlot(blk, c.Slot, rgb[0], rgb[1], rgb[2])
+			}
+		}
+	}
+	if l := def.ColourList; l != nil && len(p.ColourList) > 0 {
+		for i, h := range p.ColourList {
+			if rgb, err := ParseHexColour(h); err == nil {
+				d5PutSlot(blk, i, rgb[0], rgb[1], rgb[2])
+			}
+		}
+		put16(blk, l.CountOff, uint16(len(p.ColourList)))
+	}
+	for _, sw := range def.Switches {
+		if on, ok := p.Switches[sw.Key]; ok {
+			if on {
+				blk[fxOffDir] |= sw.Bit
+			} else {
+				blk[fxOffDir] &^= sw.Bit
 			}
 		}
 	}

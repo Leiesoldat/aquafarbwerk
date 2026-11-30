@@ -320,3 +320,18 @@ Colour shift (from a screenshot): Speed, Colour range and Total area at +19, +21
 captured block has 30, 50, 25, matching the screenshot); data-source switches speed and
 brightness. Reverse direction is +2 0x02 (a capture switching it on, then off), as Rotating
 rainbow's; Swiping rainbow's is 0x01, so each effect's needs a capture.
+
+### Colour change settings (decoded 2026-11-30)
+
+A capture of Colour change on the pump ring (14 writes, every CRC valid,
+`internal/aqua/testdata/d5_colorchange_params.txt`):
+
+| Block offset | Field | Default |
+|---|---|---|
+| +2 | 0x04 = Fade, 0x08 = Random colour, 0x10 = Slide colours | Fade on |
+| +19..20 | speed, 1–100 | 40 |
+| +21..22 | number of colours in the list (slots 0..n−1; later slots keep old colours) | 2 |
+| +43.. | the colour list, one HSV slot each (room for 6) | red, yellow |
+
+Choosing a data source without switching a control on still stores the source (+3..4) and its
+default range in both ranges.

@@ -46,9 +46,17 @@ struct FxSetting {
 struct FxColour {
     QString key, label, def;
 };
+struct FxSwitch {
+    QString key, label;
+    bool def = false;
+};
 struct FxDef {
     std::vector<FxColour> colours;
     std::vector<FxSetting> settings;
+    std::vector<FxSwitch> switches;
+    QString listLabel;              // its colour list's label ("" if it has none)
+    int listMax = 0;
+    QStringList listDefault;
     bool dataSource = false;
     bool reverse = false; // its reverse direction is decoded
     QString controls[2];  // what the two "control ... by data source" switches control
@@ -813,13 +821,70 @@ private:
         fxBuiltFor_ = name;
         auto *grid = static_cast<QGridLayout *>(fxSettings_->layout());
         while (QLayoutItem *it = grid->takeAt(0)) {
-            delete it->widget();
+            if (QWidget *w = it->widget()) { // later: this may run inside one of these widgets' clicks
+                w->hide();
+                w->deleteLater();
+            }
             delete it;
         }
         fxRows_.clear();
         if (!m || !m->params)
             return;
         int r = 0;
+        if (!m->fx.listLabel.isEmpty()) {
+            // The colour list: a swatch per colour (click to change), + to add one, − to drop the last.
+            auto *row = new QWidget;
+            auto *h = new QHBoxLayout(row);
+            h->setContentsMargins(0, 0, 0, 0);
+            const QStringList list = fxListColours(*m);
+            for (int i = 0; i < list.size(); i++) {
+                auto *b = new QPushButton;
+                b->setFixedSize(40, 24);
+                b->setStyleSheet(QStringLiteral("QPushButton { background: %1; border: 1px solid palette(mid); border-radius: 4px; }")
+                                     .arg(list.at(i)));
+                connect(b, &QPushButton::clicked, this, [this, i, label = m->fx.listLabel] {
+                    const ModeInfo *cm = currentMode();
+                    if (!cm)
+                        return;
+                    QStringList l = fxListColours(*cm);
+                    const QColor c = QColorDialog::getColor(QColor(l.value(i)), this, label);
+                    if (!c.isValid())
+                        return;
+                    l[i] = c.name(QColor::HexRgb);
+                    setFxList(l);
+                });
+                h->addWidget(b);
+            }
+            auto *add = new QToolButton;
+            add->setText(QStringLiteral("+"));
+            add->setToolTip(QStringLiteral("Add a colour"));
+            add->setEnabled(list.size() < m->fx.listMax);
+            connect(add, &QToolButton::clicked, this, [this] {
+                const ModeInfo *cm = currentMode();
+                if (!cm)
+                    return;
+                QStringList l = fxListColours(*cm);
+                l << l.last();
+                setFxList(l);
+            });
+            auto *drop = new QToolButton;
+            drop->setText(QStringLiteral("\u2212"));
+            drop->setToolTip(QStringLiteral("Remove the last colour"));
+            drop->setEnabled(list.size() > 1);
+            connect(drop, &QToolButton::clicked, this, [this] {
+                const ModeInfo *cm = currentMode();
+                if (!cm)
+                    return;
+                QStringList l = fxListColours(*cm);
+                l.removeLast();
+                setFxList(l);
+            });
+            h->addWidget(add);
+            h->addWidget(drop);
+            h->addStretch(1);
+            grid->addWidget(new QLabel(m->fx.listLabel), r, 0);
+            grid->addWidget(row, r++, 1, 1, 2);
+        }
         for (const FxColour &c : m->fx.colours) {
             auto *b = new QPushButton;
             b->setFixedSize(56, 24);
@@ -860,6 +925,16 @@ private:
             grid->addWidget(value, r++, 2);
             fxRows_[st.key] = {label, sl, value}; // hidden while a data-source switch takes it over
         }
+        for (const FxSwitch &sw : m->fx.switches) {
+            auto *t = new ToggleSwitch(sw.label);
+            t->setChecked(fxSwitches_.contains(sw.key) ? fxSwitches_.value(sw.key).toBool() : sw.def);
+            const QString key = sw.key;
+            connect(t, &QAbstractButton::toggled, this, [this, key](bool on) {
+                fxSwitches_.insert(key, on);
+                effectEdited();
+            });
+            grid->addWidget(t, r++, 0, 1, 3);
+        }
         grid->setColumnStretch(1, 1);
     }
 
@@ -873,6 +948,10 @@ private:
             b8(brightBy_.from), b9(brightBy_.to), b10(rising_), b11(falling_);
         fxValues_ = e.value(QStringLiteral("values")).toObject();
         fxColours_ = e.value(QStringLiteral("colours")).toObject();
+        fxSwitches_ = e.value(QStringLiteral("switches")).toObject();
+        fxList_ = QStringList();
+        for (const QJsonValue &v : e.value(QStringLiteral("colour_list")).toArray())
+            fxList_ << v.toString();
         fxBuiltFor_ = QStringLiteral("\n"); // rebuild with these values
         rising_->setValue(e.value(QStringLiteral("rising")).toInt(10)); // aquasuite's defaults
         falling_->setValue(e.value(QStringLiteral("falling")).toInt(15));
@@ -909,6 +988,13 @@ private:
             e.insert(QStringLiteral("values"), values);
         if (!colours.isEmpty())
             e.insert(QStringLiteral("colours"), colours);
+        QJsonObject switches;
+        for (const FxSwitch &sw : m->fx.switches)
+            switches.insert(sw.key, fxSwitches_.contains(sw.key) ? fxSwitches_.value(sw.key).toBool() : sw.def);
+        if (!switches.isEmpty())
+            e.insert(QStringLiteral("switches"), switches);
+        if (!m->fx.listLabel.isEmpty())
+            e.insert(QStringLiteral("colour_list"), QJsonArray::fromStringList(fxListColours(*m)));
         if (reverse_->isChecked() && m->fx.reverse)
             e.insert(QStringLiteral("reverse"), true);
         if (!m->fx.dataSource)
@@ -956,6 +1042,25 @@ private:
             if (src.name == name)
                 return &src;
         return nullptr;
+    }
+
+    // fxListColours is the colour list as set here, or the effect's default.
+    QStringList fxListColours(const ModeInfo &m) const
+    {
+        QStringList l = fxList_.isEmpty() ? m.fx.listDefault : fxList_;
+        if (l.isEmpty())
+            l << QStringLiteral("#ff0000");
+        while (l.size() > std::max(m.fx.listMax, 1))
+            l.removeLast();
+        return l;
+    }
+
+    // setFxList changes the colour list and rebuilds its row.
+    void setFxList(const QStringList &l)
+    {
+        fxList_ = l;
+        fxBuiltFor_ = QStringLiteral("\n"); // rebuild with the new swatches
+        effectEdited();
     }
 
     void effectEdited()
@@ -1466,6 +1571,8 @@ private:
     QWidget *fxSettings_ = nullptr;       // the current effect's colours and sliders
     QString fxBuiltFor_;                  // the effect fxSettings_ was built for
     QJsonObject fxValues_, fxColours_;    // slider values and colours as set ("effect" values / colours)
+    QJsonObject fxSwitches_;              // on/off settings as set ("effect" switches)
+    QStringList fxList_;                  // the colour list as set ("effect" colour_list; empty: default)
     std::map<QString, std::vector<QWidget *>> fxRows_; // each slider's row, by setting key
     QWidget *effectBox_ = nullptr;
     QLabel *effectNote_ = nullptr, *risingValue_ = nullptr, *fallingValue_ = nullptr;

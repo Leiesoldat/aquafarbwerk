@@ -504,3 +504,50 @@ func TestD5ColourShiftReverse(t *testing.T) {
 		}
 	}
 }
+
+// Colour change's settings (capture of 2026-11-30, pump ring): speed and the Fade, Random colour
+// and Slide colours switches, each write reproduced from the one before. The last write only
+// chooses a data source without switching a control on (aquasuite then stores the source and
+// its default range anyway; aquapx does that once a control is on), so it isn't compared.
+func TestD5ColourChangeParams(t *testing.T) {
+	blocks := loadBlocks(t, "d5_colorchange_params.txt")
+	def := EffectDefs["colorchange"]
+	sp := func(v int) EffectParams { return EffectParams{Values: map[string]int{"speed": v}} }
+	sw := func(k string, on bool) EffectParams { return EffectParams{Switches: map[string]bool{k: on}} }
+	steps := []EffectParams{sp(28), sp(53), sp(74), sp(100), sp(39),
+		sw("fade", false), sw("fade", true), sw("random", true), sw("random", false),
+		sw("slide", true), sw("slide", false), sp(43)}
+	if len(blocks) != len(steps)+2 {
+		t.Fatalf("%d blocks for %d steps", len(blocks), len(steps))
+	}
+	for i, p := range steps {
+		if pr := p.ProblemFor("colorchange"); pr != "" {
+			t.Fatalf("step %d: %s", i+1, pr)
+		}
+		got := append([]byte(nil), blocks[i]...)
+		d5ApplyParams(got, def, p, D5NextSources[0])
+		if string(got) != string(blocks[i+1]) {
+			t.Errorf("step %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
+		}
+	}
+	// A colour list fills the first slots and sets the count.
+	blk := append([]byte(nil), blocks[0]...)
+	d5ApplyParams(blk, def, EffectParams{ColourList: []string{"#0000ff", "#00ff00", "#ff0000"}}, D5NextSources[0])
+	if get16(blk, 21) != 3 || blk[d5SlotBase+3] != 0xff || get16(blk, d5SlotBase) != 1024 || get16(blk, d5SlotBase+8) != 0 {
+		t.Errorf("colour list block % x", blk[19:59])
+	}
+	if (EffectParams{ColourList: make([]string, 7)}).ProblemFor("colorchange") == "" ||
+		(EffectParams{Switches: map[string]bool{"reverse": true}}).ProblemFor("colorchange") == "" {
+		t.Error("7 colours or an unknown switch accepted")
+	}
+	// aquasuite's defaults: 2 colours (red, yellow), Fade on.
+	b, _ := hex.DecodeString(lsEffectBlocks["colorchange"])
+	if int(get16(b, def.ColourList.CountOff)) != len(def.ColourList.Default) {
+		t.Error("default colour count")
+	}
+	for _, s := range def.Switches {
+		if (b[fxOffDir]&s.Bit != 0) != s.Default {
+			t.Errorf("%s default", s.Key)
+		}
+	}
+}

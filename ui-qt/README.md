@@ -39,7 +39,9 @@ colours, point speed, smoothness and size, colour change speed, colour range and
 Single colour's brightness and saturation by a data source (both can be on at once);
 Breathing's speed, intensity and the delays at maximum and minimum brightness, and speed and
 intensity by a data source; Colour shift's speed, colour range and total area, and speed and
-brightness by a data source. Reverse direction is offered where its bit is decoded. Modes that follow a sensor (Rotating rainbow, and the water temperature modes)
+brightness by a data source. Colour change's colour list (+ / − to add or remove a colour), speed, Fade, Random colour and
+Slide colours, and speed and brightness by a data source. Reverse direction is offered where
+its bit is decoded. Modes that follow a sensor (Rotating rainbow, and the water temperature modes)
 also have aquasuite's Attenuation: how strongly rising and falling readings are smoothed. Other effects keep aquasuite's settings until theirs are decoded.
 
 Farbwerk tabs also set the controller source low-pass filter, refresh speed (1-20), optimised

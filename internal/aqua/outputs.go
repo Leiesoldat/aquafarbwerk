@@ -27,7 +27,11 @@ type EffectParams struct {
 	Values map[string]int `json:"values,omitempty"`
 	// Colours are its colours by EffectColour key ("point", "strip"), "#rrggbb".
 	Colours map[string]string `json:"colours,omitempty"`
-	Reverse bool              `json:"reverse,omitempty"` // reverse direction
+	// ColourList is its list of colours (EffectDef.ColourList), "#rrggbb".
+	ColourList []string `json:"colour_list,omitempty"`
+	// Switches are its on/off settings by EffectSwitch key ("fade", ...).
+	Switches map[string]bool `json:"switches,omitempty"`
+	Reverse  bool            `json:"reverse,omitempty"` // reverse direction
 	// Control1By / Control2By: the effect's first / second "control ... by data source"
 	// (EffectDef.Controls: Rotating rainbow's speed and brightness, Single colour's brightness
 	// and saturation) follows Source from 0 % at [0] to 100 % at [1], in its units. nil: off.
@@ -73,6 +77,24 @@ func (p EffectParams) ProblemFor(mode string) string {
 		}
 		if v < s.Min || v > s.Max {
 			return fmt.Sprintf("%s %d (%d-%d)", k, v, s.Min, s.Max)
+		}
+	}
+	for k := range p.Switches {
+		if _, ok := def.switchBit(k); !ok {
+			return fmt.Sprintf("%q has no switch %q", mode, k)
+		}
+	}
+	if len(p.ColourList) > 0 {
+		if def.ColourList == nil {
+			return fmt.Sprintf("%q has no colour list", mode)
+		}
+		if len(p.ColourList) > def.ColourList.Max {
+			return fmt.Sprintf("%d colours (at most %d)", len(p.ColourList), def.ColourList.Max)
+		}
+		for _, c := range p.ColourList {
+			if _, err := ParseHexColour(c); err != nil {
+				return fmt.Sprintf("colour list: %v", err)
+			}
 		}
 	}
 	for k, c := range p.Colours {

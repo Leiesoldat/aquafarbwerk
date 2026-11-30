@@ -233,6 +233,16 @@ private:
                                            st.value(QStringLiteral("min")).toInt(), st.value(QStringLiteral("max")).toInt(100),
                                            st.value(QStringLiteral("default")).toInt()});
                 }
+                for (const QJsonValue &wv : e.value(QStringLiteral("switches")).toArray()) {
+                    const QJsonObject w = wv.toObject();
+                    fx.switches.push_back({w.value(QStringLiteral("key")).toString(), w.value(QStringLiteral("label")).toString(),
+                                           w.value(QStringLiteral("default")).toBool()});
+                }
+                const QJsonObject cl = e.value(QStringLiteral("colour_list")).toObject();
+                fx.listLabel = cl.value(QStringLiteral("label")).toString();
+                fx.listMax = cl.value(QStringLiteral("max")).toInt();
+                for (const QJsonValue &cv : cl.value(QStringLiteral("default")).toArray())
+                    fx.listDefault << cv.toString();
                 fx.dataSource = e.value(QStringLiteral("datasource")).toBool();
                 fx.reverse = e.value(QStringLiteral("reverse")).toBool();
                 const QJsonArray ctl = e.value(QStringLiteral("controls")).toArray();
