@@ -351,3 +351,21 @@ A capture of Blinking on the pump ring (28 writes, every CRC valid,
 | +47.. | the colour list from slot 1 (room for 5) | red |
 
 Removing the data source sets +3..4 to 0xffff and both ranges to 0–1000.
+
+### Colour sequence settings (decoded 2026-11-30)
+
+A capture of Colour sequence on the pump ring (21 writes, every CRC valid,
+`internal/aqua/testdata/d5_colorsequence_params.txt`):
+
+| Block offset | Field | Default |
+|---|---|---|
+| +1 | 0x40 / 0x80: speed / brightness by data source | off |
+| +2 | 0x02 reverse direction, 0x08 Random colour | off |
+| +19..20 | speed, 1–100 | 30 |
+| +21..22 | smoothness, 0–100 | 40 |
+| +23..24 | unknown, always 1 | 1 |
+| +25..26 | number of colours in the list | 2 |
+| +27..28 | colour change speed, 1–100 | 80 |
+| +43.. | the colour list from slot 0 (room for 6) | red, yellow |
+
+Removing a colour only lowers the count; the dropped slot keeps its colour.

@@ -552,6 +552,50 @@ func TestD5ColourChangeParams(t *testing.T) {
 	}
 }
 
+// Colour sequence's settings (capture of 2026-11-30, pump ring), each write reproduced from the
+// one before: a colour removed (6 to 5), Speed, Smoothness (which goes to 0) and Colour change
+// speed, then Reverse direction and Random colour on and off.
+func TestD5ColorSequenceParams(t *testing.T) {
+	blocks := loadBlocks(t, "d5_colorsequence_params.txt")
+	def := EffectDefs["colorsequence"]
+	const r, y = "#ff0000", "#ffff00"
+	v := func(k string, n int) EffectParams { return EffectParams{Values: map[string]int{k: n}} }
+	steps := []EffectParams{{ColourList: []string{r, y, r, r, r}}}
+	for _, n := range []int{1, 23, 77, 100, 44} {
+		steps = append(steps, v("speed", n))
+	}
+	for _, n := range []int{0, 39, 83, 100, 50} {
+		steps = append(steps, v("smoothness", n))
+	}
+	for _, n := range []int{1, 33, 85, 100, 42} {
+		steps = append(steps, v("colour_change_speed", n))
+	}
+	steps = append(steps, EffectParams{Reverse: true}, EffectParams{},
+		EffectParams{Switches: map[string]bool{"random": true}}, EffectParams{Switches: map[string]bool{"random": false}})
+	if len(blocks) != len(steps)+1 {
+		t.Fatalf("%d blocks", len(blocks))
+	}
+	for i, p := range steps {
+		if pr := p.ProblemFor("colorsequence"); pr != "" {
+			t.Fatalf("write %d: %s", i+1, pr)
+		}
+		got := append([]byte(nil), blocks[i]...)
+		d5ApplyParams(got, def, p, D5NextSources[0])
+		if string(got) != string(blocks[i+1]) {
+			t.Errorf("write %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
+		}
+	}
+	// aquasuite's defaults: 2 colours (red, yellow), switches off.
+	b, _ := hex.DecodeString(lsEffectBlocks["colorsequence"])
+	if int(get16(b, def.ColourList.CountOff)) != len(def.ColourList.Default) || b[fxOffDir] != 0 {
+		t.Error("default colours or switches")
+	}
+	if (EffectParams{Values: map[string]int{"speed": 0}}).ProblemFor("colorsequence") == "" ||
+		(EffectParams{Values: map[string]int{"smoothness": 0}}).ProblemFor("colorsequence") != "" {
+		t.Error("speed 0 accepted or smoothness 0 refused")
+	}
+}
+
 // Blinking's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
 // before: the two data-source switches on and off, then (after the source was removed, write
 // 5, which aquapx doesn't do) the background colour, the colour list grown to 4 and shrunk to 2
