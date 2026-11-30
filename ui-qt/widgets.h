@@ -492,26 +492,6 @@ private:
     std::vector<QColor> colours_;
 };
 
-}
-
-protected:
-    void paintEvent(QPaintEvent *) override
-    {
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
-        for (int i = 0; i < kLeds; i++) {
-            const QRectF r(1 + i * (kCell + 3), 1, kCell, kCell);
-            p.setPen(QPen(QColor(0, 0, 0, 160), 1));
-            p.setBrush(leds_[i]);
-            p.drawRoundedRect(r, 2, 2);
-        }
-    }
-
-private:
-    static constexpr int kCell = 12;
-    std::vector<QColor> leds_;
-};
-
 // ---------------------------------------------------------------------------------------------
 // StepSlider: aquasuite's 1-20 slider with its number box. 0 is "Unknown" (a device value
 // that isn't one of the steps); the box shows it until a step is picked.
