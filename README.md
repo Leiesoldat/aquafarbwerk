@@ -249,14 +249,67 @@ see [`re/PROTOCOL.md`](re/PROTOCOL.md). Tests replay the captured writes byte fo
 - **After an update the old behaviour is still there**: check the build line above, and that
   your checkout is on the branch you expect (`git status -sb`).
 
-## Not supported yet
+## Roadmap
 
-- Effect speed/direction and the extra palette colours of multi-colour effects (they stay at
-  aquasuite's defaults).
-- CPU/GPU temperature as an *on-device* source on the D5 Next and LEAKSHIELD: aquasuite sends
-  them no software sensor values over USB. Use the Blend modes instead.
-- Farbwerk: refresh speed and fading in CoolerControl; mode value `0x08`; strip types other
-  than Green/Red/Blue and Blue/Red/Green.
+What's being tested for the next release, and what's still missing. Updated 2026-11-30.
+
+### In testing for the next release
+
+These are on the `test/qt-farbwerk` branch and aren't on `main` or in a release yet: they're
+waiting for hardware testing.
+
+- **Settings window** (Qt6), shipped as an **AppImage** next to the plugin tarball. It can be
+  updated with Gear Lever, and runs on Debian, Fedora and Arch (checked in CI). It opens from a
+  button on the plugin page and has one tab per output. Layouts follow aquasuite's, and
+  changes apply on their own about 2 seconds after the last edit.
+- **"Select LED mode" list** like aquasuite's for the D5 Next and LEAKSHIELD: each mode with its
+  description and an animated LED preview.
+- **D5 Next**:
+  - master brightness in the settings window
+  - Rotating rainbow's speed, colour range and direction
+  - Rotating rainbow's speed and brightness following the water temperature
+- **Farbwerk**:
+  - Colour Preset and Rotating Colour Change Within Sector modes
+  - refresh speed (1–20), controller source low-pass filter and optimised colours
+  - the fading effect with its speed and brightness curve
+  - `aquapx fw options` to set these from the CLI
+- **Plugin page**: lighting set from the page (taking over from CoolerControl's setting for
+  that output), the Farbwerk options, and a collapsible "All Settings" list.
+
+### Not supported yet
+
+**D5 Next**
+- Speed, colour range and direction for effects other than Rotating rainbow; the extra palette
+  colours of multi-colour effects. They stay at aquasuite's settings.
+- Attenuation (aquasuite's filtering of rising and falling sensor values).
+- Data sources besides the water temperature: flow, fan rpm / %, pump rpm / %.
+- Software sensors as data sources, fed by the plugin from sensors you choose (CPU or GPU
+  temperature, a cooling delta, ...). Until then, use the Blend modes.
+- An on/off switch for the RGBpx LED strips (aquapx sets them to black instead).
+- Sound effects and AMBIENTpx: they need audio or screen data from aquasuite on Windows, so
+  they're CLI-only.
+
+**LEAKSHIELD**
+- Effect speed and direction, and the extra palette colours.
+- A settings window tab in aquasuite's layout.
+
+**High Flow Next**
+- Choosing the effect (only the colour can be set).
+- A settings window tab.
+
+**Farbwerk**
+- Choosing what feeds each software sensor (today sensor 1 is CPU and sensor 2 is GPU
+  temperature).
+- Single Colour and Off without the plugin running (they use a software sensor today; the
+  Colour Preset mode could replace that).
+- External controller source, Sound controlled and AMBIENTpx modes.
+
+**Settings window and plugin**
+- Native Wayland and the Plasma theme in the AppImage (it runs through XWayland today).
+- Applying window changes immediately (today the plugin picks them up within 2 seconds).
+- Coordination between the CLI and the plugin when both write to a device.
+- Cooling delta needs the aquaero's ambient temperature, and CoolerControl currently doesn't
+  show the aquaero after a kernel change to the d5next driver.
 
 ## Safety
 
