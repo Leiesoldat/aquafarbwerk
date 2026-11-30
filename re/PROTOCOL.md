@@ -440,3 +440,19 @@ control (intensity):
 
 aquasuite picks colours in HSV; some (its default background, and both colours in the
 capture) have no exact RGB equivalent, so aquapx writes the nearest.
+
+### Rain settings (decoded 2026-11-30)
+
+A capture of Rain on the pump ring (35 writes, every CRC valid,
+`internal/aqua/testdata/d5_rain_params.txt`):
+
+| Block offset | Field | Default |
+|---|---|---|
+| +1 | 0x40 / 0x80: speed / brightness by data source | off |
+| +2 | 0x02 reverse direction, 0x08 Random colour, 0x10 Snow | off |
+| +19..20 | drop speed, 1–100 | 40 |
+| +21..22 | drop items, 1–4 | 4 |
+| +23..24 | drop size, 1–100 | 25 |
+| +25..26 | drop smoothness, 1–100 | 30 |
+| +43..46 | background colour (slot 0) | value 1 (#010101) |
+| +47..50 | drop colour (slot 1) | white (stored with hue 120) |

@@ -391,6 +391,28 @@ var EffectDefs = map[string]EffectDef{
 		DataSource: true,
 		Controls:   [2]string{"intensity", ""},
 	},
+	// Rain (captured 2026-11-30): a background (slot 0) and the drop colour (slot 1), Drop speed
+	// (+19, 1–100), Drop items (+21, 1–4), Drop size (+23, 1–100), Drop smoothness (+25,
+	// 1–100), and reverse / Random colour / Snow (+2 0x02 / 0x08 / 0x10).
+	"rain": {
+		Colours: []EffectColour{
+			{"background", "Background", 0, "#010101"},
+			{"colour", "Colour", 1, "#ffffff"},
+		},
+		Settings: []EffectSetting{
+			{"drop_speed", "Drop speed", 19, 1, 100, 40},
+			{"drop_items", "Drop items", 21, 1, 4, 4},
+			{"drop_size", "Drop size", 23, 1, 100, 25},
+			{"drop_smoothness", "Drop smoothness", 25, 1, 100, 30},
+		},
+		Switches: []EffectSwitch{
+			{"random", "Random color", 0x08, false},
+			{"snow", "Snow", 0x10, false},
+		},
+		ReverseBit: 0x02,
+		DataSource: true,
+		Controls:   [2]string{"speed", "brightness"},
+	},
 	"swipingrainbow": {
 		Colours: []EffectColour{
 			{"point", "Point colour", 0, "#ffffff"},

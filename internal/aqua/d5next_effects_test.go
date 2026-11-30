@@ -828,6 +828,57 @@ func TestD5FlameIntensityBySource(t *testing.T) {
 	}
 }
 
+// Rain's settings (capture of 2026-11-30, pump ring), each write reproduced from the one before:
+// speed and brightness by data source each on, their ranges moved and off; (write 9, the source
+// removed, which aquapx doesn't do); the four Drop sliders; the three switches; the background
+// and drop colours.
+func TestD5RainParams(t *testing.T) {
+	blocks := loadBlocks(t, "d5_rain_params.txt")
+	def := EffectDefs["rain"]
+	v := func(k string, n int) EffectParams { return EffectParams{Values: map[string]int{k: n}} }
+	sw := func(k string, on bool) EffectParams { return EffectParams{Switches: map[string]bool{k: on}} }
+	steps := map[int]EffectParams{
+		1: {Control1By: &[2]int{20, 70}}, 2: {Control1By: &[2]int{10, 70}}, 3: {Control1By: &[2]int{10, 60}}, 4: {},
+		5: {Control2By: &[2]int{20, 70}}, 6: {Control2By: &[2]int{10, 70}}, 7: {Control2By: &[2]int{10, 50}}, 8: {},
+	}
+	i := 10
+	for _, s := range []struct {
+		k  string
+		ns []int
+	}{{"drop_speed", []int{1, 69, 100, 40}}, {"drop_items", []int{1, 2, 3, 4}},
+		{"drop_size", []int{1, 71, 100, 25}}, {"drop_smoothness", []int{1, 56, 100, 1, 30}}} {
+		for _, n := range s.ns {
+			steps[i] = v(s.k, n)
+			i++
+		}
+	}
+	for _, p := range []EffectParams{{Reverse: true}, {}, sw("random", true), sw("random", false), sw("snow", true), sw("snow", false),
+		{Colours: map[string]string{"background": "#515151"}}, {Colours: map[string]string{"colour": "#b5b5b5"}}} {
+		steps[i] = p
+		i++
+	}
+	if len(blocks) != i {
+		t.Fatalf("%d blocks, %d writes expected", len(blocks), i)
+	}
+	for i := 1; i < len(blocks); i++ {
+		p, ok := steps[i]
+		if !ok {
+			continue // write 9: the data source removed
+		}
+		if pr := p.ProblemFor("rain"); pr != "" {
+			t.Fatalf("write %d: %s", i, pr)
+		}
+		got := append([]byte(nil), blocks[i-1]...)
+		d5ApplyParams(got, def, p, D5NextSources[0])
+		if string(got) != string(blocks[i]) {
+			t.Errorf("write %d (%+v):\n got %x\nwant %x", i, p, got, blocks[i])
+		}
+	}
+	if (EffectParams{Values: map[string]int{"drop_items": 5}}).ProblemFor("rain") == "" {
+		t.Error("5 drop items accepted (1-4)")
+	}
+}
+
 // Blinking's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
 // before: the two data-source switches on and off, then (after the source was removed, write
 // 5, which aquapx doesn't do) the background colour, the colour list grown to 4 and shrunk to 2
