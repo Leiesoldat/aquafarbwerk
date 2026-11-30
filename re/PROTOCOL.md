@@ -408,3 +408,19 @@ A capture of Scanner on the pump ring (26 writes, every CRC valid,
 A capture of Laser on the pump ring (27 writes, `internal/aqua/testdata/d5_laser_params.txt`)
 shows the same fields as Scanner at the same offsets; only the default colours differ (green
 and blue).
+
+### Wave settings (decoded 2026-11-30)
+
+A capture of Wave on the pump ring (28 writes, every CRC valid,
+`internal/aqua/testdata/d5_wave_params.txt`):
+
+| Block offset | Field | Default |
+|---|---|---|
+| +1 | 0x40 / 0x80: speed / brightness by data source | off |
+| +2 | 0x02 reverse direction, 0x08 Random colour, 0x80 Circular | off |
+| +19..20 | speed, 0–100 | 25 |
+| +21..22 | smoothness, 0–100 | 40 |
+| +23..24 | width, 1–100 | 20 |
+| +25..26 | number of colours in the list | 1 |
+| +43..46 | background colour (slot 0) | #0f0f0f |
+| +47.. | the colour list from slot 1 (room for 5) | red |

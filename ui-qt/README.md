@@ -47,7 +47,8 @@ Random colour, and speed and brightness by a data source; Sequence's background,
 speed, smoothness, delays after and before the sequence, Fade, Random colour and direction, and
 speed and brightness by a data source; Scanner's and Laser's background, two colours, speed, smoothness,
 width, Colour change, Random colour, direction, Colour mode 2 and Circular, and speed and
-brightness by a data source. Reverse direction is offered where its bit is decoded. Modes that follow a sensor (Rotating rainbow, and the water temperature modes)
+brightness by a data source; Wave's background, colour list, speed, smoothness, width, direction,
+Random colour and Circular, and speed and brightness by a data source. Reverse direction is offered where its bit is decoded. Modes that follow a sensor (Rotating rainbow, and the water temperature modes)
 also have aquasuite's Attenuation: how strongly rising and falling readings are smoothed. Other effects keep aquasuite's settings until theirs are decoded.
 
 Farbwerk tabs also set the controller source low-pass filter, refresh speed (1-20), optimised

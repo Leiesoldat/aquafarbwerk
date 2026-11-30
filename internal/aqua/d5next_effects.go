@@ -354,6 +354,27 @@ var EffectDefs = map[string]EffectDef{
 	// Laser (captured 2026-11-30): Scanner's settings at the same offsets, default colours green
 	// and blue.
 	"laser": scannerLike("#00ff00", "#0000ff"),
+	// Wave (captured 2026-11-30): a background (slot 0), a colour list from slot 1 with its
+	// count at +25, Speed (+19, 0–100), Smoothness (+21, 0–100), Width (+23, 1–100), and
+	// reverse / Random colour / Circular (+2 0x02 / 0x08 / 0x80).
+	"wave": {
+		Colours: []EffectColour{
+			{"background", "Background", 0, "#0f0f0f"},
+		},
+		ColourList: &EffectColourList{Label: "Colours", Max: 5, Slot: 1, CountOff: 25, Default: []string{"#ff0000"}},
+		Settings: []EffectSetting{
+			{"speed", "Speed", 19, 0, 100, 25},
+			{"smoothness", "Smoothness", 21, 0, 100, 40},
+			{"width", "Width", 23, 1, 100, 20},
+		},
+		Switches: []EffectSwitch{
+			{"random", "Random color", 0x08, false},
+			{"circular", "Circular", 0x80, false},
+		},
+		ReverseBit: 0x02,
+		DataSource: true,
+		Controls:   [2]string{"speed", "brightness"},
+	},
 	"swipingrainbow": {
 		Colours: []EffectColour{
 			{"point", "Point colour", 0, "#ffffff"},

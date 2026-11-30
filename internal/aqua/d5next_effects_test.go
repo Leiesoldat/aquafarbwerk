@@ -699,6 +699,53 @@ func testScannerLike(t *testing.T, name string, steps []EffectParams, sliders []
 	}
 }
 
+// Wave's settings (capture of 2026-11-30, pump ring), each write reproduced from the one before:
+// the first colour changed, red colours added up to 5 and removed down to 1 (dropped slots keep
+// their colours), Speed, Smoothness and Width, then Reverse direction, Random colour and Circular.
+func TestD5WaveParams(t *testing.T) {
+	blocks := loadBlocks(t, "d5_wave_params.txt")
+	def := EffectDefs["wave"]
+	const c1, r = "#ff1fd1", "#ff0000"
+	cl := func(n int) EffectParams {
+		l := []string{c1}
+		for len(l) < n {
+			l = append(l, r)
+		}
+		return EffectParams{ColourList: l}
+	}
+	steps := []EffectParams{cl(1), cl(2), cl(3), cl(4), cl(5), cl(4), cl(3), cl(2), cl(1)}
+	v := func(k string, n int) EffectParams { return EffectParams{Values: map[string]int{k: n}} }
+	sw := func(k string, on bool) EffectParams { return EffectParams{Switches: map[string]bool{k: on}} }
+	for i, k := range []string{"speed", "smoothness", "width"} {
+		for _, n := range [][]int{{0, 70, 100, 25}, {0, 59, 100, 40}, {1, 51, 100, 20}}[i] {
+			steps = append(steps, v(k, n))
+		}
+	}
+	steps = append(steps, EffectParams{Reverse: true}, EffectParams{}, sw("random", true), sw("random", false),
+		sw("circular", true), sw("circular", false))
+	if len(blocks) != len(steps)+1 {
+		t.Fatalf("%d blocks for %d steps", len(blocks), len(steps))
+	}
+	for i, p := range steps {
+		if pr := p.ProblemFor("wave"); pr != "" {
+			t.Fatalf("write %d: %s", i+1, pr)
+		}
+		got := append([]byte(nil), blocks[i]...)
+		d5ApplyParams(got, def, p, D5NextSources[0])
+		if string(got) != string(blocks[i+1]) {
+			t.Errorf("write %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
+		}
+	}
+	// aquasuite's defaults: background #0f0f0f, one red colour, switches off.
+	b, _ := hex.DecodeString(lsEffectBlocks["wave"])
+	if int(get16(b, def.ColourList.CountOff)) != len(def.ColourList.Default) || b[fxOffDir] != 0 {
+		t.Error("default colours or switches")
+	}
+	if (EffectParams{ColourList: make([]string, 6)}).ProblemFor("wave") == "" {
+		t.Error("6 colours accepted (5 fit after the background)")
+	}
+}
+
 // Blinking's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
 // before: the two data-source switches on and off, then (after the source was removed, write
 // 5, which aquapx doesn't do) the background colour, the colour list grown to 4 and shrunk to 2
