@@ -130,8 +130,8 @@ type brightnessTarget struct {
 	setOwned func(bool)          // the settings (not CoolerControl) control it
 }
 
-// optionsTarget reads and writes the Farbwerk outputs' options (strip type, fading, refresh
-// speed, low-pass filter, optimised colours).
+// optionsTarget reads and writes the Farbwerk outputs' options (strip type, fading with its
+// speed and curve, refresh speed, low-pass filter, optimised colours).
 type optionsTarget struct {
 	read func() (map[string]aqua.FarbwerkOutputOptions, error)
 	set  func(key string, o aqua.FarbwerkOutputOptions) error
@@ -421,6 +421,12 @@ func describeOptions(o aqua.FarbwerkOutputOptions) string {
 	}
 	if o.Optimised != nil {
 		s += fmt.Sprintf(", optimised colours %v", *o.Optimised)
+	}
+	if o.FadeSpeed != nil {
+		s += fmt.Sprintf(", fading speed %d", *o.FadeSpeed)
+	}
+	if o.FadeCurve != nil {
+		s += fmt.Sprintf(", fading curve %v", *o.FadeCurve)
 	}
 	return s
 }

@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -557,10 +558,10 @@ func TestFarbwerkOptionsUnknownKept(t *testing.T) {
 	if string(got) != string(cfg) {
 		t.Error("SetOptions changed unknown values")
 	}
-	bad := 7
+	bad := 21
 	opts.Refresh = &bad
 	if opts.Problem() == "" {
-		t.Error("refresh 7 accepted")
+		t.Error("refresh 21 accepted")
 	}
 }
 
@@ -584,4 +585,51 @@ func fwOutputOf(t *testing.T, cfg []byte, n int) FarbwerkOutput {
 		t.Fatal(err)
 	}
 	return outs[n-1]
+}
+
+// Refresh speed steps 1-20 and the fading curve and speed (captures of 2026-11-30, output 4):
+// SetOptions reproduces each write from the one before, and Read maps every step back.
+func TestFarbwerkStepsAndFading(t *testing.T) {
+	fx, _ := loadFW(t)
+	for k := 1; k <= 20; k++ {
+		o := fwOutputOf(t, fx["steps-"+strconv.Itoa(k)], 4)
+		if o.Refresh() != k {
+			t.Errorf("steps-%d: refresh reads as %d", k, o.Refresh())
+		}
+	}
+	step := func(prev, want string, change func(*FarbwerkOutputOptions)) {
+		t.Helper()
+		opts := fwOutputOf(t, fx[prev], 4).Options()
+		change(&opts)
+		got := fwCopy(fx[prev])
+		if err := fwSetOptions(got, 4, opts); err != nil {
+			t.Fatal(err)
+		}
+		fwFixCRC(got)
+		if string(got) != string(fx[want]) {
+			t.Errorf("%s: SetOptions doesn't reproduce the capture", want)
+		}
+	}
+	for k := 2; k <= 20; k++ {
+		r := k
+		step("steps-"+strconv.Itoa(k-1), "steps-"+strconv.Itoa(k), func(o *FarbwerkOutputOptions) { o.Refresh = &r })
+	}
+	// fading-1..7: the six curve points edited one by one; fading-8..27: effect speed 1-20.
+	for k := 2; k <= 7; k++ {
+		want := fwOutputOf(t, fx["fading-"+strconv.Itoa(k)], 4).FadeCurve
+		step("fading-"+strconv.Itoa(k-1), "fading-"+strconv.Itoa(k), func(o *FarbwerkOutputOptions) { o.FadeCurve = &want })
+	}
+	if c := fwOutputOf(t, fx["fading-1"], 4).FadeCurve; c != [6]int{520, 1028, 1388, 1329, 954, 520} {
+		t.Errorf("fading-1 curve %v", c)
+	}
+	if o := fwOutputOf(t, fx["fading-7"], 4); o.FadeSpeed() != 0 || o.Options().FadeSpeed != nil {
+		t.Errorf("aquasuite's default speed (50) read as step %d", o.FadeSpeed())
+	}
+	for k := 1; k <= 20; k++ {
+		s := k
+		step("fading-"+strconv.Itoa(k+6), "fading-"+strconv.Itoa(k+7), func(o *FarbwerkOutputOptions) { o.FadeSpeed = &s })
+		if got := fwOutputOf(t, fx["fading-"+strconv.Itoa(k+7)], 4).FadeSpeed(); got != k {
+			t.Errorf("fading-%d: speed reads as %d, want %d", k+7, got, k)
+		}
+	}
 }

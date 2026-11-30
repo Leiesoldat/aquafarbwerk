@@ -1,8 +1,8 @@
 // The settings window's lighting panel: one per output (D5 Next pump ring and RGBpx LED,
 // LEAKSHIELD, Farbwerk RGB outputs). Mode and colours (colour wheel, RGB, hex, palette,
 // brightness); the mode's range with its live reading (Farbwerk temperature, Blend or on-device
-// sensor range); for Farbwerk outputs strip type, fading, refresh speed, low-pass filter and
-// optimised colours.
+// sensor range); for Farbwerk outputs strip type, fading (speed and curve), refresh speed,
+// low-pass filter and optimised colours.
 //
 // Settings keys (see internal/aqua/settings.go): mode and colours are page-set lighting
 // ("lighting"/<key>, applied while "Set here" is on); ranges are "farbwerk"/N, "blend"/<key>
@@ -33,7 +33,6 @@
 
 #include <map>
 
-#include <iterator>
 
 struct ModeInfo {
     QString name, label;
@@ -171,23 +170,26 @@ public:
         if (aq_)
             buildEffectControls(right);
         if (fw_) {
-            fading_ = new ToggleSwitch(QStringLiteral("Fading effect"));
-            right->addWidget(fading_);
             optimised_ = new ToggleSwitch(QStringLiteral("Optimised colours for Aqua Computer LED strip"));
-            right->addWidget(optimised_);
-            refresh_ = new QComboBox;
+            fading_ = new ToggleSwitch(QStringLiteral("Fading effect"));
+            refresh_ = new StepSlider;
+            fadeSpeed_ = new StepSlider;
+            curve_ = new FadeCurve;
             filter_ = new QSpinBox;
             filter_->setRange(-1, 255); // -1: unknown (left as the Farbwerk has it)
             filter_->setSpecialValueText(QStringLiteral("Unknown"));
             filter_->setKeyboardTracking(false);
             auto *og = new QGridLayout;
-            og->addWidget(new QLabel(QStringLiteral("Refresh speed")), 0, 0);
-            og->addWidget(refresh_, 0, 1);
-            og->addWidget(new QLabel(QStringLiteral("Controller source low-pass filter")), 1, 0);
-            og->addWidget(filter_, 1, 1);
-            og->setColumnStretch(2, 1);
+            og->addWidget(new QLabel(QStringLiteral("Controller source low-pass filter")), 0, 0);
+            og->addWidget(filter_, 0, 1, Qt::AlignLeft);
+            og->addWidget(new QLabel(QStringLiteral("Refresh speed")), 1, 0);
+            og->addWidget(refresh_, 1, 1);
+            og->addWidget(optimised_, 2, 0, 1, 2);
+            og->addWidget(fading_, 3, 0, 1, 2);
+            og->addWidget(new QLabel(QStringLiteral("Effect speed")), 4, 0);
+            og->addWidget(fadeSpeed_, 4, 1);
+            og->setColumnStretch(1, 1);
             right->addLayout(og);
-            setRefreshItems(-1);
         }
         if (!note.isEmpty()) {
             auto *n = new QLabel(note);
@@ -232,6 +234,13 @@ public:
             v->addWidget(own_);
             v->addLayout(top);
             v->addLayout(body);
+            if (curve_) {
+                auto *curveTitle = new QLabel(QStringLiteral("Fading effect (brightness)"));
+                curveTitle->setAlignment(Qt::AlignHCenter);
+                v->addSpacing(8);
+                v->addWidget(curveTitle);
+                v->addWidget(curve_);
+            }
         }
         v->addStretch(1);
 
@@ -314,8 +323,12 @@ public:
                 optimisedKnown_ = true;
                 changed();
             });
-        if (refresh_)
-            connect(refresh_, &QComboBox::currentIndexChanged, this, [this] { changed(); });
+        if (refresh_) {
+            refresh_->onChange = [this] { changed(); };
+            fadeSpeed_->onChange = [this] { changed(); };
+            curve_->onChange = [this] { changed(); };
+            connect(fading_, &QAbstractButton::toggled, this, [this](bool on) { fadeEnabled(on); });
+        }
         if (filter_)
             connect(filter_, &QSpinBox::valueChanged, this, [this] { changed(); });
         if (copy)
@@ -402,14 +415,23 @@ public:
         }
         if (fw_) {
             const QJsonObject o = settings.value(QStringLiteral("farbwerk_options")).toObject().value(QString::number(fw_)).toObject();
-            const QSignalBlocker b1(strip_), b2(fading_), b3(optimised_), b4(refresh_), b5(filter_);
+            const QSignalBlocker b1(strip_), b2(fading_), b3(optimised_), b5(filter_);
             const int si = strip_->findData(o.value(QStringLiteral("strip")).toString(QStringLiteral("grb")));
             strip_->setCurrentIndex(si >= 0 ? si : 0);
             fading_->setChecked(o.value(QStringLiteral("fading")).toBool());
-            setRefreshItems(o.value(QStringLiteral("refresh")).toInt(-1));
+            refresh_->setValue(o.value(QStringLiteral("refresh")).toInt(0));
+            fadeSpeed_->setValue(o.value(QStringLiteral("fade_speed")).toInt(0));
+            const QJsonArray curve = o.value(QStringLiteral("fade_curve")).toArray();
+            curveKnown_ = curve.size() == 6;
+            std::array<int, 6> pts{};
+            for (int i = 0; curveKnown_ && i < 6; i++)
+                pts[i] = curve.at(i).toInt();
+            curve_->setPoints(pts);
+            curve_->setEnabled(curveKnown_);
             filter_->setValue(o.contains(QStringLiteral("filter")) ? o.value(QStringLiteral("filter")).toInt() : -1);
             optimisedKnown_ = o.value(QStringLiteral("optimised")).isBool();
             optimised_->setChecked(o.value(QStringLiteral("optimised")).toBool());
+            fadeEnabled(fading_->isChecked());
             hasOptions_ = settings.value(QStringLiteral("farbwerk_options")).toObject().contains(QString::number(fw_));
         }
         sel_ = 0;
@@ -479,8 +501,16 @@ public:
             QJsonObject opts = out.value(QStringLiteral("farbwerk_options")).toObject();
             QJsonObject o{{QStringLiteral("strip"), strip_->currentData().toString()},
                           {QStringLiteral("fading"), fading_->isChecked()}};
-            if (refresh_->currentData().toInt() > 0)
-                o.insert(QStringLiteral("refresh"), refresh_->currentData().toInt());
+            if (refresh_->value() > 0)
+                o.insert(QStringLiteral("refresh"), refresh_->value());
+            if (fadeSpeed_->value() > 0)
+                o.insert(QStringLiteral("fade_speed"), fadeSpeed_->value());
+            if (curveKnown_) {
+                QJsonArray c;
+                for (int v : curve_->points())
+                    c.append(v);
+                o.insert(QStringLiteral("fade_curve"), c);
+            }
             if (filter_->value() >= 0)
                 o.insert(QStringLiteral("filter"), filter_->value());
             if (optimisedKnown_)
@@ -505,15 +535,20 @@ public:
             col_[k] = o.col_[k];
         n_ = o.n_;
         if (fw_ && o.fw_) {
-            const QSignalBlocker b3(strip_), b4(fading_), b5(optimised_), b6(refresh_), b7(filter_);
+            const QSignalBlocker b3(strip_), b4(fading_), b5(optimised_), b7(filter_);
             strip_->setCurrentIndex(o.strip_->currentIndex());
             fading_->setChecked(o.fading_->isChecked());
             if (o.optimisedKnown_) {
                 optimised_->setChecked(o.optimised_->isChecked());
                 optimisedKnown_ = true;
             }
-            if (o.refresh_->currentData().toInt() > 0)
-                setRefreshItems(o.refresh_->currentData().toInt());
+            if (o.refresh_->value() > 0)
+                refresh_->setValue(o.refresh_->value());
+            if (o.fadeSpeed_->value() > 0)
+                fadeSpeed_->setValue(o.fadeSpeed_->value());
+            if (o.curveKnown_ && curveKnown_)
+                curve_->setPoints(o.curve_->points());
+            fadeEnabled(fading_->isChecked());
             if (o.filter_->value() >= 0)
                 filter_->setValue(o.filter_->value());
             if (o.ranges_.count(QStringLiteral("temp"))) {
@@ -793,18 +828,11 @@ private:
         return std::clamp(n_, std::max(m->minColours, 1), std::min(m->maxColours, 4));
     }
 
-    // setRefreshItems fills the refresh speed list (aquasuite's captured steps) and selects v;
-    // a value that isn't one of them shows as Unknown and is left as the Farbwerk has it.
-    void setRefreshItems(int v)
+    // fadeEnabled enables the fading speed and curve while the fading effect is on.
+    void fadeEnabled(bool on)
     {
-        const QSignalBlocker b(refresh_);
-        refresh_->clear();
-        const int steps[] = {1, 5, 10, 15, 20};
-        if (std::find(std::begin(steps), std::end(steps), v) == std::end(steps))
-            refresh_->addItem(QStringLiteral("Unknown"), -1);
-        for (int s : steps)
-            refresh_->addItem(QString::number(s), s);
-        refresh_->setCurrentIndex(refresh_->findData(v) >= 0 ? refresh_->findData(v) : 0);
+        fadeSpeed_->setEnabled(on);
+        curve_->setEnabled(on && curveKnown_);
     }
 
     // fitCount sets up the colour-count and colour selectors for the current mode.
@@ -983,8 +1011,10 @@ private:
     QJsonObject readings_;
 
     ToggleSwitch *own_ = nullptr, *fading_ = nullptr, *optimised_ = nullptr, *rangeDefault_ = nullptr;
-    QComboBox *refresh_ = nullptr;
+    StepSlider *refresh_ = nullptr, *fadeSpeed_ = nullptr;
+    FadeCurve *curve_ = nullptr;
     QSpinBox *filter_ = nullptr;
+    bool curveKnown_ = false; // the plugin has sent the Farbwerk's fading curve
     bool optimisedKnown_ = false; // the Farbwerk's optimised colours value is known (or set here)
     QComboBox *mode_ = nullptr, *strip_ = nullptr, *copyFrom_ = nullptr, *which_ = nullptr, *count_ = nullptr;
     QDoubleSpinBox *r_ = nullptr, *g_ = nullptr, *b_ = nullptr, *bright_ = nullptr, *from_ = nullptr, *to_ = nullptr;

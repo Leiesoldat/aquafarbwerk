@@ -26,9 +26,10 @@ Like aquasuite, changes apply on their own about 2 seconds after your last edit 
 then writes them to the device within a couple of seconds, with the save report); **Reload**
 reads the settings from the plugin again.
 
-Farbwerk tabs also set the refresh speed (aquasuite's 1/5/10/15/20 steps), controller source
-low-pass filter and optimised colours; "Unknown" means a value aquasuite set that aquapx can't
-show, and it's kept unless you change it. Effect speed/direction (D5 Next, LEAKSHIELD) aren't
+Farbwerk tabs also set the controller source low-pass filter, refresh speed (1-20), optimised
+colours, and the fading effect's speed (1-20) and brightness curve (drag its six middle points);
+"Unknown" means a value aquasuite set that aquapx can't show, and it's kept unless you change
+it. Effect speed/direction (D5 Next, LEAKSHIELD) aren't
 decoded yet.
 
 The window talks to the plugin over the settings socket `/run/aquapx-ui.sock`, so it works

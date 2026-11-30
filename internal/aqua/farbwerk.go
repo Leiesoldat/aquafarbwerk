@@ -46,6 +46,7 @@ const (
 
 	// Offsets within an output block.
 	fwOffMode     = 0  // low 7 bits: mode (FarbwerkModes); bit 7: fading effect
+	fwOffFadeSpd  = 1  // fading effect speed: 176 - 8 x aquasuite's step (1-20)
 	fwOffRefresh  = 2  // refresh speed, with fwOffRefresh2 (see FarbwerkRefreshSpeeds)
 	fwOffFilter   = 3  // controller source low-pass filter, the value aquasuite shows
 	fwOffFromTemp = 4  // gradient from, °C x 100, u16 BE
@@ -54,6 +55,7 @@ const (
 	fwOffColor2   = 14 // colour 2 (hot end), same format
 	fwOffOptim    = 21 // optimised colours: u16 BE, fwOptimOn or fwOptimOff
 	fwOffStrip    = 23 // strip type (0 = 12V Green/Red/Blue, 1 = 12V Blue/Red/Green)
+	fwOffCurve    = 26 // fading curve: 6 points, u16 BE 0..4095 (0-100 % brightness)
 	fwOffRefresh2 = 41 // second refresh speed byte
 
 	fwOptimOn  = 0x6487
@@ -451,6 +453,18 @@ type FarbwerkOutput struct {
 	RefreshRaw     [2]byte // block +2 and +41; Refresh maps them to aquasuite's setting
 	Filter         byte    // controller source low-pass filter
 	OptimisedRaw   uint16  // fwOptimOn or fwOptimOff; Optimised reads it
+	FadeSpeedRaw   byte    // fading effect speed; FadeSpeed maps it to aquasuite's step
+	FadeCurve      [6]int  // fading curve points between the fixed 0 % ends, 0..4095
+}
+
+// FadeSpeed is the fading effect speed as aquasuite shows it (1-20), or 0 if the device
+// holds a value that isn't one of aquasuite's steps (its default, 50, isn't).
+func (o FarbwerkOutput) FadeSpeed() int {
+	b := int(o.FadeSpeedRaw)
+	if b > 168 || b < 16 || (176-b)%8 != 0 {
+		return 0
+	}
+	return (176 - b) / 8
 }
 
 // Refresh is the output's refresh speed as aquasuite shows it (a FarbwerkRefreshSpeeds key),
@@ -487,17 +501,21 @@ func (o FarbwerkOutput) Options() FarbwerkOutputOptions {
 	if on, ok := o.Optimised(); ok {
 		opts.Optimised = &on
 	}
+	if s := o.FadeSpeed(); s != 0 {
+		opts.FadeSpeed = &s
+	}
+	c := o.FadeCurve
+	opts.FadeCurve = &c
 	return opts
 }
 
-// FarbwerkRefreshSpeeds maps aquasuite's refresh speed setting to the two bytes it writes
-// (block +2 and +41). Only these steps were captured; others are left alone.
+// FarbwerkRefreshSpeeds maps aquasuite's refresh speed slider (1-20) to the two bytes it
+// writes (block +2 and +41), from a capture of every step.
 var FarbwerkRefreshSpeeds = map[int][2]byte{
-	1:  {100, 8},
-	5:  {40, 8},
-	10: {14, 8},
-	15: {5, 3},
-	20: {0, 0},
+	1: {100, 8}, 2: {80, 8}, 3: {60, 8}, 4: {50, 8}, 5: {40, 8},
+	6: {35, 8}, 7: {30, 8}, 8: {25, 8}, 9: {20, 8}, 10: {14, 8},
+	11: {12, 8}, 12: {10, 7}, 13: {8, 6}, 14: {6, 4}, 15: {5, 3},
+	16: {4, 3}, 17: {3, 2}, 18: {2, 0}, 19: {1, 0}, 20: {0, 0},
 }
 
 // Read returns all four outputs' settings.
@@ -529,6 +547,10 @@ func (f *Farbwerk) Read() ([fwOutputs]FarbwerkOutput, error) {
 			RefreshRaw:   [2]byte{cfg[o+fwOffRefresh], cfg[o+fwOffRefresh2]},
 			Filter:       cfg[o+fwOffFilter],
 			OptimisedRaw: u16(o + fwOffOptim),
+			FadeSpeedRaw: cfg[o+fwOffFadeSpd],
+		}
+		for i := range out[n-1].FadeCurve {
+			out[n-1].FadeCurve[i] = int(u16(o + fwOffCurve + 2*i))
 		}
 	}
 	return out, nil
@@ -792,7 +814,7 @@ func (f *Farbwerk) SetFading(n int, on bool) error {
 }
 
 // SetOptions sets output n's options in one write: strip type and fading, and refresh speed,
-// low-pass filter and optimised colours unless nil.
+// low-pass filter, optimised colours, fading speed and fading curve unless nil.
 func (f *Farbwerk) SetOptions(n int, opts FarbwerkOutputOptions) error {
 	if p := opts.Problem(); p != "" {
 		return fmt.Errorf("Farbwerk output %d: bad option %s", n, p)
@@ -824,6 +846,14 @@ func fwSetOptions(cfg []byte, n int, opts FarbwerkOutputOptions) error {
 			v = fwOptimOn
 		}
 		cfg[o+fwOffOptim], cfg[o+fwOffOptim+1] = byte(v>>8), byte(v)
+	}
+	if opts.FadeSpeed != nil {
+		cfg[o+fwOffFadeSpd] = byte(176 - 8*(*opts.FadeSpeed))
+	}
+	if opts.FadeCurve != nil {
+		for i, v := range opts.FadeCurve {
+			cfg[o+fwOffCurve+2*i], cfg[o+fwOffCurve+2*i+1] = byte(v>>8), byte(v)
+		}
 	}
 	return nil
 }

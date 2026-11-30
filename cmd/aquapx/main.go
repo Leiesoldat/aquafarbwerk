@@ -535,7 +535,8 @@ func runFarbwerk(args []string) {
 		}
 		fmt.Printf("Farbwerk output %d strip type -> %s\n", n, aqua.FarbwerkStripName(t))
 	case "options":
-		optUsage := fmt.Errorf("usage: aquapx fw options <1-4> [refresh=1|5|10|15|20] [filter=0-255] [optimised=on|off]")
+		optUsage := fmt.Errorf("usage: aquapx fw options <1-4> [refresh=1-20] [filter=0-255] [optimised=on|off] " +
+			"[fadespeed=1-20] [curve=p1,p2,p3,p4,p5,p6 (%%, 0-100)]")
 		if len(args) < 2 {
 			fatal(optUsage)
 		}
@@ -583,6 +584,26 @@ func runFarbwerk(args []string) {
 				}
 				on := v == "on"
 				opts.Optimised = &on
+			case "fadespeed":
+				x, err := strconv.Atoi(v)
+				if err != nil {
+					fatal(optUsage)
+				}
+				opts.FadeSpeed = &x
+			case "curve":
+				parts := strings.Split(v, ",")
+				if len(parts) != 6 {
+					fatal(optUsage)
+				}
+				var c [6]int
+				for i, p := range parts {
+					pct, err := strconv.ParseFloat(strings.TrimSuffix(p, "%"), 64)
+					if err != nil || pct < 0 || pct > 100 {
+						fatal(optUsage)
+					}
+					c[i] = int(math.Round(pct / 100 * 4095))
+				}
+				opts.FadeCurve = &c
 			default:
 				fatal(optUsage)
 			}
@@ -727,8 +748,8 @@ usage:
   aquapx fw  dump                      Farbwerk: show all four outputs
   aquapx fw  set <1-4> <mode> [c1] [c2] Farbwerk output mode (see 'set' usage for modes)
   aquapx fw  strip <1-4> [grb|brg]     show / set an output's strip type (colour order)
-  aquapx fw  options <1-4> [k=v ...]   show / set refresh=1|5|10|15|20, filter=0-255,
-                                       optimised=on|off
+  aquapx fw  options <1-4> [k=v ...]   show / set refresh=1-20, filter=0-255, optimised=on|off,
+                                       fadespeed=1-20, curve=p1,...,p6 (fading curve, %)
   aquapx fw  range <1-4> <from> <to>   set an output's gradient range in °C
   aquapx fw  all on|off                all outputs off (brightness 0) / back on
   aquapx fw  sensors                   show the CPU/GPU temps aquapx feeds the Farbwerk
@@ -752,5 +773,14 @@ func fwOptionsText(o aqua.FarbwerkOutput) string {
 	if on, ok := o.Optimised(); ok {
 		optimised = map[bool]string{true: "on", false: "off"}[on]
 	}
-	return fmt.Sprintf("refresh=%s filter=%d optimised=%s", refresh, o.Filter, optimised)
+	fadeSpeed := fmt.Sprintf("unknown (%d)", o.FadeSpeedRaw)
+	if s := o.FadeSpeed(); s != 0 {
+		fadeSpeed = strconv.Itoa(s)
+	}
+	curve := make([]string, len(o.FadeCurve))
+	for i, v := range o.FadeCurve {
+		curve[i] = strconv.FormatFloat(float64(v)*100/4095, 'f', 1, 64)
+	}
+	return fmt.Sprintf("refresh=%s filter=%d optimised=%s fadespeed=%s curve=%s%%",
+		refresh, o.Filter, optimised, fadeSpeed, strings.Join(curve, ","))
 }

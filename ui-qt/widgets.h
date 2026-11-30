@@ -1,16 +1,21 @@
 // Widgets shared by the settings window's panels: the pill toggle, the range bar, the colour
-// wheel (with numbered colour handles on its ring), the brightness bar and the palette.
+// wheel (with numbered colour handles on its ring), the brightness bar, the palette, the 1-20
+// step slider and the fading curve editor.
 #pragma once
 
 #include <QAbstractButton>
+#include <QHBoxLayout>
 #include <QImage>
 #include <QLine>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QSlider>
+#include <QSpinBox>
 #include <QWidget>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <optional>
@@ -527,3 +532,202 @@ private:
     static constexpr int kCell = 12;
     std::vector<QColor> leds_;
 };
+
+// ---------------------------------------------------------------------------------------------
+// StepSlider: aquasuite's 1-20 slider with its number box. 0 is "Unknown" (a device value
+// that isn't one of the steps); the box shows it until a step is picked.
+
+class StepSlider : public QWidget
+{
+public:
+    std::function<void()> onChange;
+
+    explicit StepSlider(QWidget *parent = nullptr) : QWidget(parent)
+    {
+        box_ = new QSpinBox;
+        box_->setRange(0, 20);
+        box_->setSpecialValueText(QStringLiteral("Unknown"));
+        box_->setKeyboardTracking(false);
+        slider_ = new QSlider(Qt::Horizontal);
+        slider_->setRange(1, 20);
+        slider_->setTickPosition(QSlider::TicksBelow);
+        slider_->setTickInterval(1);
+        auto *l = new QHBoxLayout(this);
+        l->setContentsMargins(0, 0, 0, 0);
+        l->addWidget(box_);
+        l->addWidget(slider_, 1);
+        QObject::connect(slider_, &QSlider::valueChanged, this, [this](int v) {
+            if (syncing_)
+                return;
+            syncing_ = true;
+            box_->setValue(v);
+            box_->setMinimum(1); // a picked step can't go back to Unknown
+            syncing_ = false;
+            if (onChange)
+                onChange();
+        });
+        QObject::connect(box_, &QSpinBox::valueChanged, this, [this](int v) {
+            if (syncing_ || v == 0)
+                return;
+            syncing_ = true;
+            slider_->setValue(v);
+            box_->setMinimum(1);
+            syncing_ = false;
+            if (onChange)
+                onChange();
+        });
+    }
+
+    int value() const { return box_->value(); }
+    void setValue(int v)
+    {
+        syncing_ = true;
+        const bool known = v >= 1 && v <= 20;
+        box_->setMinimum(known ? 1 : 0);
+        box_->setValue(known ? v : 0);
+        slider_->setValue(known ? v : 1);
+        syncing_ = false;
+    }
+
+private:
+    QSpinBox *box_ = nullptr;
+    QSlider *slider_ = nullptr;
+    bool syncing_ = false;
+};
+
+// ---------------------------------------------------------------------------------------------
+// FadeCurve: the Farbwerk fading effect's brightness curve, like aquasuite's graph: eight
+// points across the width, the ends fixed at 0 %, the six between dragged up and down
+// (values 0..4095 = 0-100 %).
+
+class FadeCurve : public QWidget
+{
+public:
+    std::function<void()> onChange;
+
+    explicit FadeCurve(QWidget *parent = nullptr) : QWidget(parent)
+    {
+        setMinimumHeight(150);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        setMouseTracking(true);
+    }
+
+    QSize sizeHint() const override { return {480, 170}; }
+
+    void setPoints(const std::array<int, 6> &pts)
+    {
+        pts_ = pts;
+        update();
+    }
+    const std::array<int, 6> &points() const { return pts_; }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const QPalette pal = palette();
+        const QRectF a = area();
+        const QColor grid = pal.color(QPalette::Mid);
+        QFont f = font();
+        if (f.pointSizeF() > 0)
+            f.setPointSizeF(f.pointSizeF() * 0.8);
+        p.setFont(f);
+        const QFontMetrics fm(f);
+        for (int pct : {0, 25, 50, 75, 100}) {
+            const double y = a.bottom() - a.height() * pct / 100.0;
+            p.setPen(QPen(grid, pct == 0 ? 1.5 : 0.6));
+            p.drawLine(QPointF(a.left(), y), QPointF(a.right(), y));
+            p.setPen(pal.color(QPalette::PlaceholderText));
+            const QString t = QString::number(pct);
+            p.drawText(QPointF(a.left() - 6 - fm.horizontalAdvance(t), y + fm.ascent() / 2.5), t);
+        }
+        QPolygonF line;
+        for (int i = 0; i < 8; i++)
+            line << pointAt(i);
+        QPolygonF fill = line;
+        fill << QPointF(a.right(), a.bottom()) << QPointF(a.left(), a.bottom());
+        QColor fc = pal.color(QPalette::Highlight);
+        fc.setAlphaF(0.55);
+        p.setPen(Qt::NoPen);
+        p.setBrush(fc);
+        p.drawPolygon(fill);
+        p.setPen(QPen(pal.color(QPalette::Highlight).lighter(130), 2));
+        p.setBrush(Qt::NoBrush);
+        p.drawPolyline(line);
+        for (int i = 0; i < 8; i++) {
+            const bool fixed = i == 0 || i == 7;
+            p.setPen(Qt::NoPen);
+            p.setBrush(fixed ? pal.color(QPalette::Mid) : (i - 1 == hover_ || i - 1 == drag_ ? pal.color(QPalette::Text)
+                                                                                           : pal.color(QPalette::Light)));
+            p.drawEllipse(pointAt(i), fixed ? 3.0 : 5.0, fixed ? 3.0 : 5.0);
+        }
+        if (drag_ >= 0 || hover_ >= 0) {
+            const int i = drag_ >= 0 ? drag_ : hover_;
+            const QString t = QStringLiteral("%1 %").arg(pts_[i] * 100.0 / 4095, 0, 'f', 1);
+            const QPointF pt = pointAt(i + 1);
+            p.setPen(pal.color(QPalette::Text));
+            p.drawText(QPointF(pt.x() - fm.horizontalAdvance(t) / 2.0, pt.y() - 9), t);
+        }
+    }
+    void mousePressEvent(QMouseEvent *e) override
+    {
+        drag_ = nearest(e->position());
+        if (drag_ >= 0)
+            moveTo(e->position().y());
+    }
+    void mouseMoveEvent(QMouseEvent *e) override
+    {
+        if (drag_ >= 0) {
+            moveTo(e->position().y());
+        } else {
+            const int h = nearest(e->position());
+            if (h != hover_) {
+                hover_ = h;
+                update();
+            }
+        }
+    }
+    void mouseReleaseEvent(QMouseEvent *) override
+    {
+        drag_ = -1;
+        update();
+    }
+    void leaveEvent(QEvent *) override
+    {
+        hover_ = -1;
+        update();
+    }
+
+private:
+    QRectF area() const { return QRectF(30, 22, width() - 44, height() - 32); }
+    QPointF pointAt(int i) const // i: 0..7, the ends included
+    {
+        const QRectF a = area();
+        const double v = (i == 0 || i == 7) ? 0 : pts_[i - 1] / 4095.0;
+        return {a.left() + a.width() * i / 7.0, a.bottom() - a.height() * v};
+    }
+    int nearest(const QPointF &pos) const // the movable point (0..5) under pos, or -1
+    {
+        for (int i = 0; i < 6; i++) {
+            if (std::abs(pos.x() - pointAt(i + 1).x()) < area().width() / 14.0)
+                return isEnabled() ? i : -1;
+        }
+        return -1;
+    }
+    void moveTo(double y)
+    {
+        const QRectF a = area();
+        const int v = static_cast<int>(std::lround(std::clamp((a.bottom() - y) / a.height(), 0.0, 1.0) * 4095));
+        if (v != pts_[drag_]) {
+            pts_[drag_] = v;
+            update();
+            if (onChange)
+                onChange();
+        }
+    }
+
+    std::array<int, 6> pts_{};
+    int drag_ = -1, hover_ = -1;
+};
+

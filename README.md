@@ -135,9 +135,10 @@ Channels **RGB Output 1**–**RGB Output 4** and **All**.
 - **Temperature range**: set on the [ranges page](#ranges-page), in °C. An empty range (Rotating Colour Change leaves
   0–0) gets 30–80 °C for CPU/GPU or 20–50 °C for hardware sensors.
 - **Strip type** (colour channel order): `aquapx fw strip <1-4> [grb|brg]`.
-- **Refresh speed, low-pass filter, optimised colours**: on the plugin page, in the settings
-  window, or `aquapx fw options <1-4> [refresh=1|5|10|15|20] [filter=0-255] [optimised=on|off]`.
-  Refresh speed takes aquasuite's 1, 5, 10, 15 and 20 steps (the only ones captured).
+- **Refresh speed, low-pass filter, optimised colours, fading speed and curve**: on the plugin
+  page, in the settings window, or `aquapx fw options <1-4> [refresh=1-20] [filter=0-255]
+  [optimised=on|off] [fadespeed=1-20] [curve=p1,...,p6]` (the curve's six middle points in %;
+  its ends stay at 0 %).
 - **All**: Off sets every output's brightness to 0, keeping modes and colours; On restores
   them (saved in `farbwerk-levels.json` in the plugin directory, so it survives a restart).
 
@@ -228,7 +229,7 @@ names in `overrides.toml`); the IDs don't change, so names and settings survive 
 | Farbwerk | `aquapx fw dump` | Show all four outputs |
 | | `aquapx fw set <1-4> <mode> [c1] [c2]` | Output mode and colours (cold and hot for temperature modes) |
 | | `aquapx fw strip <1-4> [grb\|brg]` | Show or set the strip type (colour order) |
-| | `aquapx fw options <1-4> [k=v ...]` | Show or set refresh speed, low-pass filter, optimised colours |
+| | `aquapx fw options <1-4> [k=v ...]` | Show or set refresh speed, low-pass filter, optimised colours, fading speed and curve |
 | | `aquapx fw range <1-4> <from> <to>` | Temperature range, °C |
 | | `aquapx fw all on` / `off` | All outputs on or off |
 | | `aquapx fw sensors` | Show the CPU/GPU temps fed to the software sensors |
@@ -289,8 +290,7 @@ see [`re/PROTOCOL.md`](re/PROTOCOL.md). Tests replay the captured writes byte fo
 - CPU/GPU temperature as an *on-device* source on the D5 Next and LEAKSHIELD: aquasuite sends
   them no software sensor values over USB. Use the Blend modes instead.
 - Farbwerk: the Colour preset, External controller source, Rotating colour change within
-  sector, Sound controlled and AMBIENTpx modes (`fw dump` names them); refresh speeds between
-  aquasuite's 1/5/10/15/20 steps; strip types other than Green/Red/Blue and Blue/Red/Green.
+  sector, Sound controlled and AMBIENTpx modes (`fw dump` names them).
 
 ## Safety
 

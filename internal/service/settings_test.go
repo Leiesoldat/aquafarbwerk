@@ -307,7 +307,7 @@ func TestSyncFarbwerkOptionsNewFields(t *testing.T) {
 	if len(sets) != 1 || *sets[0].Refresh != 20 || *sets[0].Filter != 16 {
 		t.Fatalf("sets = %+v", sets)
 	}
-	o.Refresh = ip(7) // not a captured step: ignored
+	o.Refresh = ip(25) // not a slider step: ignored
 	cur.FarbwerkOptions["1"] = o
 	syncFarbwerkOptions(path, cur, &known, retry, tgt)
 	if len(sets) != 1 {

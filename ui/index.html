@@ -150,11 +150,17 @@ settings here.</p>
       <tbody id="farbwerk"></tbody>
     </table>
     <p class="note" style="margin-top: .75rem">aquasuite's refresh speed, controller source low-pass
-    filter and optimised colours (for Aqua Computer LED strips). "Unknown" is a value aquasuite
-    set that aquapx can't show; it's kept unless you change it.</p>
+    filter, optimised colours (for Aqua Computer LED strips) and fading effect speed. "Unknown" is
+    a value aquasuite set that aquapx can't show; it's kept unless you change it.</p>
     <table>
-      <thead><tr><th>Output</th><th>Refresh speed</th><th>Low-pass filter</th><th>Optimised colours</th></tr></thead>
+      <thead><tr><th>Output</th><th>Refresh speed</th><th>Low-pass filter</th><th>Optimised colours</th><th>Fading speed</th></tr></thead>
       <tbody id="farbwerk-more"></tbody>
+    </table>
+    <p class="note" style="margin-top: .75rem">Fading effect curve: the brightness (%) of the six
+    points between the curve's ends, which stay at 0 %.</p>
+    <table>
+      <thead><tr><th>Output</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr></thead>
+      <tbody id="farbwerk-curve"></tbody>
     </table>
   </details>
 
@@ -361,6 +367,7 @@ function renderLighting() {
 function render() {
   renderLighting();
   document.getElementById('farbwerk-more').textContent = '';
+  document.getElementById('farbwerk-curve').textContent = '';
   for (const section of Object.keys(ROWS)) {
     const body = document.getElementById(section);
     body.textContent = '';
@@ -421,6 +428,7 @@ function render() {
         c2.appendChild(fade);
         tr.append(c1, c2);
         document.getElementById('farbwerk-more').appendChild(farbwerkMoreRow(key, label, o));
+        document.getElementById('farbwerk-curve').appendChild(farbwerkCurveRow(key, label, o));
       }
       body.appendChild(tr);
     }
@@ -428,25 +436,60 @@ function render() {
   document.querySelectorAll('input').forEach(el => el.addEventListener('input', () => status('Unsaved changes')));
 }
 
-// farbwerkMoreRow is a Farbwerk output's row of refresh speed, low-pass filter and optimised
-// colours. A value the plugin couldn't read is shown as unknown and not sent unless changed.
+// stepSelect is a 1-20 slider-step list (aquasuite's refresh and fading speeds), with Unknown
+// first when the plugin couldn't read the value.
+function stepSelect(opt, key, v) {
+  const sel = document.createElement('select');
+  sel.dataset.opt = opt;
+  sel.dataset.key = key;
+  const steps = Array.from({ length: 20 }, (_, i) => i + 1);
+  if (!steps.includes(v)) steps.unshift('');
+  for (const s of steps) {
+    const o = document.createElement('option');
+    o.value = String(s);
+    o.textContent = s === '' ? 'Unknown' : String(s);
+    sel.appendChild(o);
+  }
+  sel.value = steps.includes(v) ? String(v) : '';
+  sel.addEventListener('change', () => status('Unsaved changes'));
+  return sel;
+}
+
+// farbwerkCurveRow is a Farbwerk output's row of fading curve points, in % (the settings hold
+// 0-4095). Points are only sent when changed, so an unchanged curve keeps its exact values.
+function farbwerkCurveRow(key, label, o) {
+  const tr = document.createElement('tr');
+  const name = document.createElement('td');
+  name.textContent = label;
+  tr.appendChild(name);
+  const curve = Array.isArray(o.fade_curve) && o.fade_curve.length === 6 ? o.fade_curve : null;
+  for (let i = 0; i < 6; i++) {
+    const inp = document.createElement('input');
+    inp.type = 'number';
+    inp.min = '0';
+    inp.max = '100';
+    inp.step = '0.1';
+    inp.style.width = '4.5rem';
+    inp.dataset.opt = 'curve';
+    inp.dataset.key = key;
+    inp.dataset.i = String(i);
+    inp.value = curve ? (curve[i] * 100 / 4095).toFixed(1) : '';
+    inp.dataset.was = inp.value;
+    const td = document.createElement('td');
+    td.appendChild(inp);
+    tr.appendChild(td);
+  }
+  return tr;
+}
+
+// farbwerkMoreRow is a Farbwerk output's row of refresh speed, low-pass filter, optimised
+// colours and fading speed. A value the plugin couldn't read is shown as unknown and not sent
+// unless changed.
 function farbwerkMoreRow(key, label, o) {
   const tr = document.createElement('tr');
   const name = document.createElement('td');
   name.textContent = label;
-  const refresh = document.createElement('select');
-  refresh.dataset.opt = 'refresh';
-  refresh.dataset.key = key;
-  const speeds = [1, 5, 10, 15, 20];
-  if (!speeds.includes(o.refresh)) speeds.unshift('');
-  for (const v of speeds) {
-    const opt = document.createElement('option');
-    opt.value = String(v);
-    opt.textContent = v === '' ? 'Unknown' : String(v);
-    refresh.appendChild(opt);
-  }
-  refresh.value = speeds.includes(o.refresh) ? String(o.refresh) : '';
-  refresh.addEventListener('change', () => status('Unsaved changes'));
+  const refresh = stepSelect('refresh', key, o.refresh);
   const filter = document.createElement('input');
   filter.type = 'number';
   filter.min = '0';
@@ -465,7 +508,8 @@ function farbwerkMoreRow(key, label, o) {
   optim.dataset.known = typeof o.optimised === 'boolean' ? '1' : '';
   optim.title = typeof o.optimised === 'boolean' ? 'Optimised colours' : 'Unknown: kept unless you switch it';
   optim.addEventListener('change', () => { optim.dataset.known = '1'; optim.title = 'Optimised colours'; });
-  const cells = [name, refresh, filter, optim].map((el, i) => {
+  const fadeSpeed = stepSelect('fade_speed', key, o.fade_speed);
+  const cells = [name, refresh, filter, optim, fadeSpeed].map((el, i) => {
     if (i === 0) return el;
     const td = document.createElement('td');
     td.appendChild(el);
@@ -502,6 +546,8 @@ function collect() {
       if (refresh && refresh.value !== '') o.refresh = Number(refresh.value);
       const optim = document.querySelector(`input[data-opt="optimised"][data-key="${key}"]`);
       if (optim && optim.dataset.known) o.optimised = optim.checked;
+      const fadeSpeed = document.querySelector(`select[data-opt="fade_speed"][data-key="${key}"]`);
+      if (fadeSpeed && fadeSpeed.value !== '') o.fade_speed = Number(fadeSpeed.value);
       out.farbwerk_options[key] = o;
     });
   }
@@ -518,6 +564,26 @@ function collect() {
     }
     out.farbwerk_options[el.dataset.key].filter = v;
   });
+  // Fading curve: start from the saved points; a point typed here replaces its saved value.
+  const curves = {};
+  document.querySelectorAll('input[data-opt="curve"]').forEach(el => {
+    const key = el.dataset.key;
+    if (!out.farbwerk_options || !out.farbwerk_options[key]) return;
+    const saved = ((config.farbwerk_options || {})[key] || {}).fade_curve;
+    if (!curves[key]) curves[key] = Array.isArray(saved) && saved.length === 6 ? saved.slice() : null;
+    const raw = el.value.trim();
+    if (raw === el.dataset.was) return;
+    const v = Number(raw);
+    if (raw === '' || !isFinite(v) || v < 0 || v > 100 || !curves[key]) {
+      el.classList.add('bad');
+      ok = false;
+      return;
+    }
+    curves[key][Number(el.dataset.i)] = Math.round(v / 100 * 4095);
+  });
+  for (const [key, c] of Object.entries(curves)) {
+    if (c) out.farbwerk_options[key].fade_curve = c;
+  }
   for (const section of Object.keys(ROWS)) {
     for (const [key] of ROWS[section]) {
       const els = [0, 1].map(end =>

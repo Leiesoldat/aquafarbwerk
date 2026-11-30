@@ -55,12 +55,18 @@ type FarbwerkOutputOptions struct {
 	Filter *int `json:"filter,omitempty"`
 	// Optimised is aquasuite's "Optimized colors for Aqua Computer LED strip".
 	Optimised *bool `json:"optimised,omitempty"`
+	// FadeSpeed is the fading effect's "Effect speed", 1-20 as aquasuite shows it.
+	FadeSpeed *int `json:"fade_speed,omitempty"`
+	// FadeCurve is the fading effect's brightness curve: the six points between its fixed 0 %
+	// ends, each 0-4095 (0-100 %).
+	FadeCurve *[6]int `json:"fade_curve,omitempty"`
 }
 
 // Equal reports whether o and p hold the same options.
 func (o FarbwerkOutputOptions) Equal(p FarbwerkOutputOptions) bool {
 	return o.Strip == p.Strip && o.Fading == p.Fading &&
-		eqPtr(o.Refresh, p.Refresh) && eqPtr(o.Filter, p.Filter) && eqPtr(o.Optimised, p.Optimised)
+		eqPtr(o.Refresh, p.Refresh) && eqPtr(o.Filter, p.Filter) && eqPtr(o.Optimised, p.Optimised) &&
+		eqPtr(o.FadeSpeed, p.FadeSpeed) && eqPtr(o.FadeCurve, p.FadeCurve)
 }
 
 // FillFrom returns o with its unknown (nil) fields taken from p, and whether any was taken.
@@ -78,6 +84,14 @@ func (o FarbwerkOutputOptions) FillFrom(p FarbwerkOutputOptions) (FarbwerkOutput
 		v := *p.Optimised
 		o.Optimised, filled = &v, true
 	}
+	if o.FadeSpeed == nil && p.FadeSpeed != nil {
+		v := *p.FadeSpeed
+		o.FadeSpeed, filled = &v, true
+	}
+	if o.FadeCurve == nil && p.FadeCurve != nil {
+		v := *p.FadeCurve
+		o.FadeCurve, filled = &v, true
+	}
 	return o, filled
 }
 
@@ -93,6 +107,16 @@ func (o FarbwerkOutputOptions) Problem() string {
 	}
 	if o.Filter != nil && (*o.Filter < 0 || *o.Filter > 255) {
 		return fmt.Sprintf("filter %d", *o.Filter)
+	}
+	if o.FadeSpeed != nil && (*o.FadeSpeed < 1 || *o.FadeSpeed > 20) {
+		return fmt.Sprintf("fade_speed %d", *o.FadeSpeed)
+	}
+	if o.FadeCurve != nil {
+		for _, v := range o.FadeCurve {
+			if v < 0 || v > 4095 {
+				return fmt.Sprintf("fade_curve point %d", v)
+			}
+		}
 	}
 	return ""
 }
