@@ -160,6 +160,51 @@ func TestRunSettingsSourceSwitch(t *testing.T) {
 	}
 }
 
+// The page's "Reset USB" button: the plugin resets the device once, records the result and
+// clears the request; a stale request isn't carried out.
+func TestRunSettingsUSBReset(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	now := time.Now().UnixMilli()
+	if err := os.WriteFile(path, []byte(fmt.Sprintf(`{"usb_reset":{"device":"farbwerk","at":%d}}`, now)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var resets []string
+	d := testDeps(func() []rangeTarget { return nil }, nil)
+	d.usbReset = func(dev string) error {
+		mu.Lock()
+		defer mu.Unlock()
+		resets = append(resets, dev)
+		if dev == "leakshield" {
+			return fmt.Errorf("LEAKSHIELD: 0c70:f014 isn't connected")
+		}
+		return nil
+	}
+	stop := make(chan struct{})
+	defer close(stop)
+	go runSettings(stop, path, 20*time.Millisecond, d)
+	waitFor(t, "the reset to be done and recorded", func() bool {
+		s, _ := aqua.LoadSettings(path)
+		return s.USBReset == nil && s.USBResetResult != nil && s.USBResetResult.Device == "farbwerk" && s.USBResetResult.Error == ""
+	})
+	time.Sleep(20 * time.Millisecond)
+	if err := aqua.UpdateSettings(path, func(s *aqua.Settings) error {
+		s.USBReset = &aqua.USBResetRequest{Device: "leakshield", At: time.Now().Add(-10 * time.Minute).UnixMilli()}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the stale request to be dropped", func() bool {
+		s, _ := aqua.LoadSettings(path)
+		return s.USBReset == nil && s.USBResetResult != nil && s.USBResetResult.Device == "leakshield" && s.USBResetResult.Error != ""
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	if len(resets) != 1 || resets[0] != "farbwerk" {
+		t.Fatalf("resets %v, want [farbwerk]", resets)
+	}
+}
+
 // The page's "Open settings window" button: a fresh request opens the window once and is
 // cleared; a stale one (saved while the plugin wasn't running) is cleared without opening.
 func TestRunSettingsWindowRequest(t *testing.T) {

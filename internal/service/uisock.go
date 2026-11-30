@@ -37,6 +37,21 @@ const UISocketPath = "/run/aquapx-ui.sock"
 type uiRequest struct {
 	Op       string         `json:"op"`
 	Settings *aqua.Settings `json:"settings,omitempty"`
+	Device   string         `json:"device,omitempty"` // "usb_reset": an aqua.USBDevices key
+}
+
+// uiDevice is a device the settings window's "Reset USB" menu lists.
+type uiDevice struct {
+	aqua.USBDevice
+	Connected bool `json:"connected"`
+}
+
+func uiDevices() []uiDevice {
+	out := make([]uiDevice, len(aqua.USBDevices))
+	for i, d := range aqua.USBDevices {
+		out[i] = uiDevice{d, aqua.USBConnected(d)}
+	}
+	return out
 }
 
 type uiReading struct {
@@ -57,6 +72,8 @@ type uiResponse struct {
 	// D5BrightnessNow is the D5 Next's master brightness as the plugin knows it (absent if
 	// unknown), for the settings window's brightness slider.
 	D5BrightnessNow *int `json:"d5_brightness_now,omitempty"`
+	// Devices are the devices that can be reset, and whether each is connected.
+	Devices []uiDevice `json:"devices,omitempty"`
 }
 
 // ServeUI listens on path until the listener fails. owner is the uid allowed to connect: the
@@ -128,11 +145,17 @@ func (s *Server) handleUI(req uiRequest, settingsPath string) uiResponse {
 		if err != nil {
 			return uiResponse{Error: err.Error()}
 		}
-		resp := uiResponse{OK: true, Settings: &st, Readings: uiReadings(), Blend: s.activeBlends(), Outputs: aqua.Outputs()}
+		resp := uiResponse{OK: true, Settings: &st, Readings: uiReadings(), Blend: s.activeBlends(), Outputs: aqua.Outputs(),
+			Devices: uiDevices()}
 		if b := s.cachedBrightness(); b >= 0 {
 			resp.D5BrightnessNow = &b
 		}
 		return resp
+	case "usb_reset":
+		if err := s.resetUSB(req.Device); err != nil {
+			return uiResponse{Error: err.Error()}
+		}
+		return uiResponse{OK: true}
 	case "set":
 		if req.Settings == nil {
 			return uiResponse{Error: "set needs settings"}
@@ -141,9 +164,11 @@ func (s *Server) handleUI(req uiRequest, settingsPath string) uiResponse {
 			return uiResponse{Error: err.Error()}
 		}
 		err := aqua.UpdateSettings(settingsPath, func(st *aqua.Settings) error {
-			open := st.OpenWindow // only the plugin page's button requests a window
+			// Only the plugin page's buttons request a window or a page USB reset (the window
+			// resets through "usb_reset"), so those and the last reset's result stay as they are.
+			open, reset, result := st.OpenWindow, st.USBReset, st.USBResetResult
 			*st = *req.Settings
-			st.OpenWindow = open
+			st.OpenWindow, st.USBReset, st.USBResetResult = open, reset, result
 			return nil
 		})
 		if err != nil {

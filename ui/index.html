@@ -69,6 +69,15 @@
   #status { color: rgb(var(--muted)); }
   #status.ok { color: rgb(var(--ok)); }
   #status.err { color: rgb(var(--err)); }
+  /* USB reset: a red box, for when a device stops responding. */
+  .reset { border: 1px solid rgb(var(--err) / .7); background: rgb(var(--err) / .08); border-radius: .5rem;
+           padding: .6rem .9rem; margin: .25rem 0 1rem; max-width: 46rem; }
+  .reset .line { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+  .reset strong { color: rgb(var(--err)); margin-right: .25rem; }
+  button.danger { background: rgb(var(--err)); border-color: rgb(var(--err)); color: #fff; opacity: .9; }
+  button.danger:hover { opacity: 1; }
+  button.danger:disabled { opacity: .45; cursor: default; }
+  #reset-note { color: rgb(var(--muted)); font-size: .85rem; margin-top: .35rem; }
   details { color: rgb(var(--muted)); margin-top: .5rem; }
   details table td, details table th { padding: .15rem .75rem .15rem 0; }
   select {
@@ -121,6 +130,15 @@ settings here.</p>
 <div class="bar top" id="window-bar">
   <button class="primary" id="popout" title="Opens aquapx's settings window on this computer's desktop">Open settings window</button>
   <span class="note" id="window-note">Opens on this computer's desktop.</span>
+</div>
+
+<div class="reset" id="reset-box">
+  <div class="line">
+    <strong>&#8635; Device not responding?</strong>
+    <span class="note" style="margin:0">Reset its USB connection (the same as <code>usbreset</code>):</span>
+  </div>
+  <div class="line" id="reset-buttons" style="margin-top:.4rem"></div>
+  <div id="reset-note"></div>
 </div>
 
 <details class="all" id="all">
@@ -949,6 +967,7 @@ const LOCAL = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(document.locat
 function collect() {
   const out = JSON.parse(JSON.stringify(config));
   delete out.open_window; // only the button below asks for a window
+  delete out.usb_reset; // only the Reset USB buttons ask for a reset
   const lighting = {};
   document.querySelectorAll('#lighting .lrow').forEach(row => {
     const l = row.collect();
@@ -1093,6 +1112,52 @@ popout.onclick = async () => {
     windowNote.style.color = 'rgb(var(--err))';
   }
 };
+
+// USB reset buttons: saving the request is how the page reaches the plugin (as for the
+// window); it resets the device and records the result, which the page then shows.
+const RESET_DEVICES = [['d5next', 'D5 Next'], ['leakshield', 'LEAKSHIELD'], ['farbwerk', 'Farbwerk'],
+  ['highflownext', 'High Flow Next']];
+const resetNote = document.getElementById('reset-note');
+const resetButtons = [];
+for (const [key, label] of RESET_DEVICES) {
+  const b = document.createElement('button');
+  b.className = 'danger small';
+  b.textContent = label;
+  b.title = `Reset the ${label}'s USB connection`;
+  b.onclick = async () => {
+    if (!confirm(`Reset the ${label}'s USB connection?\n\nUse this when it stops responding. It drops off USB ` +
+                 'for a moment and comes back; its lighting may flicker.')) return;
+    const at = Date.now();
+    const cfg = JSON.parse(JSON.stringify(config));
+    cfg.usb_reset = { device: key, at };
+    resetButtons.forEach(x => { x.disabled = true; });
+    resetNote.style.color = '';
+    resetNote.textContent = `Resetting the ${label}…`;
+    try {
+      await saveConfig(cfg);
+      let result = null;
+      for (let i = 0; i < 10 && !result; i++) { // the plugin checks the file every 2 seconds
+        await new Promise(r => setTimeout(r, 1500));
+        const c = await loadConfig();
+        if (c.usb_reset_result && c.usb_reset_result.at === at) { result = c.usb_reset_result; config = c; }
+      }
+      if (!result) {
+        resetNote.textContent = `Requested, but the plugin hasn't answered yet. Check the plugin log.`;
+      } else if (result.error) {
+        resetNote.textContent = `USB reset failed: ${result.error}`;
+        resetNote.style.color = 'rgb(var(--err))';
+      } else {
+        resetNote.textContent = `Reset the ${label}'s USB connection at ${new Date().toLocaleTimeString()}.`;
+      }
+    } catch (e) {
+      resetNote.textContent = String(e.message || e);
+      resetNote.style.color = 'rgb(var(--err))';
+    }
+    resetButtons.forEach(x => { x.disabled = false; });
+  };
+  resetButtons.push(b);
+  document.getElementById('reset-buttons').appendChild(b);
+}
 
 // runPluginScript loads CoolerControl's styles before running the page (see cc-plugins).
 if (typeof runPluginScript === 'function') runPluginScript(reload);

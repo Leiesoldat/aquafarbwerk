@@ -21,12 +21,15 @@
 #include <QLabel>
 #include <QLinearGradient>
 #include <QLocalSocket>
+#include <QMenu>
+#include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QTime>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -157,8 +160,24 @@ public:
         reload->setToolTip(QStringLiteral("Read the settings from the plugin again (changes not applied yet are dropped)"));
         status_ = new QLabel;
         status_->setWordWrap(true);
+        // USB reset (like `usbreset`), for a device that stops responding: red, so it reads as
+        // something to reach for when things are stuck, not an everyday setting.
+        resetUSB_ = new QToolButton;
+        resetUSB_->setText(QStringLiteral("\u21bb Reset USB\u2026"));
+        resetUSB_->setToolTip(QStringLiteral("Reset a device's USB connection when it stops responding "
+                                             "(the same as running usbreset)"));
+        resetUSB_->setPopupMode(QToolButton::InstantPopup);
+        resetUSB_->setMenu(new QMenu(resetUSB_));
+        resetUSB_->setStyleSheet(QStringLiteral(
+            "QToolButton { background: #b83a32; color: white; border: 1px solid #8e2a24; border-radius: 4px;"
+            " padding: 4px 10px; font-weight: 600; }"
+            "QToolButton:hover { background: #cc4339; }"
+            "QToolButton:disabled { background: #6b4a47; color: #d8c8c6; }"
+            "QToolButton::menu-indicator { image: none; }"));
         auto *bar = new QHBoxLayout;
         bar->addWidget(status_, 1);
+        bar->addWidget(resetUSB_);
+        bar->addSpacing(8);
         bar->addWidget(reload);
 
         auto *outer = new QVBoxLayout(this);
@@ -238,6 +257,7 @@ private:
             return;
         }
         settings_ = resp->value(QStringLiteral("settings")).toObject();
+        setDevices(resp->value(QStringLiteral("devices")).toArray());
         const QJsonObject readings = resp->value(QStringLiteral("readings")).toObject();
         setOutputs(resp->value(QStringLiteral("outputs")).toArray());
         const int bright = resp->value(QStringLiteral("d5_brightness_now")).toInt(-1);
@@ -247,6 +267,43 @@ private:
             p->setBrightnessNow(bright);
         }
         status(QStringLiteral("Loaded."));
+    }
+
+    // setDevices lists the devices in the Reset USB menu (the ones not connected greyed out).
+    void setDevices(const QJsonArray &devices)
+    {
+        QMenu *menu = resetUSB_->menu();
+        menu->clear();
+        for (const QJsonValue &dv : devices) {
+            const QJsonObject d = dv.toObject();
+            const QString key = d.value(QStringLiteral("key")).toString();
+            const QString label = d.value(QStringLiteral("label")).toString();
+            const bool connected = d.value(QStringLiteral("connected")).toBool();
+            QAction *a = menu->addAction(connected ? label : QStringLiteral("%1 (not connected)").arg(label));
+            a->setEnabled(connected);
+            connect(a, &QAction::triggered, this, [this, key, label] { resetDevice(key, label); });
+        }
+        resetUSB_->setEnabled(!menu->isEmpty());
+    }
+
+    void resetDevice(const QString &key, const QString &label)
+    {
+        const auto answer = QMessageBox::question(
+            this, QStringLiteral("Reset USB"),
+            QStringLiteral("Reset the %1's USB connection?\n\nUse this when it stops responding. It drops off USB for "
+                           "a moment and comes back; its lighting may flicker.")
+                .arg(label),
+            QMessageBox::Reset | QMessageBox::Cancel, QMessageBox::Cancel);
+        if (answer != QMessageBox::Reset)
+            return;
+        QString err;
+        status(QStringLiteral("Resetting the %1\u2026").arg(label));
+        if (!call(QJsonObject{{QStringLiteral("op"), QStringLiteral("usb_reset")}, {QStringLiteral("device"), key}}, &err)) {
+            status(QStringLiteral("USB reset failed: %1").arg(err), true);
+            return;
+        }
+        status(QStringLiteral("Reset the %1's USB connection at %2.")
+                   .arg(label, QTime::currentTime().toString(QStringLiteral("HH:mm:ss"))));
     }
 
     void refreshReadings()
@@ -267,6 +324,7 @@ private:
     {
         QJsonObject out = settings_;
         out.remove(QStringLiteral("open_window"));
+        out.remove(QStringLiteral("usb_reset"));
         QStringList bad;
         for (const LightingPanel *p : panels_)
             p->collect(out, bad);
@@ -290,6 +348,7 @@ private:
     QJsonObject settings_;
     QTimer *saveTimer_ = nullptr;
     QLabel *status_ = nullptr;
+    QToolButton *resetUSB_ = nullptr;
 };
 
 int main(int argc, char **argv)

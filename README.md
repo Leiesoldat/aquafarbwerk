@@ -272,8 +272,10 @@ see [`re/PROTOCOL.md`](re/PROTOCOL.md). Tests replay the captured writes byte fo
 - **Plugin log**: `journalctl -u cc-plugin-aquapx.service -b` (it logs every lighting
   request with its channel).
 - **A device answers "broken pipe" to everything**: its USB control interface has hung (seen
-  on the Farbwerk, which also stops taking software sensor values). Reset it with its USB ID
-  from the [device table](#aquapx), e.g. for the Farbwerk:
+  on the Farbwerk, which also stops taking software sensor values). Reset its USB connection
+  with the red **Reset USB** button in the settings window, or the **Device not responding?**
+  box on the plugin page. Or from a terminal with its USB ID from the
+  [device table](#aquapx), e.g. for the Farbwerk:
 
   ```
   sudo usbreset 0c70:f00a

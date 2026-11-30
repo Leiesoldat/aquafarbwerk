@@ -45,6 +45,24 @@ type Settings struct {
 	// window" button: the plugin then opens the Qt settings window in the desktop session and
 	// clears it. Only a fixed program is started; this field can't choose what runs.
 	OpenWindow int64 `json:"open_window,omitempty"`
+	// USBReset is set by the plugin page's "Reset USB" buttons: the plugin resets that device
+	// (a USBDevices key), records the outcome in USBResetResult and clears the request.
+	USBReset *USBResetRequest `json:"usb_reset,omitempty"`
+	// USBResetResult is the outcome of the last USB reset the page asked for.
+	USBResetResult *USBResetResult `json:"usb_reset_result,omitempty"`
+}
+
+// USBResetRequest asks for a USB reset of Device at At (ms since 1970).
+type USBResetRequest struct {
+	Device string `json:"device"`
+	At     int64  `json:"at"`
+}
+
+// USBResetResult is how a USB reset went (Error "" when it worked).
+type USBResetResult struct {
+	Device string `json:"device"`
+	At     int64  `json:"at"`
+	Error  string `json:"error,omitempty"`
 }
 
 // FarbwerkOutputOptions are a Farbwerk output's options besides mode, colours and range.

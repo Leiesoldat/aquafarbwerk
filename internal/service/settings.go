@@ -112,6 +112,7 @@ func (s *Server) RunSettings(stop <-chan struct{}, path string) {
 		targets:    s.rangeTargets,
 		openWindow: func() error { return launchWindow(owner) },
 		fwOptions:  s.farbwerkOptions,
+		usbReset:   s.resetUSB,
 		brightness: &brightnessTarget{
 			current:  s.cachedBrightness,
 			set:      s.setBrightness,
@@ -134,6 +135,8 @@ type settingsDeps struct {
 	fwOptions func() *optionsTarget
 	// brightness is the D5 Next's master brightness access (nil in tests that don't use it).
 	brightness *brightnessTarget
+	// usbReset resets a device (an aqua.USBDevices key); nil in tests that don't use it.
+	usbReset func(device string) error
 }
 
 // brightnessTarget sets the D5 Next's master brightness from the settings.
@@ -208,6 +211,13 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 				continue
 			}
 			cur, lastMod = st, fi.ModTime()
+			if r := cur.USBReset; r != nil && d.usbReset != nil {
+				handleUSBResetRequest(path, *r, d.usbReset)
+				cur.USBReset = nil
+				if fi, err := os.Stat(path); err == nil {
+					lastMod = fi.ModTime() // our own write isn't a change from the page
+				}
+			}
 			if cur.OpenWindow != 0 {
 				handleWindowRequest(path, cur.OpenWindow, d.openWindow)
 				cur.OpenWindow = 0
@@ -328,6 +338,30 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 }
 
 // handleWindowRequest opens the settings window for a fresh request and clears the request.
+// handleUSBResetRequest carries out the page's "Reset USB" request r (unless it's stale, like
+// a window request), records how it went and clears it.
+func handleUSBResetRequest(path string, r aqua.USBResetRequest, reset func(string) error) {
+	res := &aqua.USBResetResult{Device: r.Device, At: r.At}
+	if age := time.Since(time.UnixMilli(r.At)); age < windowRequestMaxAge && age > -windowRequestMaxAge {
+		if err := reset(r.Device); err != nil {
+			res.Error = err.Error()
+		}
+	} else {
+		log.Printf("usb reset: ignoring a request from %v ago", age.Round(time.Second))
+		res.Error = "the request was too old (saved while the plugin wasn't running?)"
+	}
+	err := aqua.UpdateSettings(path, func(st *aqua.Settings) error {
+		if st.USBReset != nil && st.USBReset.At == r.At {
+			st.USBReset = nil
+		}
+		st.USBResetResult = res
+		return nil
+	})
+	if err != nil {
+		log.Printf("usb reset: recording the result: %v", err)
+	}
+}
+
 func handleWindowRequest(path string, at int64, openWindow func() error) {
 	age := time.Since(time.UnixMilli(at))
 	if age < windowRequestMaxAge && age > -windowRequestMaxAge {

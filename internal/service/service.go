@@ -696,6 +696,21 @@ func (s *Server) lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 	return &dsv1.LightingResponse{}, nil
 }
 
+// resetUSB resets a device on the USB bus (the same as `usbreset`), for when it stops
+// answering. The plugin's open handles keep working afterwards.
+func (s *Server) resetUSB(device string) error {
+	if _, ok := aqua.USBDeviceByKey(device); !ok {
+		return fmt.Errorf("unknown device %q", device)
+	}
+	log.Printf("usb reset: %s", device)
+	if err := aqua.USBReset(device); err != nil {
+		log.Printf("usb reset: %v", err)
+		return err
+	}
+	log.Printf("usb reset: %s done", device)
+	return nil
+}
+
 // noteSensorSource records the source output's sensor mode follows (src "": not a sensor
 // mode, which leaves the last one: the range on the device still belongs to it).
 func (s *Server) noteSensorSource(out, src string) {
