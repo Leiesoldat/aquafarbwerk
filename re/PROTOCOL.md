@@ -468,3 +468,8 @@ smoothness 15, and Snow (+2 0x10) on.
 A capture of Stardust on the pump ring (27 writes, `internal/aqua/testdata/d5_stardust_params.txt`)
 shows Rain's fields at the same offsets, with defaults drop speed 25, 3 items, size 60,
 smoothness 15 and Snow off.
+
+aquasuite's colour picker keeps its own hue/saturation and shows a rounded hex: the pink it
+displayed as #EF93FF was written as hue 1240, saturation 107, where #EF93FF converts to hue 1242,
+saturation 108. A colour copied from aquasuite's hex field therefore lands within a couple of
+steps of what aquasuite wrote, which isn't visible.

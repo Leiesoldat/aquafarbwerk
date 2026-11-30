@@ -940,15 +940,17 @@ func TestD5SnowfallParams(t *testing.T) {
 	}
 }
 
-// Stardust's settings (capture of 2026-11-30, pump ring): Rain's layout. The colour aquasuite
-// wrote (hue 1240, saturation 107) has no exact RGB colour, so that slot may differ by one step.
+// Stardust's settings (capture of 2026-11-30, pump ring): Rain's layout. aquasuite's picker
+// showed the pink as #EF93FF but wrote hue 1240, saturation 107 (its picker keeps its own HSV and
+// shows a rounded hex); aquapx writes #EF93FF as hue 1242, saturation 108, so that slot may differ
+// by two hue steps and one saturation step.
 func TestD5StardustParams(t *testing.T) {
 	blocks := loadBlocks(t, "d5_stardust_params.txt")
 	def := EffectDefs["stardust"]
 	v := func(k string, n int) EffectParams { return EffectParams{Values: map[string]int{k: n}} }
 	sw := func(k string, on bool) EffectParams { return EffectParams{Switches: map[string]bool{k: on}} }
 	steps := map[int]EffectParams{
-		2: {Colours: map[string]string{"background": "#121212"}}, 3: {Colours: map[string]string{"colour": "#ee94ff"}},
+		2: {Colours: map[string]string{"background": "#121212"}}, 3: {Colours: map[string]string{"colour": "#ef93ff"}},
 	}
 	i := 4
 	for _, s := range []struct {
@@ -982,7 +984,7 @@ func TestD5StardustParams(t *testing.T) {
 		if !ok && i == 3 {
 			ok = true
 			for k := range got {
-				if d := int(got[k]) - int(blocks[i][k]); d < -1 || d > 1 {
+				if d := int(got[k]) - int(blocks[i][k]); d < -2 || d > 2 {
 					ok = false
 				}
 			}
