@@ -32,6 +32,10 @@ description and an animated LED row, and the tab's own LED row animates the chos
 your colour. The previews approximate the effects; the device runs the real ones. The sound
 and AMBIENTpx effects are listed greyed out: they need data aquasuite streams from Windows.
 
+For Rotating rainbow, the pump ring and RGBpx LED tabs also set the effect's speed (or speed
+by water temperature), brightness by water temperature, colour range and direction, like
+aquasuite. Other effects keep aquasuite's settings until theirs are decoded.
+
 Farbwerk tabs also set the controller source low-pass filter, refresh speed (1-20), optimised
 colours, and the fading effect's speed (1-20) and brightness curve (drag its six middle points);
 "Unknown" means a value aquasuite set that aquapx can't show, and it's kept unless you change

@@ -234,3 +234,54 @@ func TestD5EffectsLeaveBrightness(t *testing.T) {
 		}
 	}
 }
+
+// Rotating rainbow's settings (capture of 2026-11-30, pump ring): each of aquasuite's writes
+// is reproduced from the one before by d5ApplyParams. The steps: speed-by-source range from
+// 20 to 0 and 70 to 100, speed-by-source off, speed 0/20/40/60/81/80/100/51/50, brightness-
+// by-source on (20-70), its range to 0-70 and 0-100, off, colour range
+// 80/59/60/40/20/0/100, reverse on and off.
+func TestD5RainbowParams(t *testing.T) {
+	f, err := os.Open("testdata/d5_rainbow_params.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var blocks [][]byte
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := sc.Text()
+		if strings.HasPrefix(line, "#") || line == "" {
+			continue
+		}
+		_, h, _ := strings.Cut(line, " ")
+		b, err := hex.DecodeString(h)
+		if err != nil || len(b) != d5BlockLen {
+			t.Fatalf("bad fixture line %q", line)
+		}
+		blocks = append(blocks, b)
+	}
+	ip := func(v int) *int { return &v }
+	rp := func(a, b int) *[2]int { return &[2]int{a, b} }
+	steps := []EffectParams{
+		{SpeedBy: rp(0, 70)}, {SpeedBy: rp(0, 100)}, {},
+		{Speed: ip(0)}, {Speed: ip(20)}, {Speed: ip(40)}, {Speed: ip(60)}, {Speed: ip(81)},
+		{Speed: ip(80)}, {Speed: ip(100)}, {Speed: ip(51)}, {Speed: ip(50)},
+		{BrightnessBy: rp(20, 70)}, {BrightnessBy: rp(0, 70)}, {BrightnessBy: rp(0, 100)}, {},
+		{ColourRange: ip(80)}, {ColourRange: ip(59)}, {ColourRange: ip(60)}, {ColourRange: ip(40)},
+		{ColourRange: ip(20)}, {ColourRange: ip(0)}, {ColourRange: ip(100)},
+		{Reverse: true}, {},
+	}
+	if len(blocks) != len(steps)+1 {
+		t.Fatalf("%d blocks for %d steps", len(blocks), len(steps))
+	}
+	for i, p := range steps {
+		got := append([]byte(nil), blocks[i]...)
+		d5ApplyParams(got, p, D5NextSources[0])
+		if string(got) != string(blocks[i+1]) {
+			t.Errorf("step %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
+		}
+	}
+	if d5EffectName(blocks[0][0]) != "rainbow" || !EffectHasParams("rainbow") {
+		t.Error("fixture isn't Rotating rainbow")
+	}
+}

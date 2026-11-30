@@ -5,13 +5,15 @@ package aqua
 // (testdata/datasource_writes.txt, re/PROTOCOL.md). All three effect blocks share one layout;
 // offsets below are relative to the block start (pump 663, RGBpx 243, LEAKSHIELD 577):
 //
-//	+1      control flags: 0x40 = brightness (Bar graph: rotation) follows the source,
-//	        0x80 = saturation follows the source
+//	+1      control flags: 0x40 = the first control follows the source (Single colour:
+//	        brightness; Bar graph: rotation; Rotating rainbow: speed), 0x80 = the second
+//	        (Single colour: saturation; Rotating rainbow: brightness)
 //	+3..4   data source ID, u16 BE (0xffff = none)
-//	+7..10  range from / to, u16 BE, in the source's own units (°C, rpm, ...)
-//	+13..16 second copy of the range (aquasuite always writes both)
+//	+7..10  the first control's range from / to, u16 BE, in the source's own units (°C, rpm)
+//	+13..16 the second control's range (a capture of Rotating rainbow, 2026-11-30, showed
+//	        the two are separate; aquapx writes the same range to both)
 //
-// aquasuite sets the source's default range whenever a source is chosen. These devices get
+// aquasuite sets the source's default range in both whenever a source is chosen. These devices get
 // no software sensor feed in any capture, so only their own sensors are offered.
 
 import (

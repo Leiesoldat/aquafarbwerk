@@ -288,8 +288,8 @@ see [`re/PROTOCOL.md`](re/PROTOCOL.md). Tests replay the captured writes byte fo
 
 ## Not supported yet
 
-- Effect speed/direction and the extra palette colours of multi-colour effects (they stay at
-  aquasuite's defaults).
+- Effect speed, colour range and direction for effects other than Rotating rainbow, and the
+  extra palette colours of multi-colour effects (they stay at aquasuite's defaults).
 - CPU/GPU temperature as an *on-device* source on the D5 Next and LEAKSHIELD: aquasuite sends
   them no software sensor values over USB. Use the Blend modes instead.
 - Farbwerk: the External controller source, Sound controlled and AMBIENTpx modes (`fw dump`

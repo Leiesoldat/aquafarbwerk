@@ -15,6 +15,48 @@ type OutputLighting struct {
 	// Off turns the output off (its "off" mode) while keeping Mode and Colors for when it's
 	// turned back on: the settings window's "Strips" switch.
 	Off bool `json:"off,omitempty"`
+	// Effect holds the effect's own settings, for modes EffectHasParams lists on the D5 Next
+	// outputs; nil leaves aquasuite's defaults.
+	Effect *EffectParams `json:"effect,omitempty"`
+}
+
+// EffectParams are an effect's settings in aquasuite besides its colours (decoded for Rotating
+// rainbow on the D5 Next pump ring; the RGBpx LED block has the same layout).
+type EffectParams struct {
+	Speed       *int `json:"speed,omitempty"`        // 0-100
+	ColourRange *int `json:"colour_range,omitempty"` // 0-100
+	Reverse     bool `json:"reverse,omitempty"`      // reverse direction
+	// SpeedBy / BrightnessBy: the speed / brightness follow the output's data source (the D5
+	// Next's water temperature) from 0 % at [0] to 100 % at [1], in its units (°C). nil: off.
+	SpeedBy      *[2]int `json:"speed_by,omitempty"`
+	BrightnessBy *[2]int `json:"brightness_by,omitempty"`
+}
+
+// effectParamModes are the effects whose EffectParams are decoded.
+var effectParamModes = map[string]bool{"rainbow": true}
+
+// EffectHasParams reports whether mode's EffectParams can be set.
+func EffectHasParams(mode string) bool { return effectParamModes[mode] }
+
+// Problem describes what is wrong with p ("" if nothing).
+func (p EffectParams) Problem() string {
+	for _, v := range []struct {
+		name string
+		v    *int
+	}{{"speed", p.Speed}, {"colour_range", p.ColourRange}} {
+		if v.v != nil && (*v.v < 0 || *v.v > 100) {
+			return fmt.Sprintf("%s %d (0-100)", v.name, *v.v)
+		}
+	}
+	for _, r := range []struct {
+		name string
+		r    *[2]int
+	}{{"speed_by", p.SpeedBy}, {"brightness_by", p.BrightnessBy}} {
+		if r.r != nil && (r.r[0] < 0 || r.r[1] > 65535 || r.r[1] <= r.r[0]) {
+			return fmt.Sprintf("%s range %v", r.name, *r.r)
+		}
+	}
+	return ""
 }
 
 // OutputInfo describes one lighting output for the settings page and window: its key in
@@ -44,6 +86,8 @@ type OutputMode struct {
 	Source string `json:"source,omitempty"`
 	// Desc is a one-line description for mode pickers (aquasuite's, for its effects).
 	Desc string `json:"desc,omitempty"`
+	// Params: the mode's EffectParams can be set (OutputLighting.Effect).
+	Params bool `json:"params,omitempty"`
 }
 
 // Outputs lists every lighting output aquapx drives.
@@ -59,6 +103,14 @@ func Outputs() []OutputInfo {
 	for n := 1; n <= 4; n++ {
 		outs = append(outs, OutputInfo{Key: "fw" + strconv.Itoa(n), Label: "Farbwerk RGB Output " + strconv.Itoa(n),
 			Modes: outputModes(FarbwerkLightingModes(), nil)})
+	}
+	// Effect settings are decoded for the D5 Next's effect blocks.
+	for k := range outs {
+		if outs[k].Key == "d5pump" || outs[k].Key == "d5rgbpx" {
+			for i := range outs[k].Modes {
+				outs[k].Modes[i].Params = EffectHasParams(outs[k].Modes[i].Name)
+			}
+		}
 	}
 	return outs
 }
@@ -161,6 +213,11 @@ func ValidateLighting(m map[string]OutputLighting) error {
 		for _, c := range l.Colors {
 			if _, err := ParseHexColour(c); err != nil {
 				bad = append(bad, key+": "+err.Error())
+			}
+		}
+		if l.Effect != nil {
+			if p := l.Effect.Problem(); p != "" {
+				bad = append(bad, key+": effect "+p)
 			}
 		}
 	}

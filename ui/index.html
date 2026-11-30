@@ -103,6 +103,13 @@
   .mcard.na { cursor: not-allowed; opacity: .5; }
   .mcard b { font-weight: 600; }
   .mcard .desc { color: rgb(var(--muted)); font-size: .85rem; grid-column: 1 / -1; }
+  /* Effect settings (speed, colour range, ...) under a lighting row. */
+  .fxrow { grid-column: 1 / -1; display: grid; grid-template-columns: max-content 1fr; gap: .35rem .75rem;
+           align-items: center; padding: .25rem 0 .25rem 11.5rem; font-size: .9rem; }
+  .fxrow .line { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+  .fxrow input[type=range] { width: 14rem; }
+  .fxrow input[type=number] { width: 4.5rem; }
+  .fxrow .muted { color: rgb(var(--muted)); }
 </style>
 </head>
 <body>
@@ -375,7 +382,23 @@ function renderLighting() {
     const enable = () => { mode.disabled = !check.checked; draw(); };
     check.addEventListener('change', () => { enable(); status('Unsaved changes'); });
     mode.addEventListener('change', () => { draw(); status('Unsaved changes'); });
-    row.collect = () => (check.checked ? { mode: mode.value, colors: colours.slice() } : null);
+    // Effect settings for modes that have them (Rotating rainbow on the D5 Next).
+    const fx = effectSettings(cur && cur.effect, () => status('Unsaved changes'));
+    const fitFx = () => {
+      const m = out.modes.find(x => x.name === mode.value);
+      fx.el.hidden = !(m && m.params);
+      fx.setEnabled(check.checked);
+    };
+    mode.addEventListener('change', fitFx);
+    check.addEventListener('change', fitFx);
+    row.collect = () => {
+      if (!check.checked) return null;
+      const l = { mode: mode.value, colors: colours.slice() };
+      const m = out.modes.find(x => x.name === mode.value);
+      if (m && m.params && fx.touched()) l.effect = fx.value();
+      return l;
+    };
+    row.badInputs = () => (check.checked && !fx.el.hidden && fx.touched() ? fx.badInputs() : []);
     enable();
 
     let modeCell = mode;
@@ -403,9 +426,101 @@ function renderLighting() {
       });
       modeCell.append(line, strip);
     }
-    row.append(name, own, modeCell, swatches);
+    row.append(name, own, modeCell, swatches, fx.el);
+    fitFx();
     box.appendChild(row);
   }
+}
+
+// effectSettings builds an effect's settings like aquasuite's (speed, or speed by the water
+// temperature; brightness by it; colour range; direction) from saved settings e. value() is
+// the "effect" to save; touched() is whether there's anything to save (loaded or edited), so
+// aquasuite's own settings are kept until changed here.
+function effectSettings(e, onEdit) {
+  e = e || {};
+  let touched = Object.keys(e).length > 0;
+  const el = document.createElement('div');
+  el.className = 'fxrow';
+  const inputs = [];
+  const edited = () => { touched = true; fit(); onEdit(); };
+  const slider = (v, def) => {
+    const r = document.createElement('input');
+    r.type = 'range'; r.min = '0'; r.max = '100'; r.step = '1';
+    r.value = String(Number.isInteger(v) ? v : def);
+    const out = document.createElement('span');
+    out.className = 'muted';
+    out.textContent = r.value;
+    r.addEventListener('input', () => { out.textContent = r.value; edited(); });
+    inputs.push(r);
+    const line = document.createElement('div');
+    line.className = 'line';
+    line.append(r, out);
+    return { r, line };
+  };
+  const bySource = (label, range) => {
+    const on = document.createElement('input');
+    on.type = 'checkbox'; on.className = 'pill';
+    on.checked = Array.isArray(range) && range.length === 2;
+    const lab = document.createElement('label');
+    lab.className = 'line';
+    lab.append(on, document.createTextNode(label));
+    const num = v => {
+      const n = document.createElement('input');
+      n.type = 'number'; n.min = '0'; n.max = '150'; n.step = '1'; n.value = String(v);
+      n.addEventListener('input', edited);
+      inputs.push(n);
+      return n;
+    };
+    const from = num(on.checked ? range[0] : 20), to = num(on.checked ? range[1] : 70);
+    const line = document.createElement('div');
+    line.className = 'line';
+    line.append(document.createTextNode('0 % at'), from, document.createTextNode('°C, 100 % at'), to, document.createTextNode('°C'));
+    on.addEventListener('change', edited);
+    inputs.push(on);
+    return { on, from, to, lab, line };
+  };
+  const speedBy = bySource('Control speed by data source (water temperature)', e.speed_by);
+  const speed = slider(e.speed, 50);
+  const brightBy = bySource('Control brightness by data source (water temperature)', e.brightness_by);
+  const range = slider(e.colour_range, 100);
+  const rev = document.createElement('input');
+  rev.type = 'checkbox'; rev.className = 'pill'; rev.checked = !!e.reverse;
+  rev.addEventListener('change', edited);
+  inputs.push(rev);
+  const revLab = document.createElement('label');
+  revLab.className = 'line';
+  revLab.append(rev, document.createTextNode('Reverse direction'));
+  const speedLabel = document.createElement('span');
+  speedLabel.textContent = 'Speed';
+  const blank = () => document.createElement('span');
+  el.append(blank(), speedBy.lab, blank(), speedBy.line, speedLabel, speed.line,
+            blank(), brightBy.lab, blank(), brightBy.line,
+            Object.assign(document.createElement('span'), { textContent: 'Colour range' }), range.line, blank(), revLab);
+  const fit = () => {
+    speedBy.line.hidden = !speedBy.on.checked;
+    speed.line.hidden = speedLabel.hidden = speedBy.on.checked;
+    brightBy.line.hidden = !brightBy.on.checked;
+  };
+  fit();
+  const pair = b => [Number(b.from.value), Number(b.to.value)];
+  return {
+    el,
+    touched: () => touched,
+    // badInputs: range inputs that won't save (100 % must be above 0 %, whole °C 0-150).
+    badInputs: () => [speedBy, brightBy].filter(b => b.on.checked).flatMap(b => {
+      const [f, t] = pair(b);
+      const okNum = v => Number.isInteger(v) && v >= 0 && v <= 150;
+      return okNum(f) && okNum(t) && t > f ? [] : [b.from, b.to];
+    }),
+    setEnabled: on => inputs.forEach(i => { i.disabled = !on; }),
+    value: () => {
+      const v = { speed: Number(speed.r.value), colour_range: Number(range.r.value) };
+      if (rev.checked) v.reverse = true;
+      if (speedBy.on.checked) v.speed_by = pair(speedBy);
+      if (brightBy.on.checked) v.brightness_by = pair(brightBy);
+      return v;
+    },
+  };
 }
 
 // ---- LED mode previews -------------------------------------------------------------------
@@ -810,6 +925,12 @@ function collect() {
   }
   let ok = true;
   document.querySelectorAll('input').forEach(el => el.classList.remove('bad'));
+  document.querySelectorAll('#lighting .lrow').forEach(row => {
+    for (const el of (row.badInputs ? row.badInputs() : [])) {
+      el.classList.add('bad');
+      ok = false;
+    }
+  });
   document.querySelectorAll('input[data-opt="filter"]').forEach(el => {
     const raw = el.value.trim();
     if (raw === '' || !out.farbwerk_options || !out.farbwerk_options[el.dataset.key]) return;

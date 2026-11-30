@@ -26,7 +26,10 @@ Aquacomputer RGB yet — this is new.**
 | **237** (0x0ed) | master **brightness** | 0x00=off … 0xff=full |
 | **239** (0x0ef) | on/off flag | 0x02 seen in "Off" capture |
 | **663** (0x297) | **effect selector** | start of the 67-byte effect block [663:730), same layout and values as the LEAKSHIELD block at 577 (see below); 23 effects decoded 2026-11-27, table in `internal/aqua/d5next_effects.go` |
-| 674–689 | effect params | speed / direction / etc. (per-mode) |
+| 664 (+1) | control by data source | 0x40: first control (+7..10 range), 0x80: second (+13..16 range); see below |
+| 665 (+2) | direction flags | 0x02 = reverse direction (Rotating rainbow) |
+| 682–683 (+19..20) | effect speed | u16 BE, 0–100 (Rotating rainbow; aquasuite default 50) |
+| 684–685 (+21..22) | colour range | u16 BE, 0–100 (Rotating rainbow; default 100) |
 | **706–707** (0x2c2) | **hue** (uint16 BE) | scale ≈ 1536/360°: red=0x0000, green=0x01ff(≈120°), blue=0x03ff(≈240°) |
 | **708** (0x2c4) | **saturation** | 0xff=full colour, 0x00=white |
 | **709** (0x2c5) | **value** (brightness of this colour) | 0xff=full |
@@ -52,7 +55,7 @@ colour by writing the record and leaves 237 to the brightness channel.
 ## Open items
 - Per-LED direct addressing (64 LEDs): these effect captures store a single HSV, not a per-LED
   array — direct/AMBIENTpx likely uses the vendor IF0 (EP 0x02). Out of scope.
-- Effect param semantics at 674–689 (speed/direction) for animated modes.
+- Effect settings for animated modes other than Rotating rainbow (see "D5 Next effect settings" below).
 
 ## Toolkit
 - `decode.py` — pcapng + USBPcap parser, extracts host→device payloads.
@@ -245,3 +248,23 @@ speed and optimised colours, not the fading options.
 - Software sensors: output report `0x04`, 15 bytes, once a second:
   `04 [t1..t4] [s1..s4 u16 BE] [CRC-16/USB over 1..12]`, t = 0x06 set / 0x00 unset,
   s = °C × 100, 0x7fff = unset.
+
+## D5 Next effect settings (decoded 2026-11-30)
+
+An aquasuite capture of Rotating rainbow's settings on the pump ring (26 writes, every CRC
+valid, only the effect block [663:730) changing; `internal/aqua/testdata/d5_rainbow_params.txt`):
+
+| Block offset | Field |
+|---|---|
+| +1 | 0x40 = control speed by data source, 0x80 = control brightness by data source |
+| +2 | 0x02 = reverse direction |
+| +3..4 | data source (0x0000 = water temperature) |
+| +7..10 | speed-by-source range: from / to, u16 BE, °C (0 % / 100 % speed) |
+| +13..16 | brightness-by-source range, same format |
+| +19..20 | speed, u16 BE 0–100 (shown in aquasuite only while not by data source) |
+| +21..22 | colour range, u16 BE 0–100 |
+
+The capture showed the two ranges are separate: each belongs to one of the two switches. For
+Single colour the switches are brightness and saturation, for Bar graph the first is rotation.
+aquasuite's "Attenuation" (collapsed in the capture) wasn't changed. The RGBpx LED's block has
+the same layout; its settings are untested.

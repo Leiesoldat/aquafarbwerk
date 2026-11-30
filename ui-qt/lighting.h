@@ -14,6 +14,7 @@
 
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QFontMetrics>
 #include <QFrame>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -41,6 +42,7 @@ struct ModeInfo {
     QString kind;   // "blend", "sensor", "temp" or "" (no range)
     QString source; // the reading it follows (a readings key)
     QString desc;   // one-line description for the mode picker
+    bool params = false; // its effect settings (speed, colour range, ...) can be set
 };
 
 // A range for one kind of mode, as shown and as loaded.
@@ -48,6 +50,14 @@ struct RangeState {
     double from = 0, to = 0;
     QJsonArray original; // as loaded ([] if not set)
     bool useDefault = false; // Blend: the sensor's default range
+};
+
+// A "Control ... by data source" setting: its switch, range and bar.
+struct BySource {
+    ToggleSwitch *on = nullptr;
+    QSpinBox *from = nullptr, *to = nullptr;
+    RangeBar *bar = nullptr;
+    QWidget *row = nullptr;
 };
 
 class LightingPanel : public QWidget
@@ -178,7 +188,7 @@ public:
         else
             right->addWidget(source_);
         right->addWidget(rangeBox_);
-        if (aq_)
+        if (aq_ || key == QLatin1String("d5pump"))
             buildEffectControls(right);
         if (fw_) {
             optimised_ = new ToggleSwitch(QStringLiteral("Optimised colours for Aqua Computer LED strip"));
@@ -399,6 +409,7 @@ public:
                 }
                 n_ = int(cs.size());
             }
+            setEffect(l.value(QStringLiteral("effect")).toObject());
             if (stripsOn_) {
                 const QSignalBlocker b3(stripsOn_);
                 stripsOn_->setChecked(!l.value(QStringLiteral("off")).toBool());
@@ -462,6 +473,7 @@ public:
         refreshSource();
         updateUnit(); // only the unit: re-setting the values would clobber typing
         updateRangeBar();
+        fitEffect();
     }
 
     // collect writes this output's settings into out; problems go into bad.
@@ -475,6 +487,13 @@ public:
             QJsonObject l{{QStringLiteral("mode"), mode_->currentData().toString()}, {QStringLiteral("colors"), cs}};
             if (stripsOn_ && !stripsOn_->isChecked())
                 l.insert(QStringLiteral("off"), true);
+            const ModeInfo *cm = currentMode();
+            if (effectBox_ && hasEffect_ && cm && cm->params) {
+                for (const BySource *by : {&speedBy_, &brightBy_})
+                    if (by->on->isChecked() && by->to->value() <= by->from->value())
+                        bad << QStringLiteral("%1: the data source range's 100 % must be above its 0 %").arg(title());
+                l.insert(QStringLiteral("effect"), effectJson());
+            }
             lighting.insert(key_, l);
         } else {
             lighting.remove(key_);
@@ -649,35 +668,145 @@ private:
     }
 
     // Speed, colour range and direction: shown like aquasuite's, but not decoded yet.
+    // buildEffectControls adds the effect's own settings, like aquasuite's: speed (or speed by
+    // data source), brightness by data source, colour range and direction. They're decoded
+    // for some effects only (ModeInfo::params); for the others a note says so.
     void buildEffectControls(QVBoxLayout *right)
     {
-        auto *grid = new QGridLayout;
+        effectBox_ = new QWidget;
+        auto *grid = new QGridLayout(effectBox_);
+        grid->setContentsMargins(0, 4, 0, 0);
         speed_ = new QSlider(Qt::Horizontal);
         colourRange_ = new QSlider(Qt::Horizontal);
+        speedValue_ = new QLabel;
+        rangeValue_ = new QLabel;
         for (QSlider *sl : {speed_, colourRange_}) {
             sl->setRange(0, 100);
             sl->setTickPosition(QSlider::TicksBelow);
             sl->setTickInterval(5);
-            sl->setEnabled(false);
         }
-        speed_->setValue(50);
-        colourRange_->setValue(100);
+        for (QLabel *l : {speedValue_, rangeValue_})
+            l->setMinimumWidth(QFontMetrics(l->font()).horizontalAdvance(QStringLiteral("100")) + 4);
         reverse_ = new ToggleSwitch(QStringLiteral("Reverse direction"));
-        reverse_->setEnabled(false);
-        grid->addWidget(new QLabel(QStringLiteral("Speed")), 0, 0);
-        grid->addWidget(speed_, 0, 1);
-        grid->addWidget(new QLabel(QStringLiteral("Colour range")), 1, 0);
-        grid->addWidget(colourRange_, 1, 1);
-        grid->addWidget(reverse_, 2, 0, 1, 2);
-        auto *box = new QWidget;
-        box->setLayout(grid);
-        box->setToolTip(QStringLiteral("Not decoded yet: the effect keeps aquasuite's speed, colour range and direction"));
-        right->addWidget(box);
-        auto *n = new QLabel(QStringLiteral("Speed, colour range and direction aren't decoded yet, so effects keep "
-                                            "aquasuite's settings."));
-        n->setWordWrap(true);
-        n->setForegroundRole(QPalette::PlaceholderText);
-        right->addWidget(n);
+        // "Control ... by data source": a switch, the source's range (0 % at From, 100 % at To)
+        // and the live reading on a bar.
+        auto bySource = [this](const QString &what, BySource &b) {
+            b.on = new ToggleSwitch(QStringLiteral("Control %1 by data source (water temperature)").arg(what));
+            b.from = new QSpinBox;
+            b.to = new QSpinBox;
+            for (QSpinBox *sb : {b.from, b.to}) {
+                sb->setRange(0, 150);
+                sb->setSuffix(QStringLiteral(" °C"));
+                sb->setKeyboardTracking(false);
+            }
+            b.bar = new RangeBar;
+            b.row = new QWidget;
+            auto *h = new QHBoxLayout(b.row);
+            h->setContentsMargins(24, 0, 0, 0);
+            h->addWidget(new QLabel(QStringLiteral("0 % at")));
+            h->addWidget(b.from);
+            h->addWidget(new QLabel(QStringLiteral("100 % at")));
+            h->addWidget(b.to);
+            h->addWidget(b.bar, 1);
+            connect(b.on, &QAbstractButton::toggled, this, [this] { effectEdited(); });
+            for (QSpinBox *sb : {b.from, b.to})
+                connect(sb, &QSpinBox::valueChanged, this, [this] { effectEdited(); });
+        };
+        bySource(QStringLiteral("speed"), speedBy_);
+        bySource(QStringLiteral("brightness"), brightBy_);
+        speedLabel_ = new QLabel(QStringLiteral("Speed"));
+        int r = 0;
+        grid->addWidget(speedBy_.on, r++, 0, 1, 3);
+        grid->addWidget(speedBy_.row, r++, 0, 1, 3);
+        grid->addWidget(speedLabel_, r, 0);
+        grid->addWidget(speed_, r, 1);
+        grid->addWidget(speedValue_, r++, 2);
+        grid->addWidget(brightBy_.on, r++, 0, 1, 3);
+        grid->addWidget(brightBy_.row, r++, 0, 1, 3);
+        grid->addWidget(new QLabel(QStringLiteral("Colour range")), r, 0);
+        grid->addWidget(colourRange_, r, 1);
+        grid->addWidget(rangeValue_, r++, 2);
+        grid->addWidget(reverse_, r++, 0, 1, 3);
+        grid->setColumnStretch(1, 1);
+        right->addWidget(effectBox_);
+        effectNote_ = new QLabel(QStringLiteral("This effect's speed, colour range and direction aren't decoded yet, "
+                                                "so it keeps aquasuite's settings (decoded so far: Rotating rainbow)."));
+        effectNote_->setWordWrap(true);
+        effectNote_->setForegroundRole(QPalette::PlaceholderText);
+        right->addWidget(effectNote_);
+        connect(speed_, &QSlider::valueChanged, this, [this] { effectEdited(); });
+        connect(colourRange_, &QSlider::valueChanged, this, [this] { effectEdited(); });
+        connect(reverse_, &QAbstractButton::toggled, this, [this] { effectEdited(); });
+        setEffect(QJsonObject());
+    }
+
+    // setEffect shows effect settings ("effect" of the output's lighting); missing ones show
+    // aquasuite's defaults.
+    void setEffect(const QJsonObject &e)
+    {
+        if (!effectBox_)
+            return;
+        const QSignalBlocker b1(speed_), b2(colourRange_), b3(reverse_), b4(speedBy_.on), b5(speedBy_.from),
+            b6(speedBy_.to), b7(brightBy_.on), b8(brightBy_.from), b9(brightBy_.to);
+        speed_->setValue(e.value(QStringLiteral("speed")).toInt(50));
+        colourRange_->setValue(e.value(QStringLiteral("colour_range")).toInt(100));
+        reverse_->setChecked(e.value(QStringLiteral("reverse")).toBool());
+        auto load = [&](const QString &k, BySource &b) {
+            const QJsonArray r = e.value(k).toArray();
+            b.on->setChecked(r.size() == 2);
+            b.from->setValue(r.size() == 2 ? r.at(0).toInt() : 20); // aquasuite's water temperature default
+            b.to->setValue(r.size() == 2 ? r.at(1).toInt() : 70);
+        };
+        load(QStringLiteral("speed_by"), speedBy_);
+        load(QStringLiteral("brightness_by"), brightBy_);
+        hasEffect_ = !e.isEmpty();
+        fitEffect();
+    }
+
+    // effectJson is the effect settings as shown, for "effect" in the output's lighting.
+    QJsonObject effectJson() const
+    {
+        QJsonObject e{{QStringLiteral("speed"), speed_->value()}, {QStringLiteral("colour_range"), colourRange_->value()}};
+        if (reverse_->isChecked())
+            e.insert(QStringLiteral("reverse"), true);
+        if (speedBy_.on->isChecked())
+            e.insert(QStringLiteral("speed_by"), QJsonArray{speedBy_.from->value(), speedBy_.to->value()});
+        if (brightBy_.on->isChecked())
+            e.insert(QStringLiteral("brightness_by"), QJsonArray{brightBy_.from->value(), brightBy_.to->value()});
+        return e;
+    }
+
+    void effectEdited()
+    {
+        hasEffect_ = true;
+        fitEffect();
+        changed();
+    }
+
+    // fitEffect shows the effect settings for modes that have them (the note otherwise), the
+    // speed slider only while the speed doesn't follow the data source, and the readings.
+    void fitEffect()
+    {
+        if (!effectBox_)
+            return;
+        const ModeInfo *m = currentMode();
+        const bool params = m && m->params;
+        effectBox_->setVisible(params);
+        effectNote_->setVisible(m && m->kind.isEmpty() && !params && m->name != QLatin1String("off") &&
+                                m->name != QLatin1String("static") && m->name != QLatin1String("status"));
+        effectBox_->setEnabled(own_->isChecked());
+        for (QWidget *w : std::initializer_list<QWidget *>{speedLabel_, speed_, speedValue_})
+            w->setVisible(!speedBy_.on->isChecked());
+        speedBy_.row->setVisible(speedBy_.on->isChecked());
+        brightBy_.row->setVisible(brightBy_.on->isChecked());
+        speedValue_->setText(QString::number(speed_->value()));
+        rangeValue_->setText(QString::number(colourRange_->value()));
+        const QJsonObject w = readings_.value(QStringLiteral("water")).toObject();
+        const QJsonValue v = w.value(QStringLiteral("value"));
+        for (BySource *b : {&speedBy_, &brightBy_}) {
+            b->bar->setRange(b->from->value(), b->to->value());
+            b->bar->setReading(v.isDouble() ? std::optional<double>(v.toDouble()) : std::nullopt, QStringLiteral("°C"));
+        }
     }
 
     // The bar under the panel: Strips on/off and the D5 Next's brightness.
@@ -1067,6 +1196,7 @@ private:
         refreshSource();
         refreshAquasuite();
         updateStrip(modeStrip_);
+        fitEffect();
     }
 
     void refreshSource()
@@ -1122,6 +1252,10 @@ private:
     std::vector<ModeInfo> unavailable_; // aquasuite modes aquapx can't offer (shown greyed out)
     static constexpr int kStripLeds = 30;
     QSlider *speed_ = nullptr, *colourRange_ = nullptr, *brightSlider_ = nullptr;
+    QWidget *effectBox_ = nullptr;
+    QLabel *effectNote_ = nullptr, *speedLabel_ = nullptr, *speedValue_ = nullptr, *rangeValue_ = nullptr;
+    BySource speedBy_, brightBy_;
+    bool hasEffect_ = false; // effect settings were loaded or edited here (else aquasuite's are kept)
     ToggleSwitch *reverse_ = nullptr, *stripsOn_ = nullptr;
     QPushButton *brightReset_ = nullptr;
     bool brightOwned_ = false, loadingBright_ = false;

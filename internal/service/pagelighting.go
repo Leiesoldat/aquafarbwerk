@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -62,6 +63,17 @@ func (s *Server) applyPageLighting(key string, l aqua.OutputLighting) error {
 		}
 		st.Colors = append(st.Colors, &dsv1.RGB{R: uint32(rgb[0]), G: uint32(rgb[1]), B: uint32(rgb[2])})
 	}
-	_, err := s.lighting(context.Background(), &dsv1.LightingRequest{DeviceId: device, ChannelId: channel, Setting: st})
-	return err
+	if _, err := s.lighting(context.Background(), &dsv1.LightingRequest{DeviceId: device, ChannelId: channel, Setting: st}); err != nil {
+		return err
+	}
+	// The effect's own settings (speed, colour range, ...) go in a second write: CoolerControl's
+	// lighting request has no room for them, and selecting the effect resets them.
+	if l.Effect != nil && aqua.EffectHasParams(l.Mode) && (key == "d5pump" || key == "d5rgbpx") {
+		d := s.getDev()
+		if d == nil {
+			return fmt.Errorf("D5 Next not connected")
+		}
+		return d.SetEffectParams(key == "d5rgbpx", *l.Effect)
+	}
+	return nil
 }

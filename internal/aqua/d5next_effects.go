@@ -130,6 +130,74 @@ var (
 	}}
 )
 
+// Effect settings in the effect block (decoded 2026-11-30 from an aquasuite capture of Rotating
+// rainbow on the pump ring). +1 holds two "control by data source" switches, each with its
+// own range: 0x40 uses +7..10 (Rotating rainbow: speed; Single colour: brightness; Bar
+// graph: rotation) and 0x80 uses +13..16 (Rotating rainbow: brightness; Single colour:
+// saturation). The source is +3..4.
+const (
+	fxOffDir       = 2 // flags: fxReverse = reverse direction
+	fxReverse      = 0x02
+	fxOffSpeed     = 19 // effect speed, u16 BE, 0-100
+	fxOffRange     = 21 // colour range, u16 BE, 0-100
+	fxCtl1, fxCtl2 = 0x40, 0x80
+)
+
+// d5ApplyParams writes effect settings into an effect block; src is the data source the
+// "by data source" controls follow.
+func d5ApplyParams(blk []byte, p EffectParams, src DataSource) {
+	if p.Speed != nil {
+		put16(blk, fxOffSpeed, uint16(*p.Speed))
+	}
+	if p.ColourRange != nil {
+		put16(blk, fxOffRange, uint16(*p.ColourRange))
+	}
+	if p.Reverse {
+		blk[fxOffDir] |= fxReverse
+	} else {
+		blk[fxOffDir] &^= fxReverse
+	}
+	var flags byte
+	if r := p.SpeedBy; r != nil {
+		flags |= fxCtl1
+		put16(blk, dsOffFrom, uint16(r[0]))
+		put16(blk, dsOffTo, uint16(r[1]))
+	}
+	if r := p.BrightnessBy; r != nil {
+		flags |= fxCtl2
+		put16(blk, dsOffFrom2, uint16(r[0]))
+		put16(blk, dsOffTo2, uint16(r[1]))
+	}
+	if flags != 0 {
+		put16(blk, dsOffSource, src.ID)
+	}
+	blk[dsOffFlags] = flags
+}
+
+// SetEffectParams writes the current effect's settings on the pump ring (strip=false) or the
+// RGBpx LED output. The effect must be one EffectHasParams lists.
+func (d *D5Next) SetEffectParams(strip bool, p EffectParams) error {
+	if pr := p.Problem(); pr != "" {
+		return fmt.Errorf("bad effect settings: %s", pr)
+	}
+	ch := d5Pump
+	if strip {
+		ch = d5Strip
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	cfg, err := d.readConfig()
+	if err != nil {
+		return err
+	}
+	blk := cfg[ch.blockStart : ch.blockStart+d5BlockLen]
+	if name := d5EffectName(blk[0]); !EffectHasParams(name) {
+		return fmt.Errorf("the %s's effect (%q) has no settings aquapx can set", ch.name, name)
+	}
+	d5ApplyParams(blk, p, D5NextSources[0])
+	return d.writeConfig(cfg)
+}
+
 // d5ApplyEffect writes an effect into the pump ring's block (see d5ApplyEffectOn).
 func d5ApplyEffect(cfg []byte, name string, withColor bool, r, g, b byte) error {
 	return d5ApplyEffectOn(cfg, d5Pump, name, withColor, r, g, b)

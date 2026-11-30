@@ -28,3 +28,15 @@ func TestModeDescriptions(t *testing.T) {
 		}
 	}
 }
+
+// Rotating rainbow's settings are offered on the D5 Next outputs only.
+func TestModeParams(t *testing.T) {
+	for _, o := range Outputs() {
+		for _, m := range o.Modes {
+			want := m.Name == "rainbow" && (o.Key == "d5pump" || o.Key == "d5rgbpx")
+			if m.Params != want {
+				t.Errorf("%s %s: params %v", o.Key, m.Name, m.Params)
+			}
+		}
+	}
+}
