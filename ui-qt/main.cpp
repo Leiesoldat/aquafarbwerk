@@ -254,6 +254,9 @@ private:
                 for (const QJsonValue &cv : cl.value(QStringLiteral("default")).toArray())
                     fx.listDefault << cv.toString();
                 fx.dataSource = e.value(QStringLiteral("datasource")).toBool();
+                const QJsonObject needs = e.value(QStringLiteral("needs")).toObject();
+                for (auto it = needs.begin(); it != needs.end(); ++it)
+                    fx.needs.insert(it.key(), it.value().toString());
                 fx.reverse = e.value(QStringLiteral("reverse")).toBool();
                 const QJsonArray ctl = e.value(QStringLiteral("controls")).toArray();
                 for (int i = 0; i < 2 && i < ctl.size(); i++)

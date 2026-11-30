@@ -16,6 +16,7 @@
 #include <array>
 
 #include <QColorDialog>
+#include <QMap>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFontMetrics>
@@ -66,6 +67,7 @@ struct FxDef {
     bool dataSource = false;
     bool reverse = false; // its reverse direction is decoded
     QString controls[2];  // what the two "control ... by data source" switches control
+    QMap<QString, QString> needs; // colour / slider key -> the switch that shows it
 };
 
 struct ModeInfo {
@@ -972,9 +974,10 @@ private:
                 paint();
                 effectEdited();
             });
-            grid->addWidget(new QLabel(c.label), r, 0);
+            auto *cl = new QLabel(c.label);
+            grid->addWidget(cl, r, 0);
             grid->addWidget(b, r++, 1, Qt::AlignLeft);
-        }
+            fxRows_[c.key] = {cl, b}; // hidden while the switch it needs is off
         for (const FxSetting &st : m->fx.settings) {
             auto *sl = new QSlider(Qt::Horizontal);
             sl->setRange(st.min, st.max);
@@ -1215,8 +1218,15 @@ private:
         for (const auto &[key, row] : fxRows_) {
             const bool taken = ds && ((m->fx.controls[0] == key && speedBy_.on->isChecked()) ||
                                       (ds2 && m->fx.controls[1] == key && brightBy_.on->isChecked()));
+            // ... and one that needs a switch (Bar graph's peak colour and hold time) while it's off.
+            const QString need = m ? m->fx.needs.value(key) : QString();
+            bool needOn = true;
+            if (!need.isEmpty())
+                for (const FxSwitch &sw : m->fx.switches)
+                    if (sw.key == need)
+                        needOn = fxSwitches_.contains(need) ? fxSwitches_.value(need).toBool() : sw.def;
             for (QWidget *w : row)
-                w->setVisible(!taken);
+                w->setVisible(!taken && needOn);
         }
         speedBy_.row->setVisible(ds && speedBy_.on->isChecked());
         brightBy_.row->setVisible(ds2 && brightBy_.on->isChecked());

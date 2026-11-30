@@ -210,6 +210,10 @@ type EffectDef struct {
 	// written whether or not a control is on; choosing another one resets the controls' ranges
 	// to its default, as aquasuite does.
 	SourceDriven bool `json:"source_driven,omitempty"`
+	// Needs: colours or sliders (by key) that aquasuite shows only while a switch (by key) is
+	// on, as Bar graph's peak colour and hold time under Show peak value. The UIs hide them
+	// otherwise; they're still written.
+	Needs map[string]string `json:"needs,omitempty"`
 	// Controls are what the two "control ... by data source" switches control, as aquasuite
 	// words them ("speed", "brightness", "saturation", "intensity"); the first uses +1 0x40 and
 	// the range at +7..10, the second 0x80 and +13..16. An empty second one means the effect
@@ -449,9 +453,9 @@ var EffectDefs = map[string]EffectDef{
 	// from slot 2 (2-4) with the number of limits at +25 and the limits at +27.., on a bar from
 	// +19 to +21; Rotation (+23, 0-100), with "control rotation by data source" its one control
 	// (+1 0x40). +2: 0x04 Show bar, 0x02 Show ranges (both on by default), 0x01 Fade ranges, 0x20
-	// Show peak value, 0x10 Reverse rotation, 0x08 reverse direction (0x01 and 0x08 could be
-	// swapped: the capture doesn't tell). +33 (0-100) and +2 0x80 changed too but aren't
-	// identified yet, so they're left alone.
+	// Show peak value (which shows the peak colour and Peak hold time, +33, 0-100), 0x10 Reverse
+	// rotation, 0x08 reverse direction (0x01 and 0x08 could be swapped: the capture doesn't
+	// tell). +2 0x80 changed too but isn't identified yet, so it's left alone.
 	"bargraph": {
 		Colours: []EffectColour{
 			{"background", "Background", 0, "#050505"},
@@ -463,7 +467,9 @@ var EffectDefs = map[string]EffectDef{
 			DefaultRange: [2]int{0, 100}},
 		Settings: []EffectSetting{
 			{"rotation", "Rotation", 23, 0, 100, 0},
+			{"peak_hold", "Peak hold time", 33, 0, 100, 0},
 		},
+		Needs: map[string]string{"peak": "show_peak", "peak_hold": "show_peak"},
 		Switches: []EffectSwitch{
 			{"show_bar", "Show bar", 0x04, true},
 			{"show_ranges", "Show ranges", 0x02, true},

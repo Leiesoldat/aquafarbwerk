@@ -1094,7 +1094,7 @@ func TestD5ColourSwitchBarEnds(t *testing.T) {
 }
 
 // Bar graph's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
-// before; writes 26-29 (+33 and +2 0x80, not identified) are skipped.
+// before; writes 28-29 (+2 0x80, not identified) are skipped.
 func TestD5BarGraphParams(t *testing.T) {
 	blocks := loadBlocks(t, "d5_bargraph_params.txt")
 	def := EffectDefs["bargraph"]
@@ -1122,6 +1122,7 @@ func TestD5BarGraphParams(t *testing.T) {
 		22: sw("show_ranges", false), 23: sw("show_ranges", true),
 		24: sw("show_peak", true),
 		25: {Colours: map[string]string{"peak": "#d2d2d2"}},
+		26: {Values: map[string]int{"peak_hold": 100}}, 27: {Values: map[string]int{"peak_hold": 0}},
 		30: {Control1By: &[2]int{20, 70}}, 31: {Control1By: &[2]int{10, 70}}, 32: {Control1By: &[2]int{10, 50}}, 33: {},
 		34: sw("reverse_rotation", true), 35: sw("reverse_rotation", false),
 		36: {Values: map[string]int{"rotation": 100}}, 37: {Values: map[string]int{"rotation": 0}},
@@ -1133,7 +1134,7 @@ func TestD5BarGraphParams(t *testing.T) {
 	for i := 1; i < len(blocks); i++ {
 		p, ok := steps[i]
 		if !ok {
-			continue // +33 and +2 0x80, not identified
+			continue // +2 0x80, not identified
 		}
 		if pr := p.ProblemFor("bargraph"); pr != "" {
 			t.Fatalf("write %d: %s", i, pr)

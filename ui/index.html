@@ -651,7 +651,9 @@ function effectSettings(e, onEdit, sources) {
       pick.value = cols[c.key] || c.default;
       pick.addEventListener('input', () => { cols[c.key] = pick.value; edited(); });
       inputs.push(pick);
-      dyn.append(text(c.label), pick);
+      const label = text(c.label);
+      dyn.append(label, pick);
+      rows[c.key] = [label, pick]; // hidden while the switch it needs is off
     }
     for (const st of d.settings || []) {
       const label = text(st.label);
@@ -696,7 +698,11 @@ function effectSettings(e, onEdit, sources) {
     const ctl = (d && d.controls) || [];
     for (const [key, els] of Object.entries(rows)) {
       const taken = ds && ((ctl[0] === key && speedBy.on.checked) || (ds2 && ctl[1] === key && brightBy.on.checked));
-      els.forEach(x => { x.hidden = taken; });
+      // ... and one that needs a switch (Bar graph's peak colour and hold time) while it's off.
+      const need = d && d.needs && d.needs[key];
+      const sw = need && (d.switches || []).find(w => w.key === need);
+      const needOn = !sw || (need in sws ? !!sws[need] : !!sw.default);
+      els.forEach(x => { x.hidden = taken || !needOn; });
     }
   };
   const pair = b => [Number(b.from.value), Number(b.to.value)];

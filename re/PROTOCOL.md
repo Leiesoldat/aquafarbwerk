@@ -509,13 +509,13 @@ range, here along a bar the source's value fills:
 | Block offset | Field | Default |
 |---|---|---|
 | +1 | 0x40: rotation by data source, range at +7..10 (its only data-source switch) | off |
-| +2 | 0x04 Show bar, 0x02 Show ranges, 0x01 Fade ranges, 0x20 Show peak value, 0x10 Reverse rotation, 0x08 reverse direction (0x01 / 0x08 may be swapped), 0x80 not identified | 0x06 |
+| +2 | 0x04 Show bar, 0x02 Show ranges, 0x01 Fade ranges, 0x20 Show peak value, 0x10 Reverse rotation, 0x08 reverse direction (0x01 / 0x08 may be swapped), 0x80 not identified (not among the settings aquasuite shows) | 0x06 |
 | +3..4 | data source (always used; choosing another resets the ranges at +7..16 to its default) | water |
 | +19..20 / +21..22 | the bar's start / end, in the source's units | 0 / 100 |
 | +23..24 | rotation, 0–100 | 0 |
 | +25..26 | number of limits, 1–3 | 1 |
 | +27.. | the limits, ascending | 50 |
-| +33..34 | not identified (0, moved to 100 and back) | 0 |
+| +33..34 | peak hold time, 0–100 (shown under Show peak value) | 0 |
 | +43..46 | background (slot 0) | #050505 |
 | +47..50 | peak colour (slot 1) | white |
 | +51.. | the range colours from slot 2 (2–4) | red, yellow (hue 255) |
