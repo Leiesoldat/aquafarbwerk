@@ -269,6 +269,7 @@ waiting for hardware testing.
   - Rotating rainbow's speed, colour range and direction
   - Rotating rainbow's speed and brightness following the water temperature
   - Attenuation (smoothing of rising and falling sensor values) for modes that follow a sensor
+  - sensor modes following Flow, Pump Speed / Power and Fan Speed / Power, not just Water Temp
 - **Farbwerk**:
   - Colour Preset and Rotating Colour Change Within Sector modes
   - refresh speed (1–20), controller source low-pass filter and optimised colours
@@ -282,7 +283,6 @@ waiting for hardware testing.
 **D5 Next**
 - Speed, colour range and direction for effects other than Rotating rainbow; the extra palette
   colours of multi-colour effects. They stay at aquasuite's settings.
-- Data sources besides the water temperature: flow, fan rpm / %, pump rpm / %.
 - Software sensors as data sources, fed by the plugin from sensors you choose (CPU or GPU
   temperature, a cooling delta, ...). Until then, use the Blend modes.
 - An on/off switch for the RGBpx LED strips (aquapx sets them to black instead).
