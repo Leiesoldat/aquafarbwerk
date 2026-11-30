@@ -208,6 +208,18 @@ var EffectDefs = map[string]EffectDef{
 		DataSource: true,
 		Controls:   [2]string{"brightness", "saturation"},
 	},
+	// Breathing: from a screenshot of its settings, whose slider positions match the
+	// captured block's slots (60, 80, 5, 20); not captured itself, so the minimum (1 here,
+	// as Swiping rainbow's) and its data-source controls are unconfirmed. Its colour is the
+	// mode's.
+	"breathing": {
+		Settings: []EffectSetting{
+			{"speed", "Speed", 19, 1, 100, 60},
+			{"intensity", "Intensity", 21, 1, 100, 80},
+			{"delay_max", "Delay max. brightness", 23, 1, 100, 5},
+			{"delay_min", "Delay min. brightness", 25, 1, 100, 20},
+		},
+	},
 	"swipingrainbow": {
 		Colours: []EffectColour{
 			{"point", "Point colour", 0, "#ffffff"},

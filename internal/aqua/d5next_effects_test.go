@@ -458,3 +458,20 @@ func TestD5StaticControls(t *testing.T) {
 		t.Error("Single colour's controls")
 	}
 }
+
+// Every decoded effect's defaults are what aquasuite's captured block for it holds.
+func TestEffectDefDefaults(t *testing.T) {
+	for name, def := range EffectDefs {
+		h, ok := d5EffectBlock(name)
+		if !ok {
+			t.Errorf("%s: no captured block", name)
+			continue
+		}
+		b, _ := hex.DecodeString(h)
+		for _, st := range def.Settings {
+			if v := int(get16(b, st.Off)); v != st.Default {
+				t.Errorf("%s %s: default %d, block has %d", name, st.Key, st.Default, v)
+			}
+		}
+	}
+}

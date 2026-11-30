@@ -311,3 +311,7 @@ Single colour has the same two data-source switches (aquasuite: "Control brightn
 source" and "Control saturation by data source", independent, each with its own range) and
 Attenuation, and no sliders. aquapx's sensor modes ("Water Temp: Brightness", ...) set one
 switch each; the effect settings can set both.
+
+Breathing (from a screenshot, not a capture): Speed, Intensity, Delay max. brightness and Delay
+min. brightness are the u16 slots at +19, +21, +23 and +25; the screenshot's slider positions
+match the captured block's values there (60, 80, 5, 20).

@@ -34,7 +34,7 @@ func TestModeParams(t *testing.T) {
 	for _, o := range Outputs() {
 		for _, m := range o.Modes {
 			d5 := o.Key == "d5pump" || o.Key == "d5rgbpx"
-			want := (m.Name == "rainbow" || m.Name == "swipingrainbow" || m.Name == "static") && d5
+			want := (m.Name == "rainbow" || m.Name == "swipingrainbow" || m.Name == "static" || m.Name == "breathing") && d5
 			if m.Params != want || (m.Effect != nil) != want {
 				t.Errorf("%s %s: params %v", o.Key, m.Name, m.Params)
 			}

@@ -793,8 +793,7 @@ private:
         grid->setColumnStretch(1, 1);
         right->addWidget(effectBox_);
         effectNote_ = new QLabel(QStringLiteral("This effect's settings (speed, colours, direction, ...) aren't decoded "
-                                                "yet, so it keeps aquasuite's (decoded so far: Rotating and Swiping "
-                                                "rainbow)."));
+                                                "yet, so it keeps aquasuite's."));
         effectNote_->setWordWrap(true);
         effectNote_->setForegroundRole(QPalette::PlaceholderText);
         right->addWidget(effectNote_);

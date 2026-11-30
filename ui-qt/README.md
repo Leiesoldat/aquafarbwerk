@@ -36,7 +36,8 @@ For Rotating rainbow and Swiping rainbow, the pump ring and RGBpx LED tabs also 
 effect's own settings, like aquasuite: Rotating rainbow's speed (or speed by a data source),
 brightness by a data source, colour range and direction; Swiping rainbow's point and strip
 colours, point speed, smoothness and size, colour change speed, colour range and direction;
-Single colour's brightness and saturation by a data source (both can be on at once). Modes that follow a sensor (Rotating rainbow, and the water temperature modes)
+Single colour's brightness and saturation by a data source (both can be on at once);
+Breathing's speed, intensity and the delays at maximum and minimum brightness. Modes that follow a sensor (Rotating rainbow, and the water temperature modes)
 also have aquasuite's Attenuation: how strongly rising and falling readings are smoothed. Other effects keep aquasuite's settings until theirs are decoded.
 
 Farbwerk tabs also set the controller source low-pass filter, refresh speed (1-20), optimised
