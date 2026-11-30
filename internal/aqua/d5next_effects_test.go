@@ -1153,7 +1153,11 @@ func TestD5BarGraphParams(t *testing.T) {
 		t.Error("default limits")
 	}
 	for _, s := range def.Switches {
-		if (b[fxOffDir]&s.Bit != 0) != s.Default {
+		off := fxOffDir
+		if o, ok := def.SwitchOff[s.Key]; ok {
+			off = o
+		}
+		if (b[off]&s.Bit != 0) != s.Default {
 			t.Errorf("%s default", s.Key)
 		}
 	}
@@ -1184,6 +1188,40 @@ func TestD5BarGraphSwitches(t *testing.T) {
 		if string(got) != string(blocks[i+1]) {
 			t.Errorf("write %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
 		}
+	}
+}
+
+// Bar graph's Blink per range (capture of 2026-11-30): a third limit added (four ranges), then
+// Blink on for ranges 1-4 in turn: +2 0x80, then +1 0x01 / 0x02 / 0x04. A data-source control
+// switched on and off afterwards must leave them alone.
+func TestD5BarGraphBlink(t *testing.T) {
+	blocks := loadBlocks(t, "d5_bargraph_blink.txt")
+	def := EffectDefs["bargraph"]
+	const r, y = "#ff0000", "#fffe00"
+	sw := func(k string) EffectParams { return EffectParams{Switches: map[string]bool{k: true}} }
+	steps := []EffectParams{
+		{ColourList: []string{r, y, y, y}, Limits: []int{50, 62, 75}, LimitRange: &[2]int{0, 100}},
+		sw("blink1"), sw("blink2"), sw("blink3"), sw("blink4"),
+	}
+	if len(blocks) != len(steps)+1 {
+		t.Fatalf("%d blocks", len(blocks))
+	}
+	for i, p := range steps {
+		if pr := p.ProblemFor("bargraph"); pr != "" {
+			t.Fatalf("write %d: %s", i+1, pr)
+		}
+		got := append([]byte(nil), blocks[i]...)
+		d5ApplyParams(got, def, p, D5NextSources[0])
+		if string(got) != string(blocks[i+1]) {
+			t.Errorf("write %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
+		}
+	}
+	last := blocks[len(blocks)-1]
+	got := append([]byte(nil), last...)
+	d5ApplyParams(got, def, EffectParams{Control1By: &[2]int{20, 70}}, D5NextSources[0])
+	d5ApplyParams(got, def, EffectParams{}, D5NextSources[0])
+	if got[dsOffFlags] != last[dsOffFlags] {
+		t.Errorf("control on/off changed the Blink bits: %02x, want %02x", got[dsOffFlags], last[dsOffFlags])
 	}
 }
 

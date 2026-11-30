@@ -214,6 +214,9 @@ type EffectDef struct {
 	// on, as Bar graph's peak colour and hold time under Show peak value. The UIs hide them
 	// otherwise; they're still written.
 	Needs map[string]string `json:"needs,omitempty"`
+	// SwitchOff: switches (by key) whose bit isn't at +2 but at this block offset (Bar graph's
+	// Blink for ranges 2-4, in +1 beside the data-source control bits).
+	SwitchOff map[string]int `json:"-"`
 	// Controls are what the two "control ... by data source" switches control, as aquasuite
 	// words them ("speed", "brightness", "saturation", "intensity"); the first uses +1 0x40 and
 	// the range at +7..10, the second 0x80 and +13..16. An empty second one means the effect
@@ -454,8 +457,8 @@ var EffectDefs = map[string]EffectDef{
 	// +19 to +21; Rotation (+23, 0-100), with "control rotation by data source" its one control
 	// (+1 0x40). +2: 0x04 Show bar, 0x02 Show ranges (both on by default), 0x01 Fade ranges, 0x20
 	// Show peak value (which shows the peak colour and Peak hold time, +33, 0-100), 0x10 Reverse
-	// rotation, 0x08 reverse direction, 0x80 the first range's Blink (each range has a Blink
-	// switch in aquasuite; where the others are stored isn't known yet).
+	// rotation, 0x08 reverse direction, 0x80 the first range's Blink; ranges 2-4's Blink are
+	// +1 0x01 / 0x02 / 0x04.
 	"bargraph": {
 		Colours: []EffectColour{
 			{"background", "Background", 0, "#050505"},
@@ -476,8 +479,12 @@ var EffectDefs = map[string]EffectDef{
 			{"fade_ranges", "Fade ranges", 0x01, false},
 			{"show_peak", "Show peak value", 0x20, false},
 			{"reverse_rotation", "Reverse rotation", 0x10, false},
-			{"blink1", "Blink (first range)", 0x80, false},
+			{"blink1", "Blink (range 1)", 0x80, false},
+			{"blink2", "Blink (range 2)", 0x01, false},
+			{"blink3", "Blink (range 3)", 0x02, false},
+			{"blink4", "Blink (range 4)", 0x04, false},
 		},
+		SwitchOff: map[string]int{"blink2": dsOffFlags, "blink3": dsOffFlags, "blink4": dsOffFlags},
 		ReverseBit:   0x08,
 		DataSource:   true,
 		SourceDriven: true,
@@ -557,10 +564,14 @@ func d5ApplyParams(blk []byte, def EffectDef, p EffectParams, src DataSource) {
 	}
 	for _, sw := range def.Switches {
 		if on, ok := p.Switches[sw.Key]; ok {
+			off := fxOffDir
+			if o, ok := def.SwitchOff[sw.Key]; ok {
+				off = o
+			}
 			if on {
-				blk[fxOffDir] |= sw.Bit
+				blk[off] |= sw.Bit
 			} else {
-				blk[fxOffDir] &^= sw.Bit
+				blk[off] &^= sw.Bit
 			}
 		}
 	}
@@ -590,7 +601,8 @@ func d5ApplyParams(blk []byte, def EffectDef, p EffectParams, src DataSource) {
 	if flags != 0 {
 		put16(blk, dsOffSource, src.ID)
 	}
-	blk[dsOffFlags] = flags
+	// Only the two control bits: Bar graph keeps its ranges' Blink switches in the rest of +1.
+	blk[dsOffFlags] = blk[dsOffFlags]&^(fxCtl1|fxCtl2) | flags
 }
 
 // SetEffectParams writes the settings of mode (just applied) on the pump ring (strip=false) or
