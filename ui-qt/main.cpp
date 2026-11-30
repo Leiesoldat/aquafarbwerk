@@ -254,6 +254,8 @@ private:
                 for (const QJsonValue &cv : cl.value(QStringLiteral("default")).toArray())
                     fx.listDefault << cv.toString();
                 fx.dataSource = e.value(QStringLiteral("datasource")).toBool();
+                for (const QJsonValue &v : e.value(QStringLiteral("range_switches")).toArray())
+                    fx.rangeSwitches << v.toString();
                 const QJsonObject needs = e.value(QStringLiteral("needs")).toObject();
                 for (auto it = needs.begin(); it != needs.end(); ++it)
                     fx.needs.insert(it.key(), it.value().toString());

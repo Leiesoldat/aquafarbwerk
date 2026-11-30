@@ -50,9 +50,9 @@ width, Colour change, Random colour, direction, Colour mode 2 and Circular, and 
 brightness by a data source; Wave's background, colour list, speed, smoothness, width, direction,
 Random colour and Circular, and speed and brightness by a data source; Flame's background, two colours and
 intensity, and intensity by a data source; Rain's, Snowfall's and Stardust's background and drop colour, drop speed, items, size and
-smoothness, direction, Random colour and Snow, and speed and brightness by a data source; Colour switch's colours and the limits between them
-on a bar with editable ends, in the data source's units (+ / − adds or removes a colour and its limit), Blink and Fade, and brightness by a data source; Bar graph's background, range
-colours and limits (the same way), Show bar, Show ranges, Fade ranges, Show peak value (with its colour
+smoothness, direction, Random colour and Snow, and speed and brightness by a data source; Colour switch's ranges laid out as aquasuite's: the bar's
+ends in the data source's units with + / − for ranges, and a row per range with its colour and limit, Blink and Fade, and brightness by a data source; Bar graph's background, ranges (the same way, each
+with its Blink), Show bar, Show ranges, Fade ranges, Show peak value (with its colour
 and hold time, shown while it's on), direction,
 Rotation and Reverse rotation, and rotation by a data source. Reverse direction is offered where its bit is decoded. Modes that follow a sensor (Rotating rainbow, and the water temperature modes)
 also have aquasuite's Attenuation: how strongly rising and falling readings are smoothed. Other effects keep aquasuite's settings until theirs are decoded.

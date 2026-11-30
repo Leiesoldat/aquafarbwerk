@@ -584,33 +584,40 @@ function effectSettings(e, onEdit, sources) {
     rows = {};
     if (!d) return;
     if (d.colour_list) {
-      // The colour list: a colour per entry, + to add one, − to drop the last.
       const cl = d.colour_list;
       const cur = () => (list || cl.default).slice(0, cl.max);
-      const line = document.createElement('div');
-      line.className = 'line';
-      cur().forEach((c, i) => {
-        const pick = document.createElement('input');
-        pick.type = 'color';
-        pick.value = c;
-        pick.addEventListener('input', () => { list = cur(); list[i] = pick.value; edited(); });
-        inputs.push(pick);
-        line.appendChild(pick);
-      });
-      const add = Object.assign(document.createElement('button'), { className: 'small', textContent: '+', title: 'Add a colour' });
-      const drop = Object.assign(document.createElement('button'), { className: 'small', textContent: '−', title: 'Remove the last colour' });
+      const add = Object.assign(document.createElement('button'), { className: 'small', textContent: '+' });
+      const drop = Object.assign(document.createElement('button'), { className: 'small', textContent: '−' });
       add.disabled = cur().length >= cl.max;
       drop.disabled = cur().length <= (cl.min || 1);
       add.onclick = () => { list = cur(); list.push(list[list.length - 1]); lims = limitsFor(d, list.length - 1); builtFor = null; edited(); };
       drop.onclick = () => { list = cur(); list.pop(); lims = limitsFor(d, list.length - 1); builtFor = null; edited(); };
       inputs.push(add, drop);
-      line.append(add, drop);
-      dyn.append(text(cl.label), line);
-      if (d.limits) {
-        // Colour switch: the data-source values between consecutive colours, ascending, on a
-        // bar whose ends are editable too, in the source's units: [from] → limits → [to] unit.
-        const lline = document.createElement('div');
-        lline.className = 'line';
+      const colourPick = (c, i) => {
+        const pick = document.createElement('input');
+        pick.type = 'color';
+        pick.value = c;
+        pick.addEventListener('input', () => { list = cur(); list[i] = pick.value; edited(); });
+        inputs.push(pick);
+        return pick;
+      };
+      if (!d.limits) {
+        // The colour list: a colour per entry, + to add one, − to drop the last.
+        add.title = 'Add a colour';
+        drop.title = 'Remove the last colour';
+        const line = document.createElement('div');
+        line.className = 'line';
+        cur().forEach((c, i) => line.appendChild(colourPick(c, i)));
+        line.append(add, drop);
+        dyn.append(text(cl.label), line);
+      } else {
+        // Colour switch / Bar graph, laid out as aquasuite does: the bar's ends (in the source's
+        // units) with + / − for ranges, then a row per range: its colour, the limit it runs up
+        // to (the last runs to the bar's end) and, for Bar graph, its Blink. Limits stay
+        // ascending and on the bar.
+        add.title = 'Add a range (a limit above the last one)';
+        drop.title = 'Remove the last range';
+        const unit = curSrc().unit || '';
         const num = (v, title, change) => {
           const n = document.createElement('input');
           n.type = 'number'; n.min = '0'; n.max = '10000'; n.step = '1'; n.value = String(v); n.title = title;
@@ -630,19 +637,42 @@ function effectSettings(e, onEdit, sources) {
           builtFor = null;
           edited();
         };
-        lline.append(num(lo, 'Bar start', x => ends(x, rangeFor(d)[1])), text('→'));
-        limitsFor(d, cur().length - 1).forEach((v, i) => {
-          lline.appendChild(num(v, `Between colours ${i + 1} and ${i + 2}`, x => {
-            const [a, b] = rangeFor(d);
-            lims = limitsFor(d, cur().length - 1);
-            lims[i] = Math.min(b, Math.max(a, x));
-            lims.sort((p, q) => p - q);
-            builtFor = null;
-            edited();
-          }));
+        const bar = document.createElement('div');
+        bar.className = 'line';
+        bar.append(num(lo, 'Bar start', x => ends(x, rangeFor(d)[1])), text('→'),
+          num(hi, 'Bar end', x => ends(rangeFor(d)[0], x)), text(unit), add, drop);
+        dyn.append(text('Bar'), bar);
+        const lim = limitsFor(d, cur().length - 1);
+        const rsw = d.range_switches || [];
+        cur().forEach((c, i) => {
+          const line = document.createElement('div');
+          line.className = 'line';
+          line.append(colourPick(c, i), text(' up to '));
+          if (i < lim.length) {
+            line.appendChild(num(lim[i], `Limit: where range ${i + 1} ends and ${i + 2} begins`, x => {
+              const [a, b] = rangeFor(d);
+              lims = limitsFor(d, cur().length - 1);
+              lims[i] = Math.min(b, Math.max(a, x));
+              lims.sort((p, q) => p - q);
+              builtFor = null;
+              edited();
+            }), text(unit ? ` ${unit}` : ''));
+          } else {
+            line.appendChild(text("the bar's end"));
+          }
+          const sw = rsw[i] && (d.switches || []).find(w => w.key === rsw[i]);
+          if (sw) {
+            const t = document.createElement('input');
+            t.type = 'checkbox'; t.className = 'pill';
+            t.checked = sw.key in sws ? !!sws[sw.key] : !!sw.default;
+            t.addEventListener('change', () => { sws[sw.key] = t.checked; edited(); });
+            inputs.push(t);
+            const lab = document.createElement('label');
+            lab.append(t, document.createTextNode(' Blink'));
+            line.appendChild(lab);
+          }
+          dyn.append(text(`Range ${i + 1}`), line);
         });
-        lline.append(text('→'), num(hi, 'Bar end', x => ends(rangeFor(d)[0], x)), text(curSrc().unit || ''));
-        dyn.append(text(d.limits.label), lline);
       }
     }
     for (const c of d.colours || []) {
@@ -662,6 +692,7 @@ function effectSettings(e, onEdit, sources) {
       rows[st.key] = [label, sl.line]; // hidden while a data-source switch takes it over
     }
     for (const sw of d.switches || []) {
+      if ((d.range_switches || []).includes(sw.key)) continue; // on its range's row
       const t = document.createElement('input');
       t.type = 'checkbox'; t.className = 'pill';
       t.checked = sw.key in sws ? !!sws[sw.key] : !!sw.default;

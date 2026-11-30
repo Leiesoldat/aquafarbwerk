@@ -63,6 +63,7 @@ struct FxDef {
     QStringList listDefault;
     QString limitsLabel;      // Colour switch's limits between the list's colours ("" if none)
     QList<int> limitsDefault;
+    QStringList rangeSwitches; // switch per range (Bar graph's Blink), shown on its range's row
     int rangeDefault[2] = {0, 100}; // the bar the limits lie on (its ends are editable)
     bool dataSource = false;
     bool reverse = false; // its reverse direction is decoded
@@ -819,6 +820,146 @@ private:
         setEffect(QJsonObject());
     }
 
+    // buildRanges lays out Colour switch's and Bar graph's ranges as aquasuite does: the bar's
+    // ends (in the source's units) with + / − to add or remove a range, then a row per range
+    // with its colour, the limit it runs up to (the last runs to the bar's end) and, for Bar
+    // graph, its Blink. Limits stay ascending (re-sorted when one is edited) and on the bar.
+    int buildRanges(const ModeInfo &m, QGridLayout *grid, int r)
+    {
+        const QStringList list = fxListColours(m);
+        const QList<int> lim = fxLimitValues(m, list.size() - 1);
+        const auto range = fxRange(m);
+        const SourceInfo *src = fxSource();
+        const QString unit = src ? src->unit : QString();
+
+        auto *bar = new QWidget;
+        auto *bh = new QHBoxLayout(bar);
+        bh->setContentsMargins(0, 0, 0, 0);
+        auto *lo = new QSpinBox, *hi = new QSpinBox;
+        lo->setRange(0, range[1] - 1);
+        lo->setValue(range[0]);
+        lo->setToolTip(QStringLiteral("Bar start"));
+        hi->setRange(range[0] + 1, 10000);
+        hi->setValue(range[1]);
+        hi->setToolTip(QStringLiteral("Bar end"));
+        auto ends = [this, lo, hi] {
+            const ModeInfo *cm = currentMode();
+            if (!cm || (lo->value() == fxRange(*cm)[0] && hi->value() == fxRange(*cm)[1]))
+                return;
+            QList<int> l = fxLimitValues(*cm, fxListColours(*cm).size() - 1);
+            fxRange_ = {lo->value(), hi->value()};
+            fxRangeSet_ = true;
+            for (int &v : l) // keep the limits on the bar
+                v = std::clamp(v, lo->value(), hi->value());
+            fxLimits_ = l;
+            fxBuiltFor_ = QStringLiteral("\n");
+            effectEdited();
+        };
+        connect(lo, &QSpinBox::editingFinished, this, ends);
+        connect(hi, &QSpinBox::editingFinished, this, ends);
+        auto *add = new QToolButton;
+        add->setText(QStringLiteral("+"));
+        add->setToolTip(QStringLiteral("Add a range (a limit above the last one)"));
+        add->setEnabled(list.size() < m.fx.listMax);
+        connect(add, &QToolButton::clicked, this, [this] {
+            const ModeInfo *cm = currentMode();
+            if (!cm)
+                return;
+            QStringList l = fxListColours(*cm);
+            l << l.last();
+            fxLimits_ = fxLimitValues(*cm, l.size() - 1);
+            setFxList(l);
+        });
+        auto *drop = new QToolButton;
+        drop->setText(QStringLiteral("−"));
+        drop->setToolTip(QStringLiteral("Remove the last range"));
+        drop->setEnabled(list.size() > m.fx.listMin);
+        connect(drop, &QToolButton::clicked, this, [this] {
+            const ModeInfo *cm = currentMode();
+            if (!cm)
+                return;
+            QStringList l = fxListColours(*cm);
+            l.removeLast();
+            fxLimits_ = fxLimitValues(*cm, l.size() - 1);
+            setFxList(l);
+        });
+        bh->addWidget(lo);
+        bh->addWidget(new QLabel(QStringLiteral("→")));
+        bh->addWidget(hi);
+        bh->addWidget(new QLabel(unit));
+        bh->addSpacing(12);
+        bh->addWidget(add);
+        bh->addWidget(drop);
+        bh->addStretch(1);
+        grid->addWidget(new QLabel(QStringLiteral("Bar")), r, 0);
+        grid->addWidget(bar, r++, 1, 1, 2);
+
+        for (int i = 0; i < list.size(); i++) {
+            auto *row = new QWidget;
+            auto *h = new QHBoxLayout(row);
+            h->setContentsMargins(0, 0, 0, 0);
+            auto *b = new QPushButton;
+            b->setFixedSize(56, 24);
+            b->setStyleSheet(QStringLiteral("QPushButton { background: %1; border: 1px solid palette(mid); border-radius: 4px; }")
+                                 .arg(list.at(i)));
+            connect(b, &QPushButton::clicked, this, [this, i] {
+                const ModeInfo *cm = currentMode();
+                if (!cm)
+                    return;
+                QStringList l = fxListColours(*cm);
+                const QColor c = QColorDialog::getColor(QColor(l.value(i)), this, QStringLiteral("Range %1").arg(i + 1));
+                if (!c.isValid())
+                    return;
+                l[i] = c.name(QColor::HexRgb);
+                setFxList(l);
+            });
+            h->addWidget(b);
+            h->addWidget(new QLabel(QStringLiteral("up to")));
+            if (i < lim.size()) {
+                auto *sp = new QSpinBox;
+                sp->setRange(range[0], range[1]);
+                sp->setValue(lim.at(i));
+                sp->setSuffix(unit.isEmpty() ? QString() : QStringLiteral(" ") + unit);
+                sp->setToolTip(QStringLiteral("Limit: where range %1 ends and %2 begins").arg(i + 1).arg(i + 2));
+                connect(sp, &QSpinBox::editingFinished, this, [this, i, sp] {
+                    const ModeInfo *cm = currentMode();
+                    if (!cm)
+                        return;
+                    QList<int> l = fxLimitValues(*cm, fxListColours(*cm).size() - 1);
+                    if (i >= l.size() || l.at(i) == sp->value())
+                        return;
+                    l[i] = sp->value();
+                    std::sort(l.begin(), l.end());
+                    fxLimits_ = l;
+                    fxBuiltFor_ = QStringLiteral("\n"); // show them sorted
+                    effectEdited();
+                });
+                h->addWidget(sp);
+            } else {
+                h->addWidget(new QLabel(QStringLiteral("the bar's end")));
+            }
+            if (i < m.fx.rangeSwitches.size()) {
+                const QString key = m.fx.rangeSwitches.at(i);
+                for (const FxSwitch &sw : m.fx.switches) {
+                    if (sw.key != key)
+                        continue;
+                    auto *t = new ToggleSwitch(QStringLiteral("Blink"));
+                    t->setChecked(fxSwitches_.contains(key) ? fxSwitches_.value(key).toBool() : sw.def);
+                    connect(t, &QAbstractButton::toggled, this, [this, key](bool on) {
+                        fxSwitches_.insert(key, on);
+                        effectEdited();
+                    });
+                    h->addSpacing(12);
+                    h->addWidget(t);
+                }
+            }
+            h->addStretch(1);
+            grid->addWidget(new QLabel(QStringLiteral("Range %1").arg(i + 1)), r, 0);
+            grid->addWidget(row, r++, 1, 1, 2);
+        }
+        return r;
+    }
+
     // buildFxSettings lays out the current effect's colours (a swatch button each) and sliders
     // (with their value), from fxValues_ / fxColours_ or the effect's defaults.
     void buildFxSettings()
@@ -840,7 +981,9 @@ private:
         if (!m || !m->params)
             return;
         int r = 0;
-        if (!m->fx.listLabel.isEmpty()) {
+        if (!m->fx.listLabel.isEmpty() && !m->fx.limitsLabel.isEmpty())
+            r = buildRanges(*m, grid, r);
+        else if (!m->fx.listLabel.isEmpty()) {
             // The colour list: a swatch per colour (click to change), + to add one, − to drop the last.
             auto *row = new QWidget;
             auto *h = new QHBoxLayout(row);
@@ -895,67 +1038,6 @@ private:
             h->addStretch(1);
             grid->addWidget(new QLabel(m->fx.listLabel), r, 0);
             grid->addWidget(row, r++, 1, 1, 2);
-            if (!m->fx.limitsLabel.isEmpty()) {
-                // Colour switch: the data-source values between consecutive colours, ascending
-                // (re-sorted when one is edited), on a bar whose ends are editable too, all in
-                // the source's units: [from] limit limit ... [to] unit.
-                auto *lrow = new QWidget;
-                auto *lh = new QHBoxLayout(lrow);
-                lh->setContentsMargins(0, 0, 0, 0);
-                const QList<int> lim = fxLimitValues(*m, list.size() - 1);
-                const auto range = fxRange(*m);
-                auto *lo = new QSpinBox, *hi = new QSpinBox;
-                lo->setRange(0, range[1] - 1);
-                lo->setValue(range[0]);
-                lo->setToolTip(QStringLiteral("Bar start"));
-                hi->setRange(range[0] + 1, 10000);
-                hi->setValue(range[1]);
-                hi->setToolTip(QStringLiteral("Bar end"));
-                auto ends = [this, lo, hi] {
-                    const ModeInfo *cm = currentMode();
-                    if (!cm || (lo->value() == fxRange(*cm)[0] && hi->value() == fxRange(*cm)[1]))
-                        return;
-                    QList<int> l = fxLimitValues(*cm, fxListColours(*cm).size() - 1);
-                    fxRange_ = {lo->value(), hi->value()};
-                    fxRangeSet_ = true;
-                    for (int &v : l) // keep the limits on the bar
-                        v = std::clamp(v, lo->value(), hi->value());
-                    fxLimits_ = l;
-                    fxBuiltFor_ = QStringLiteral("\n");
-                    effectEdited();
-                };
-                connect(lo, &QSpinBox::editingFinished, this, ends);
-                connect(hi, &QSpinBox::editingFinished, this, ends);
-                lh->addWidget(lo);
-                lh->addWidget(new QLabel(QStringLiteral("→")));
-                for (int i = 0; i < lim.size(); i++) {
-                    auto *sp = new QSpinBox;
-                    sp->setRange(range[0], range[1]);
-                    sp->setValue(lim.at(i));
-                    sp->setToolTip(QStringLiteral("Between colours %1 and %2").arg(i + 1).arg(i + 2));
-                    connect(sp, &QSpinBox::editingFinished, this, [this, i, sp] {
-                        const ModeInfo *cm = currentMode();
-                        if (!cm)
-                            return;
-                        QList<int> l = fxLimitValues(*cm, fxListColours(*cm).size() - 1);
-                        if (i >= l.size() || l.at(i) == sp->value())
-                            return;
-                        l[i] = sp->value();
-                        std::sort(l.begin(), l.end());
-                        fxLimits_ = l;
-                        fxBuiltFor_ = QStringLiteral("\n"); // show them sorted
-                        effectEdited();
-                    });
-                    lh->addWidget(sp);
-                }
-                lh->addWidget(new QLabel(QStringLiteral("→")));
-                lh->addWidget(hi);
-                const SourceInfo *src = fxSource();
-                lh->addWidget(new QLabel(src ? src->unit : QString()));
-                lh->addStretch(1);
-                grid->addWidget(new QLabel(m->fx.limitsLabel), r, 0);
-                grid->addWidget(lrow, r++, 1, 1, 2);
-            }
         }
         for (const FxColour &c : m->fx.colours) {
             auto *b = new QPushButton;
@@ -1000,6 +1082,8 @@ private:
             fxRows_[st.key] = {label, sl, value}; // hidden while a data-source switch takes it over
         }
         for (const FxSwitch &sw : m->fx.switches) {
+            if (m->fx.rangeSwitches.contains(sw.key))
+                continue; // on its range's row (buildRanges)
             auto *t = new ToggleSwitch(sw.label);
             t->setChecked(fxSwitches_.contains(sw.key) ? fxSwitches_.value(sw.key).toBool() : sw.def);
             const QString key = sw.key;

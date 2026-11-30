@@ -217,6 +217,9 @@ type EffectDef struct {
 	// SwitchOff: switches (by key) whose bit isn't at +2 but at this block offset (Bar graph's
 	// Blink for ranges 2-4, in +1 beside the data-source control bits).
 	SwitchOff map[string]int `json:"-"`
+	// RangeSwitches: a switch per range of the colour list (Bar graph's Blink), in range order;
+	// the UIs show each on its range's row rather than in the switch list.
+	RangeSwitches []string `json:"range_switches,omitempty"`
 	// Controls are what the two "control ... by data source" switches control, as aquasuite
 	// words them ("speed", "brightness", "saturation", "intensity"); the first uses +1 0x40 and
 	// the range at +7..10, the second 0x80 and +13..16. An empty second one means the effect
@@ -484,7 +487,8 @@ var EffectDefs = map[string]EffectDef{
 			{"blink3", "Blink (range 3)", 0x02, false},
 			{"blink4", "Blink (range 4)", 0x04, false},
 		},
-		SwitchOff: map[string]int{"blink2": dsOffFlags, "blink3": dsOffFlags, "blink4": dsOffFlags},
+		SwitchOff:     map[string]int{"blink2": dsOffFlags, "blink3": dsOffFlags, "blink4": dsOffFlags},
+		RangeSwitches: []string{"blink1", "blink2", "blink3", "blink4"},
 		ReverseBit:   0x08,
 		DataSource:   true,
 		SourceDriven: true,
