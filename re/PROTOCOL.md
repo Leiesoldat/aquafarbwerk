@@ -496,4 +496,6 @@ Adding a limit in aquasuite splits the first segment: the limits shift up a slot
 one is half the old first) and the first colour is duplicated. Removing one only lowers the
 count. aquapx writes the whole list of colours and limits, so it doesn't copy that behaviour.
 The limits and the bar's ends are in the data source's units (confirmed in aquasuite, which
-shows them with the source's unit).
+shows them with the source's unit). A second capture (`d5_colorswitch_range.txt`, Pump RPM) moved
+the bar's end from 100 to 5000 at +33; its start was 50 at +21, and aquasuite moved the first
+limit (25) up onto it, as limits can't lie off the bar.

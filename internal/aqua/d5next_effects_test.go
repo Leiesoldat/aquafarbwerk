@@ -1071,6 +1071,28 @@ func TestD5ColourSwitchParams(t *testing.T) {
 	}
 }
 
+// Colour switch's bar ends (capture of 2026-11-30, data source Pump RPM, two limits): the bar
+// started at 50 (+21) and its end was moved from 100 to 5000 (+33); aquasuite then moved the
+// first limit (25, below the bar) onto the start, as the window and page do.
+func TestD5ColourSwitchBarEnds(t *testing.T) {
+	blocks := loadBlocks(t, "d5_colorswitch_range.txt")
+	def := EffectDefs["colorswitch"]
+	if len(blocks) != 2 || get16(blocks[0], 21) != 50 || get16(blocks[0], 3) != 0x000c {
+		t.Fatalf("fixture: %d blocks", len(blocks))
+	}
+	pump, _ := D5SourceByName("pumpspeed")
+	p := EffectParams{ColourList: []string{"#ff0000", "#f52cff", "#ffbe00"}, Limits: []int{50, 62},
+		LimitRange: &[2]int{50, 5000}, Source: "pumpspeed"}
+	if pr := p.ProblemFor("colorswitch"); pr != "" {
+		t.Fatal(pr)
+	}
+	got := append([]byte(nil), blocks[0]...)
+	d5ApplyParams(got, def, p, pump)
+	if string(got) != string(blocks[1]) {
+		t.Errorf("\n got %x\nwant %x", got, blocks[1])
+	}
+}
+
 // Blinking's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
 // before: the two data-source switches on and off, then (after the source was removed, write
 // 5, which aquapx doesn't do) the background colour, the colour list grown to 4 and shrunk to 2
