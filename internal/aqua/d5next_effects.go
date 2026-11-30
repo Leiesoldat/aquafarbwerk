@@ -206,6 +206,10 @@ type EffectDef struct {
 	ReverseBit byte              `json:"-"`          // its reverse direction flag at +2 (0: not known yet)
 	Reverse    bool              `json:"reverse"`    // it has a known ReverseBit (set in init)
 	DataSource bool              `json:"datasource"` // its two controls (Controls) can follow a data source
+	// SourceDriven: the data source is the effect itself (Colour switch, Bar graph), so it is
+	// written whether or not a control is on; choosing another one resets the controls' ranges
+	// to its default, as aquasuite does.
+	SourceDriven bool `json:"source_driven,omitempty"`
 	// Controls are what the two "control ... by data source" switches control, as aquasuite
 	// words them ("speed", "brightness", "saturation", "intensity"); the first uses +1 0x40 and
 	// the range at +7..10, the second 0x80 and +13..16. An empty second one means the effect
@@ -436,8 +440,41 @@ var EffectDefs = map[string]EffectDef{
 			{"blink", "Blink", 0x40, false},
 			{"fade", "Fade", 0x01, false},
 		},
-		DataSource: true,
-		Controls:   [2]string{"brightness", ""},
+		DataSource:   true,
+		SourceDriven: true,
+		Controls:     [2]string{"brightness", ""},
+	},
+	// Bar graph (captured 2026-11-30): the source's value fills the strip as a bar, coloured by
+	// range like Colour switch. Background (slot 0) and peak colour (slot 1); the range colours
+	// from slot 2 (2-4) with the number of limits at +25 and the limits at +27.., on a bar from
+	// +19 to +21; Rotation (+23, 0-100), with "control rotation by data source" its one control
+	// (+1 0x40). +2: 0x04 Show bar, 0x02 Show ranges (both on by default), 0x01 Fade ranges, 0x20
+	// Show peak value, 0x10 Reverse rotation, 0x08 reverse direction (0x01 and 0x08 could be
+	// swapped: the capture doesn't tell). +33 (0-100) and +2 0x80 changed too but aren't
+	// identified yet, so they're left alone.
+	"bargraph": {
+		Colours: []EffectColour{
+			{"background", "Background", 0, "#050505"},
+			{"peak", "Peak colour", 1, "#ffffff"},
+		},
+		ColourList: &EffectColourList{Label: "Colours", Min: 2, Max: 4, Slot: 2, CountOff: 25, CountLess: 1,
+			Default: []string{"#ff0000", "#fffe00"}},
+		Limits: &EffectLimits{Label: "Limits", Off: 27, LowOff: 19, HighOff: 21, Default: []int{50},
+			DefaultRange: [2]int{0, 100}},
+		Settings: []EffectSetting{
+			{"rotation", "Rotation", 23, 0, 100, 0},
+		},
+		Switches: []EffectSwitch{
+			{"show_bar", "Show bar", 0x04, true},
+			{"show_ranges", "Show ranges", 0x02, true},
+			{"fade_ranges", "Fade ranges", 0x01, false},
+			{"show_peak", "Show peak value", 0x20, false},
+			{"reverse_rotation", "Reverse rotation", 0x10, false},
+		},
+		ReverseBit:   0x08,
+		DataSource:   true,
+		SourceDriven: true,
+		Controls:     [2]string{"rotation", ""},
 	},
 	"swipingrainbow": {
 		Colours: []EffectColour{
@@ -527,6 +564,10 @@ func d5ApplyParams(blk []byte, def EffectDef, p EffectParams, src DataSource) {
 	}
 	if !def.DataSource {
 		return
+	}
+	if def.SourceDriven && get16(blk, dsOffSource) != src.ID {
+		put16(blk, dsOffSource, src.ID)
+		dsSetRange(blk, src.From, src.To)
 	}
 	var flags byte
 	if r := p.Control1By; r != nil {

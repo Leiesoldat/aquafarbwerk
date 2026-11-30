@@ -51,7 +51,9 @@ brightness by a data source; Wave's background, colour list, speed, smoothness, 
 Random colour and Circular, and speed and brightness by a data source; Flame's background, two colours and
 intensity, and intensity by a data source; Rain's, Snowfall's and Stardust's background and drop colour, drop speed, items, size and
 smoothness, direction, Random colour and Snow, and speed and brightness by a data source; Colour switch's colours and the limits between them
-on a bar with editable ends, in the data source's units (+ / − adds or removes a colour and its limit), Blink and Fade, and brightness by a data source. Reverse direction is offered where its bit is decoded. Modes that follow a sensor (Rotating rainbow, and the water temperature modes)
+on a bar with editable ends, in the data source's units (+ / − adds or removes a colour and its limit), Blink and Fade, and brightness by a data source; Bar graph's background, peak colour, range
+colours and limits (the same way), Show bar, Show ranges, Fade ranges, Show peak value, direction,
+Rotation and Reverse rotation, and rotation by a data source. Reverse direction is offered where its bit is decoded. Modes that follow a sensor (Rotating rainbow, and the water temperature modes)
 also have aquasuite's Attenuation: how strongly rising and falling readings are smoothed. Other effects keep aquasuite's settings until theirs are decoded.
 
 Farbwerk tabs also set the controller source low-pass filter, refresh speed (1-20), optimised

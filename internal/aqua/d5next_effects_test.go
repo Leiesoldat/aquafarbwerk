@@ -1093,6 +1093,73 @@ func TestD5ColourSwitchBarEnds(t *testing.T) {
 	}
 }
 
+// Bar graph's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
+// before; writes 26-29 (+33 and +2 0x80, not identified) are skipped.
+func TestD5BarGraphParams(t *testing.T) {
+	blocks := loadBlocks(t, "d5_bargraph_params.txt")
+	def := EffectDefs["bargraph"]
+	n := func(v int) *int { return &v }
+	const r, y, c3, c4, c5 = "#ff0000", "#fffe00", "#ff9c14", "#fe00ff", "#3528ff"
+	rng := &[2]int{10, 5000}
+	ls := func(cols []string, lim ...int) EffectParams {
+		return EffectParams{ColourList: cols, Limits: lim, LimitRange: rng}
+	}
+	sw := func(k string, on bool) EffectParams { return EffectParams{Switches: map[string]bool{k: on}} }
+	steps := map[int]EffectParams{
+		1: {Rising: n(100)}, 2: {Rising: n(10)}, 3: {Falling: n(1)}, 4: {Falling: n(100)}, 5: {Falling: n(13)}, 6: {Falling: n(15)},
+		7:  {ColourList: []string{r, y}, Limits: []int{50}, LimitRange: &[2]int{10, 100}},
+		8:  ls([]string{r, y}, 50),
+		9:  ls([]string{r, y, y}, 50, 2525),
+		10: ls([]string{r, y, y, y}, 50, 2525, 3762),
+		11: ls([]string{r, c3, y, y}, 50, 2525, 3762),
+		12: ls([]string{r, c3, c4, y}, 50, 2525, 3762),
+		13: ls([]string{r, c3, c4, c5}, 50, 2525, 3762),
+		14: {Colours: map[string]string{"background": "#2e2e2e"}},
+		15: ls([]string{r, c4, c5}, 50, 3762),
+		16: {Reverse: true}, 17: {},
+		18: sw("fade_ranges", true), 19: sw("fade_ranges", false),
+		20: sw("show_bar", false), 21: sw("show_bar", true),
+		22: sw("show_ranges", false), 23: sw("show_ranges", true),
+		24: sw("show_peak", true),
+		25: {Colours: map[string]string{"peak": "#d2d2d2"}},
+		30: {Control1By: &[2]int{20, 70}}, 31: {Control1By: &[2]int{10, 70}}, 32: {Control1By: &[2]int{10, 50}}, 33: {},
+		34: sw("reverse_rotation", true), 35: sw("reverse_rotation", false),
+		36: {Values: map[string]int{"rotation": 100}}, 37: {Values: map[string]int{"rotation": 0}},
+		38: {Source: "pumpspeed"},
+	}
+	if len(blocks) != 39 {
+		t.Fatalf("%d blocks", len(blocks))
+	}
+	for i := 1; i < len(blocks); i++ {
+		p, ok := steps[i]
+		if !ok {
+			continue // +33 and +2 0x80, not identified
+		}
+		if pr := p.ProblemFor("bargraph"); pr != "" {
+			t.Fatalf("write %d: %s", i, pr)
+		}
+		src, _ := D5SourceByName(p.Source)
+		got := append([]byte(nil), blocks[i-1]...)
+		d5ApplyParams(got, def, p, src)
+		if string(got) != string(blocks[i]) {
+			t.Errorf("write %d (%+v):\n got %x\nwant %x", i, p, got, blocks[i])
+		}
+	}
+	// aquasuite's defaults: one limit (50) between red and yellow on 0-100, Show bar and ranges on.
+	b, _ := hex.DecodeString(lsEffectBlocks["bargraph"])
+	if get16(b, 25) != 1 || get16(b, 27) != 50 || get16(b, 19) != 0 || get16(b, 21) != 100 {
+		t.Error("default limits")
+	}
+	for _, s := range def.Switches {
+		if (b[fxOffDir]&s.Bit != 0) != s.Default {
+			t.Errorf("%s default", s.Key)
+		}
+	}
+	if (EffectParams{ColourList: []string{r, y, r, y, r}, Limits: []int{1, 2, 3, 4}}).ProblemFor("bargraph") == "" {
+		t.Error("5 colours accepted (4 fit)")
+	}
+}
+
 // Blinking's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
 // before: the two data-source switches on and off, then (after the source was removed, write
 // 5, which aquapx doesn't do) the background colour, the colour list grown to 4 and shrunk to 2
