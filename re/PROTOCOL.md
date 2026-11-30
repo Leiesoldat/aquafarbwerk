@@ -462,3 +462,9 @@ A capture of Rain on the pump ring (35 writes, every CRC valid,
 A capture of Snowfall on the pump ring (34 writes, `internal/aqua/testdata/d5_snowfall_params.txt`)
 shows Rain's fields at the same offsets. Defaults differ: drop speed 50, 3 items, size 10,
 smoothness 15, and Snow (+2 0x10) on.
+
+### Stardust settings (decoded 2026-11-30)
+
+A capture of Stardust on the pump ring (27 writes, `internal/aqua/testdata/d5_stardust_params.txt`)
+shows Rain's fields at the same offsets, with defaults drop speed 25, 3 items, size 60,
+smoothness 15 and Snow off.

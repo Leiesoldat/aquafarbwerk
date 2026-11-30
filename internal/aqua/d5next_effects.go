@@ -398,6 +398,9 @@ var EffectDefs = map[string]EffectDef{
 	// Snowfall (captured 2026-11-30): Rain's settings at the same offsets; defaults differ
 	// (speed 50, 3 items, size 10, smoothness 15) and Snow is on.
 	"snowfall": rainLike(50, 3, 10, 15, true),
+	// Stardust (captured 2026-11-30): Rain's settings again; defaults speed 25, 3 items, size 60,
+	// smoothness 15.
+	"stardust": rainLike(25, 3, 60, 15, false),
 	"swipingrainbow": {
 		Colours: []EffectColour{
 			{"point", "Point colour", 0, "#ffffff"},
@@ -648,7 +651,7 @@ func scannerLike(c1, c2 string) EffectDef {
 	}
 }
 
-// rainLike is Rain and Snowfall: same settings, different defaults.
+// rainLike is Rain, Snowfall and Stardust: same settings, different defaults.
 func rainLike(speed, items, size, smooth int, snow bool) EffectDef {
 	return EffectDef{
 		Colours: []EffectColour{
