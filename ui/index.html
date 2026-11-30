@@ -489,7 +489,8 @@ function effectSettings(e, onEdit, sources) {
     on.checked = Array.isArray(range) && range.length === 2;
     const lab = document.createElement('label');
     lab.className = 'line';
-    lab.append(on, document.createTextNode(label));
+    const labText = document.createTextNode(label);
+    lab.append(on, labText);
     const num = v => {
       const n = document.createElement('input');
       n.type = 'number'; n.min = '0'; n.max = '10000'; n.step = '1'; n.value = String(v);
@@ -504,7 +505,7 @@ function effectSettings(e, onEdit, sources) {
     line.append(document.createTextNode('0 % at'), from, u1, document.createTextNode('100 % at'), to, u2);
     on.addEventListener('change', edited);
     inputs.push(on);
-    return { on, from, to, lab, line, units: [u1, u2] };
+    return { on, from, to, lab, line, units: [u1, u2], labText };
   };
   const text = t => Object.assign(document.createElement('span'), { textContent: t });
   const blank = () => document.createElement('span');
@@ -531,8 +532,9 @@ function effectSettings(e, onEdit, sources) {
   attGrid.append(Object.assign(text('Filtering of fluctuating values'), { className: 'muted' }), blank(),
     text('Rising values'), rising.line, text('Falling values'), falling.line);
   att.append(attSum, attGrid);
-  const speedBy = bySource('Control speed by data source', e.speed_by);
-  const brightBy = bySource('Control brightness by data source', e.brightness_by);
+  // The effect's two "control ... by data source" switches (worded per effect in fit).
+  const speedBy = bySource('Control speed by data source', e.control1_by);
+  const brightBy = bySource('Control brightness by data source', e.control2_by);
   srcSel.addEventListener('change', () => {
     // aquasuite sets the new source's default range when one is chosen.
     const so = curSrc();
@@ -591,9 +593,15 @@ function effectSettings(e, onEdit, sources) {
     dyn.hidden = revCell.hidden = revLab.hidden = !d;
     const unit = curSrc().unit;
     for (const b of [speedBy, brightBy]) b.units.forEach((u, i) => { u.textContent = i === 0 ? `${unit},` : unit; });
+    if (ds) {
+      const ctl = d.controls || ['speed', 'brightness'];
+      speedBy.labText.textContent = `Control ${ctl[0]} by data source`;
+      brightBy.labText.textContent = `Control ${ctl[1]} by data source`;
+    }
     speedBy.line.hidden = !ds || !speedBy.on.checked;
     brightBy.line.hidden = !ds || !brightBy.on.checked;
-    speedRow.forEach(x => { x.hidden = speedBy.on.checked && ds; });
+    // The speed slider, while the speed doesn't follow the source.
+    speedRow.forEach(x => { x.hidden = ds && (d.controls || [])[0] === 'speed' && speedBy.on.checked; });
   };
   const pair = b => [Number(b.from.value), Number(b.to.value)];
   return {
@@ -622,8 +630,8 @@ function effectSettings(e, onEdit, sources) {
       if (Object.keys(colours).length) v.colours = colours;
       if (rev.checked) v.reverse = true;
       if (!d.datasource) return v;
-      if (speedBy.on.checked) v.speed_by = pair(speedBy);
-      if (brightBy.on.checked) v.brightness_by = pair(brightBy);
+      if (speedBy.on.checked) v.control1_by = pair(speedBy);
+      if (brightBy.on.checked) v.control2_by = pair(brightBy);
       if (curSrc().name !== 'water') v.source = curSrc().name;
       return v;
     },

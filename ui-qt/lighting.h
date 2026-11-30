@@ -50,6 +50,7 @@ struct FxDef {
     std::vector<FxColour> colours;
     std::vector<FxSetting> settings;
     bool dataSource = false;
+    QString controls[2]; // what the two "control ... by data source" switches control
 };
 
 struct ModeInfo {
@@ -883,8 +884,8 @@ private:
             b.from->setValue(r.size() == 2 ? r.at(0).toInt() : 20); // aquasuite's water temperature default
             b.to->setValue(r.size() == 2 ? r.at(1).toInt() : 70);
         };
-        load(QStringLiteral("speed_by"), speedBy_);
-        load(QStringLiteral("brightness_by"), brightBy_);
+        load(QStringLiteral("control1_by"), speedBy_);
+        load(QStringLiteral("control2_by"), brightBy_);
         fxSourceName_ = e.value(QStringLiteral("source")).toString(QStringLiteral("water"));
         selectFxSource();
         hasEffect_ = !e.isEmpty();
@@ -914,9 +915,9 @@ private:
         if (!m->fx.dataSource)
             return e;
         if (speedBy_.on->isChecked())
-            e.insert(QStringLiteral("speed_by"), QJsonArray{speedBy_.from->value(), speedBy_.to->value()});
+            e.insert(QStringLiteral("control1_by"), QJsonArray{speedBy_.from->value(), speedBy_.to->value()});
         if (brightBy_.on->isChecked())
-            e.insert(QStringLiteral("brightness_by"), QJsonArray{brightBy_.from->value(), brightBy_.to->value()});
+            e.insert(QStringLiteral("control2_by"), QJsonArray{brightBy_.from->value(), brightBy_.to->value()});
         if (const SourceInfo *src = fxSource(); src && src->name != QLatin1String("water"))
             e.insert(QStringLiteral("source"), src->name);
         return e;
@@ -981,6 +982,10 @@ private:
         reverse_->setVisible(params);
         for (QWidget *w : std::initializer_list<QWidget *>{speedBy_.on, brightBy_.on})
             w->setVisible(ds);
+        if (ds) { // the switches are worded as aquasuite words them for this effect
+            speedBy_.on->setText(QStringLiteral("Control %1 by data source").arg(m->fx.controls[0]));
+            brightBy_.on->setText(QStringLiteral("Control %1 by data source").arg(m->fx.controls[1]));
+        }
         // Attenuation filters the data source: for effects with one and the sensor modes.
         for (QWidget *w : std::initializer_list<QWidget *>{attToggle_})
             w->setVisible(ds || (m && m->attenuation && !params));
@@ -993,8 +998,8 @@ private:
         effectNote_->setVisible(m && m->kind.isEmpty() && !params && m->name != QLatin1String("off") &&
                                 m->name != QLatin1String("static") && m->name != QLatin1String("status"));
         effectBox_->setEnabled(own_->isChecked());
-        for (QWidget *w : fxSpeedRow_)
-            w->setVisible(!speedBy_.on->isChecked());
+        for (QWidget *w : fxSpeedRow_) // the speed slider, while the speed doesn't follow the source
+            w->setVisible(!(ds && m->fx.controls[0] == QLatin1String("speed") && speedBy_.on->isChecked()));
         speedBy_.row->setVisible(ds && speedBy_.on->isChecked());
         brightBy_.row->setVisible(ds && brightBy_.on->isChecked());
         fxSource_->setVisible(ds && !sources_.empty());

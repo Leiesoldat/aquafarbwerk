@@ -234,6 +234,9 @@ private:
                                            st.value(QStringLiteral("default")).toInt()});
                 }
                 fx.dataSource = e.value(QStringLiteral("datasource")).toBool();
+                const QJsonArray ctl = e.value(QStringLiteral("controls")).toArray();
+                for (int i = 0; i < 2 && i < ctl.size(); i++)
+                    fx.controls[i] = ctl.at(i).toString();
                 return fx;
             };
             auto parse = [&parseFx](const QJsonArray &arr) {

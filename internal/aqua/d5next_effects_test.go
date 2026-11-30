@@ -261,12 +261,12 @@ func TestD5RainbowParams(t *testing.T) {
 		blocks = append(blocks, b)
 	}
 	rp := func(a, b int) *[2]int { return &[2]int{a, b} }
-	steps := []EffectParams{{SpeedBy: rp(0, 70)}, {SpeedBy: rp(0, 100)}, {}}
+	steps := []EffectParams{{Control1By: rp(0, 70)}, {Control1By: rp(0, 100)}, {}}
 	for _, v := range []int{0, 20, 40, 60, 81, 80, 100, 51, 50} {
 		steps = append(steps, EffectParams{Values: map[string]int{"speed": v}})
 	}
-	steps = append(steps, EffectParams{BrightnessBy: rp(20, 70)}, EffectParams{BrightnessBy: rp(0, 70)},
-		EffectParams{BrightnessBy: rp(0, 100)}, EffectParams{})
+	steps = append(steps, EffectParams{Control2By: rp(20, 70)}, EffectParams{Control2By: rp(0, 70)},
+		EffectParams{Control2By: rp(0, 100)}, EffectParams{})
 	for _, v := range []int{80, 59, 60, 40, 20, 0, 100} {
 		steps = append(steps, EffectParams{Values: map[string]int{"colour_range": v}})
 	}
@@ -348,7 +348,7 @@ func TestD5Attenuation(t *testing.T) {
 func TestD5RainbowSource(t *testing.T) {
 	blk, _ := hex.DecodeString(lsEffectBlocks["rainbow"])
 	r := [2]int{0, 2500}
-	p := EffectParams{SpeedBy: &r, Source: "pumpspeed"}
+	p := EffectParams{Control1By: &r, Source: "pumpspeed"}
 	if pr := p.ProblemFor("rainbow"); pr != "" {
 		t.Fatal(pr)
 	}
@@ -437,5 +437,24 @@ func TestD5SwipingParams(t *testing.T) {
 	if (EffectParams{Values: map[string]int{"speed": 10}}).ProblemFor("swipingrainbow") == "" ||
 		(EffectParams{Values: map[string]int{"point_size": 0}}).ProblemFor("swipingrainbow") == "" {
 		t.Error("an unknown setting or an out-of-range value was accepted")
+	}
+}
+
+// Single colour with both data-source controls on at once (aquasuite shows two independent
+// switches: brightness 0x40 with the range at +7..10, saturation 0x80 with +13..16).
+func TestD5StaticControls(t *testing.T) {
+	blk, _ := hex.DecodeString(lsEffectBlocks["static"])
+	p := EffectParams{Control1By: &[2]int{20, 40}, Control2By: &[2]int{25, 60}, Source: "flow"}
+	if pr := p.ProblemFor("static"); pr != "" {
+		t.Fatal(pr)
+	}
+	src, _ := D5SourceByName(p.Source)
+	d5ApplyParams(blk, EffectDefs["static"], p, src)
+	if blk[dsOffFlags] != dsBrightness|dsSaturation || get16(blk, dsOffSource) != 0x0001 ||
+		get16(blk, dsOffFrom) != 20 || get16(blk, dsOffTo) != 40 || get16(blk, dsOffFrom2) != 25 || get16(blk, dsOffTo2) != 60 {
+		t.Errorf("block % x", blk[:17])
+	}
+	if EffectDefs["static"].Controls != [2]string{"brightness", "saturation"} {
+		t.Error("Single colour's controls")
 	}
 }

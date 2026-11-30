@@ -28,11 +28,12 @@ type EffectParams struct {
 	// Colours are its colours by EffectColour key ("point", "strip"), "#rrggbb".
 	Colours map[string]string `json:"colours,omitempty"`
 	Reverse bool              `json:"reverse,omitempty"` // reverse direction
-	// SpeedBy / BrightnessBy: the speed / brightness follow Source from 0 % at [0] to 100 %
-	// at [1], in its units (effects with DataSource). nil: off.
-	SpeedBy      *[2]int `json:"speed_by,omitempty"`
-	BrightnessBy *[2]int `json:"brightness_by,omitempty"`
-	// Source is the D5NextSources name SpeedBy and BrightnessBy follow ("" = water).
+	// Control1By / Control2By: the effect's first / second "control ... by data source"
+	// (EffectDef.Controls: Rotating rainbow's speed and brightness, Single colour's brightness
+	// and saturation) follows Source from 0 % at [0] to 100 % at [1], in its units. nil: off.
+	Control1By *[2]int `json:"control1_by,omitempty"`
+	Control2By *[2]int `json:"control2_by,omitempty"`
+	// Source is the D5NextSources name the controls follow ("" = water).
 	Source string `json:"source,omitempty"`
 	// Rising / Falling: aquasuite's Attenuation ("filtering of fluctuating values") for rising
 	// and falling source values, 1-100 (defaults 10 and 15). For modes that follow a data source.
@@ -90,7 +91,7 @@ func (p EffectParams) ProblemFor(mode string) string {
 	for _, r := range []struct {
 		name string
 		r    *[2]int
-	}{{"speed_by", p.SpeedBy}, {"brightness_by", p.BrightnessBy}} {
+	}{{"control1_by", p.Control1By}, {"control2_by", p.Control2By}} {
 		if r.r != nil && (r.r[0] < 0 || r.r[1] > 65535 || r.r[1] <= r.r[0]) {
 			return fmt.Sprintf("%s range %v", r.name, *r.r)
 		}

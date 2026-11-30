@@ -306,3 +306,8 @@ from +19 on in aquasuite's order, as for Rotating rainbow, but the reverse flag 
 
 So the sliders' meaning is per effect; `EffectDefs` in `internal/aqua/d5next_effects.go` holds
 each decoded effect's.
+
+Single colour has the same two data-source switches (aquasuite: "Control brightness by data
+source" and "Control saturation by data source", independent, each with its own range) and
+Attenuation, and no sliders. aquapx's sensor modes ("Water Temp: Brightness", ...) set one
+switch each; the effect settings can set both.

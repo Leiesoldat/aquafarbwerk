@@ -166,7 +166,11 @@ type EffectDef struct {
 	Colours    []EffectColour  `json:"colours,omitempty"`
 	Settings   []EffectSetting `json:"settings,omitempty"`
 	ReverseBit byte            `json:"-"`          // its reverse direction flag at +2
-	DataSource bool            `json:"datasource"` // its speed and brightness can follow a data source
+	DataSource bool            `json:"datasource"` // its two controls (Controls) can follow a data source
+	// Controls are what the two "control ... by data source" switches control, as aquasuite
+	// words them ("speed", "brightness", "saturation"); the first uses +1 0x40 and the range
+	// at +7..10, the second 0x80 and +13..16.
+	Controls [2]string `json:"controls,omitempty"`
 }
 
 func (d EffectDef) setting(key string) (EffectSetting, bool) {
@@ -197,6 +201,12 @@ var EffectDefs = map[string]EffectDef{
 		},
 		ReverseBit: 0x02,
 		DataSource: true,
+		Controls:   [2]string{"speed", "brightness"},
+	},
+	// Single colour: its colour is the mode's; the settings are its data-source controls.
+	"static": {
+		DataSource: true,
+		Controls:   [2]string{"brightness", "saturation"},
 	},
 	"swipingrainbow": {
 		Colours: []EffectColour{
@@ -262,12 +272,12 @@ func d5ApplyParams(blk []byte, def EffectDef, p EffectParams, src DataSource) {
 		return
 	}
 	var flags byte
-	if r := p.SpeedBy; r != nil {
+	if r := p.Control1By; r != nil {
 		flags |= fxCtl1
 		put16(blk, dsOffFrom, uint16(r[0]))
 		put16(blk, dsOffTo, uint16(r[1]))
 	}
-	if r := p.BrightnessBy; r != nil {
+	if r := p.Control2By; r != nil {
 		flags |= fxCtl2
 		put16(blk, dsOffFrom2, uint16(r[0]))
 		put16(blk, dsOffTo2, uint16(r[1]))
