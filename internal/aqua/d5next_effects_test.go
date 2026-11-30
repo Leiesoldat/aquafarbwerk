@@ -879,6 +879,67 @@ func TestD5RainParams(t *testing.T) {
 	}
 }
 
+// Snowfall's settings (capture of 2026-11-30, pump ring): Rain's layout with Snow on. The
+// flake colour aquasuite wrote (hue 1001, saturation 107) has no exact RGB colour, so that slot
+// may differ by one step.
+func TestD5SnowfallParams(t *testing.T) {
+	blocks := loadBlocks(t, "d5_snowfall_params.txt")
+	def := EffectDefs["snowfall"]
+	v := func(k string, n int) EffectParams { return EffectParams{Values: map[string]int{k: n}} }
+	steps := map[int]EffectParams{
+		1: {Control1By: &[2]int{20, 70}}, 2: {Control1By: &[2]int{10, 70}}, 3: {Control1By: &[2]int{10, 50}}, 4: {},
+		5: {Control2By: &[2]int{20, 70}}, 6: {Control2By: &[2]int{10, 70}}, 7: {Control2By: &[2]int{10, 50}}, 8: {},
+		10: {Colours: map[string]string{"background": "#121212"}}, 11: {Colours: map[string]string{"colour": "#949eff"}},
+	}
+	i := 12
+	for _, s := range []struct {
+		k  string
+		ns []int
+	}{{"drop_speed", []int{1, 80, 100, 50}}, {"drop_items", []int{1, 2, 4, 3}},
+		{"drop_size", []int{1, 79, 100, 10}}, {"drop_smoothness", []int{1, 70, 100, 15}}} {
+		for _, n := range s.ns {
+			steps[i] = v(s.k, n)
+			i++
+		}
+	}
+	snow := func(m map[string]bool) EffectParams { return EffectParams{Switches: m} }
+	for _, p := range []EffectParams{{Reverse: true}, {}, snow(map[string]bool{"random": true}), snow(map[string]bool{"random": false}),
+		snow(map[string]bool{"snow": false}), snow(map[string]bool{"snow": true})} {
+		steps[i] = p
+		i++
+	}
+	if len(blocks) != i {
+		t.Fatalf("%d blocks, %d writes expected", len(blocks), i)
+	}
+	for i := 1; i < len(blocks); i++ {
+		p, ok := steps[i]
+		if !ok {
+			continue // write 9: the data source removed
+		}
+		if pr := p.ProblemFor("snowfall"); pr != "" {
+			t.Fatalf("write %d: %s", i, pr)
+		}
+		got := append([]byte(nil), blocks[i-1]...)
+		d5ApplyParams(got, def, p, D5NextSources[0])
+		ok = string(got) == string(blocks[i])
+		if !ok && i == 11 {
+			ok = true
+			for k := range got {
+				if d := int(got[k]) - int(blocks[i][k]); d < -1 || d > 1 {
+					ok = false
+				}
+			}
+		}
+		if !ok {
+			t.Errorf("write %d (%+v):\n got %x\nwant %x", i, p, got, blocks[i])
+		}
+	}
+	b, _ := d5EffectBlock("snowfall")
+	if blk, _ := hex.DecodeString(b); blk[fxOffDir] != 0x10 {
+		t.Error("Snow should be on by default")
+	}
+}
+
 // Blinking's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
 // before: the two data-source switches on and off, then (after the source was removed, write
 // 5, which aquapx doesn't do) the background colour, the colour list grown to 4 and shrunk to 2

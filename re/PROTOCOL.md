@@ -456,3 +456,9 @@ A capture of Rain on the pump ring (35 writes, every CRC valid,
 | +25..26 | drop smoothness, 1–100 | 30 |
 | +43..46 | background colour (slot 0) | value 1 (#010101) |
 | +47..50 | drop colour (slot 1) | white (stored with hue 120) |
+
+### Snowfall settings (decoded 2026-11-30)
+
+A capture of Snowfall on the pump ring (34 writes, `internal/aqua/testdata/d5_snowfall_params.txt`)
+shows Rain's fields at the same offsets. Defaults differ: drop speed 50, 3 items, size 10,
+smoothness 15, and Snow (+2 0x10) on.

@@ -394,25 +394,10 @@ var EffectDefs = map[string]EffectDef{
 	// Rain (captured 2026-11-30): a background (slot 0) and the drop colour (slot 1), Drop speed
 	// (+19, 1–100), Drop items (+21, 1–4), Drop size (+23, 1–100), Drop smoothness (+25,
 	// 1–100), and reverse / Random colour / Snow (+2 0x02 / 0x08 / 0x10).
-	"rain": {
-		Colours: []EffectColour{
-			{"background", "Background", 0, "#010101"},
-			{"colour", "Colour", 1, "#ffffff"},
-		},
-		Settings: []EffectSetting{
-			{"drop_speed", "Drop speed", 19, 1, 100, 40},
-			{"drop_items", "Drop items", 21, 1, 4, 4},
-			{"drop_size", "Drop size", 23, 1, 100, 25},
-			{"drop_smoothness", "Drop smoothness", 25, 1, 100, 30},
-		},
-		Switches: []EffectSwitch{
-			{"random", "Random color", 0x08, false},
-			{"snow", "Snow", 0x10, false},
-		},
-		ReverseBit: 0x02,
-		DataSource: true,
-		Controls:   [2]string{"speed", "brightness"},
-	},
+	"rain": rainLike(40, 4, 25, 30, false),
+	// Snowfall (captured 2026-11-30): Rain's settings at the same offsets; defaults differ
+	// (speed 50, 3 items, size 10, smoothness 15) and Snow is on.
+	"snowfall": rainLike(50, 3, 10, 15, true),
 	"swipingrainbow": {
 		Colours: []EffectColour{
 			{"point", "Point colour", 0, "#ffffff"},
@@ -656,6 +641,29 @@ func scannerLike(c1, c2 string) EffectDef {
 			{"random", "Random color", 0x08, false},
 			{"colour_mode2", "Color mode 2", 0x20, false},
 			{"circular", "Circular", 0x80, false},
+		},
+		ReverseBit: 0x02,
+		DataSource: true,
+		Controls:   [2]string{"speed", "brightness"},
+	}
+}
+
+// rainLike is Rain and Snowfall: same settings, different defaults.
+func rainLike(speed, items, size, smooth int, snow bool) EffectDef {
+	return EffectDef{
+		Colours: []EffectColour{
+			{"background", "Background", 0, "#010101"},
+			{"colour", "Colour", 1, "#ffffff"},
+		},
+		Settings: []EffectSetting{
+			{"drop_speed", "Drop speed", 19, 1, 100, speed},
+			{"drop_items", "Drop items", 21, 1, 4, items},
+			{"drop_size", "Drop size", 23, 1, 100, size},
+			{"drop_smoothness", "Drop smoothness", 25, 1, 100, smooth},
+		},
+		Switches: []EffectSwitch{
+			{"random", "Random color", 0x08, false},
+			{"snow", "Snow", 0x10, snow},
 		},
 		ReverseBit: 0x02,
 		DataSource: true,
