@@ -847,6 +847,7 @@ private:
         return e;
     }
 
+public:
     // setSources lists the data sources the effect settings can follow.
     void setSources(const std::vector<SourceInfo> &sources)
     {
@@ -863,6 +864,7 @@ private:
         fitEffect();
     }
 
+private:
     void selectFxSource()
     {
         if (!fxSource_)
