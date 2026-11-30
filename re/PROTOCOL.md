@@ -386,3 +386,19 @@ A capture of Sequence on the pump ring (29 writes, every CRC valid,
 | +27..28 | delay before sequence, 1–100 | 5 |
 | +43..46 | background colour (slot 0) | #0f0f0f |
 | +47.. | the colour list from slot 1 (room for 5) | red, blue |
+
+### Scanner settings (decoded 2026-11-30)
+
+A capture of Scanner on the pump ring (26 writes, every CRC valid,
+`internal/aqua/testdata/d5_scanner_params.txt`). Scanner has two fixed colours, not a list:
+
+| Block offset | Field | Default |
+|---|---|---|
+| +1 | 0x40 / 0x80: speed / brightness by data source | off |
+| +2 | 0x02 reverse direction, 0x08 Random colour, 0x20 Colour mode 2, 0x40 Colour change, 0x80 Circular | off |
+| +3..4 | data source; 0xffff with ranges 0–1000 when aquasuite removes it | water |
+| +19..20 | speed, 0–100 | 25 |
+| +21..22 | smoothness, 0–100 | 40 |
+| +23..24 | width, 1–100 | 20 |
+| +43..46 | background colour (slot 0) | #0f0f0f |
+| +47..50, +51..54 | colours 1 and 2 (slots 1, 2) | red, green |
