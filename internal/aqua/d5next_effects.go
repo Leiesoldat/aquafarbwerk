@@ -184,11 +184,16 @@ type EffectColourList struct {
 }
 
 // EffectLimits are Colour switch's limits: the data-source values between consecutive colours
-// of its colour list (one fewer than the colours), u16 BE from Off, ascending.
+// of its colour list (one fewer than the colours), u16 BE from Off, ascending, within the bar
+// that runs from the value at LowOff to the one at HighOff (both editable in aquasuite, in the
+// data source's units).
 type EffectLimits struct {
-	Label   string `json:"label"`
-	Off     int    `json:"-"`
-	Default []int  `json:"default"`
+	Label         string `json:"label"`
+	Off           int    `json:"-"`
+	LowOff        int    `json:"-"`
+	HighOff       int    `json:"-"`
+	Default       []int  `json:"default"`
+	DefaultRange  [2]int `json:"default_range"`
 }
 
 // EffectDef is what's decoded of an effect's settings, in aquasuite's order.
@@ -419,13 +424,14 @@ var EffectDefs = map[string]EffectDef{
 	"stardust": rainLike(25, 3, 60, 15, false),
 	// Colour switch (captured 2026-11-30): picks a colour by where the data source's value lies
 	// between limits. Its colour list (slot 0 on) has one more colour than limits; +19 holds the
-	// number of limits (1-5), the limits are at +23.. (u16, ascending; +21 and +33 hold 0 and
-	// 100, the bar's ends in aquasuite, and are left alone). Blink / Fade are +2 0x40 / 0x01;
+	// number of limits (1-5), the limits are at +23.. (u16, ascending), between the bar's ends
+	// at +21 and +33 (default 0 and 100; all in the source's units). Blink / Fade are +2 0x40 / 0x01;
 	// its one data-source switch, brightness, is the first control (+1 0x40, range +7..10).
 	"colorswitch": {
 		ColourList: &EffectColourList{Label: "Colours", Min: 2, Max: 6, CountOff: 19, CountLess: 1,
 			Default: []string{"#ff0000", "#fffe00"}},
-		Limits: &EffectLimits{Label: "Limits", Off: 23, Default: []int{25}},
+		Limits: &EffectLimits{Label: "Limits", Off: 23, LowOff: 21, HighOff: 33, Default: []int{25},
+			DefaultRange: [2]int{0, 100}},
 		Switches: []EffectSwitch{
 			{"blink", "Blink", 0x40, false},
 			{"fade", "Fade", 0x01, false},
@@ -499,6 +505,10 @@ func d5ApplyParams(blk []byte, def EffectDef, p EffectParams, src DataSource) {
 	if l := def.Limits; l != nil {
 		for i, v := range p.Limits {
 			put16(blk, l.Off+2*i, uint16(v))
+		}
+		if r := p.LimitRange; r != nil {
+			put16(blk, l.LowOff, uint16(r[0]))
+			put16(blk, l.HighOff, uint16(r[1]))
 		}
 	}
 	for _, sw := range def.Switches {

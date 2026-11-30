@@ -246,6 +246,11 @@ private:
                 fx.limitsLabel = lim.value(QStringLiteral("label")).toString();
                 for (const QJsonValue &v : lim.value(QStringLiteral("default")).toArray())
                     fx.limitsDefault << v.toInt();
+                const QJsonArray dr = lim.value(QStringLiteral("default_range")).toArray();
+                if (dr.size() == 2) {
+                    fx.rangeDefault[0] = dr.at(0).toInt();
+                    fx.rangeDefault[1] = dr.at(1).toInt();
+                }
                 for (const QJsonValue &cv : cl.value(QStringLiteral("default")).toArray())
                     fx.listDefault << cv.toString();
                 fx.dataSource = e.value(QStringLiteral("datasource")).toBool();

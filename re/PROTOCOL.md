@@ -487,13 +487,13 @@ six colours, separated by up to five limits:
 | +3..4 | data source | water |
 | +5 / +6 | Attenuation rising / falling (1–100) | 10 / 15 |
 | +19..20 | number of limits, 1–5 (the colours are one more) | 1 |
-| +21..22 | 0 (the bar's lower end in aquasuite; never changed) | 0 |
+| +21..22 | the bar's start (editable in aquasuite) | 0 |
 | +23.. | the limits, u16, ascending | 25 |
-| +33..34 | 100 (the bar's upper end; never changed) | 100 |
+| +33..34 | the bar's end (editable in aquasuite) | 100 |
 | +43.. | the colours from slot 0 | red, yellow (hue 255) |
 
 Adding a limit in aquasuite splits the first segment: the limits shift up a slot (the new first
 one is half the old first) and the first colour is duplicated. Removing one only lowers the
 count. aquapx writes the whole list of colours and limits, so it doesn't copy that behaviour.
-The limits are in the data source's units as far as the capture shows (water temperature,
-with the bar's ends 0 and 100); unconfirmed for other sources.
+The limits and the bar's ends are in the data source's units (confirmed in aquasuite, which
+shows them with the source's unit).

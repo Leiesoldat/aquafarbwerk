@@ -1041,10 +1041,20 @@ func TestD5ColourSwitchParams(t *testing.T) {
 			t.Errorf("write %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
 		}
 	}
-	// aquasuite's defaults: one limit (25) between red and yellow.
+	// aquasuite's defaults: one limit (25) between red and yellow, on a 0-100 bar.
 	b, _ := hex.DecodeString(lsEffectBlocks["colorswitch"])
-	if get16(b, 19) != 1 || get16(b, def.Limits.Off) != 25 {
+	if get16(b, 19) != 1 || get16(b, def.Limits.Off) != 25 ||
+		int(get16(b, def.Limits.LowOff)) != def.Limits.DefaultRange[0] || int(get16(b, def.Limits.HighOff)) != def.Limits.DefaultRange[1] {
 		t.Error("default limits")
+	}
+	// The bar's ends (editable in aquasuite) are +21 and +33.
+	got := append([]byte(nil), b...)
+	d5ApplyParams(got, def, EffectParams{LimitRange: &[2]int{5, 80}}, D5NextSources[0])
+	if get16(got, 21) != 5 || get16(got, 33) != 80 {
+		t.Errorf("limit range: %x", got)
+	}
+	if (EffectParams{ColourList: []string{r, y}, Limits: []int{90}, LimitRange: &[2]int{0, 80}}).ProblemFor("colorswitch") == "" {
+		t.Error("a limit outside the bar accepted")
 	}
 	for _, bad := range []EffectParams{
 		{ColourList: []string{r}},                          // at least two colours

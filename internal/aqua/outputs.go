@@ -32,6 +32,9 @@ type EffectParams struct {
 	// Limits are Colour switch's limits (EffectDef.Limits), in the data source's units: one
 	// fewer than ColourList, ascending. Only with a ColourList.
 	Limits []int `json:"limits,omitempty"`
+	// LimitRange is the bar the limits lie on, [low, high] in the data source's units (aquasuite's
+	// editable ends, default 0 and 100). nil: unchanged.
+	LimitRange *[2]int `json:"limit_range,omitempty"`
 	// Switches are its on/off settings by EffectSwitch key ("fade", ...).
 	Switches map[string]bool `json:"switches,omitempty"`
 	Reverse  bool            `json:"reverse,omitempty"` // reverse direction
@@ -100,6 +103,19 @@ func (p EffectParams) ProblemFor(mode string) string {
 		for i, v := range p.Limits {
 			if v < 0 || v > 65535 || (i > 0 && v < p.Limits[i-1]) {
 				return fmt.Sprintf("limits %v (ascending, 0-65535)", p.Limits)
+			}
+		}
+	}
+	if r := p.LimitRange; r != nil {
+		if def.Limits == nil {
+			return fmt.Sprintf("%q has no limits", mode)
+		}
+		if r[0] < 0 || r[1] > 65535 || r[1] <= r[0] {
+			return fmt.Sprintf("limit range %v", *r)
+		}
+		for _, v := range p.Limits {
+			if v < r[0] || v > r[1] {
+				return fmt.Sprintf("limit %d outside %d-%d", v, r[0], r[1])
 			}
 		}
 	}
