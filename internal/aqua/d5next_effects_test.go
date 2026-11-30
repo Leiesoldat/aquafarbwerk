@@ -639,53 +639,62 @@ func TestD5SequenceParams(t *testing.T) {
 	}
 }
 
-// Scanner's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
-// before: (after write 1, the data source removed, which aquapx doesn't do) the background and
-// second colour, Speed and Smoothness (both go to 0), Width, then each switch on and off.
+// Scanner's and Laser's settings (captures of 2026-11-30, pump ring), each write reproduced from
+// the one before: (after write 1, the data source removed, which aquapx doesn't do) colour
+// changes, Speed and Smoothness (both go to 0), Width, then each switch on and off.
 func TestD5ScannerParams(t *testing.T) {
-	blocks := loadBlocks(t, "d5_scanner_params.txt")
-	def := EffectDefs["scanner"]
-	v := func(k string, n int) EffectParams { return EffectParams{Values: map[string]int{k: n}} }
-	sw := func(k string, on bool) EffectParams { return EffectParams{Switches: map[string]bool{k: on}} }
-	steps := []EffectParams{
+	testScannerLike(t, "scanner", []EffectParams{
 		{Colours: map[string]string{"background": "#6b6b6b"}},
 		{Colours: map[string]string{"colour2": "#1aff8b"}},
-	}
-	for _, s := range []struct {
-		k  string
-		ns []int
-	}{{"speed", []int{0, 52, 100, 25}}, {"smoothness", []int{0, 52, 100, 40}}, {"width", []int{1, 59, 100, 20}}} {
-		for _, n := range s.ns {
-			steps = append(steps, v(s.k, n))
+	}, [][]int{{0, 52, 100, 25}, {0, 52, 100, 40}, {1, 59, 100, 20}})
+}
+
+func TestD5LaserParams(t *testing.T) {
+	testScannerLike(t, "laser", []EffectParams{
+		{Colours: map[string]string{"background": "#686868"}},
+		{Colours: map[string]string{"colour2": "#f71bff"}},
+		{Colours: map[string]string{"colour1": "#fff11b"}},
+	}, [][]int{{0, 66, 100, 25}, {0, 63, 100, 40}, {1, 65, 100, 20}})
+}
+
+func testScannerLike(t *testing.T, name string, steps []EffectParams, sliders [][]int) {
+	t.Helper()
+	blocks := loadBlocks(t, "d5_"+name+"_params.txt")
+	def := EffectDefs[name]
+	v := func(k string, n int) EffectParams { return EffectParams{Values: map[string]int{k: n}} }
+	sw := func(k string, on bool) EffectParams { return EffectParams{Switches: map[string]bool{k: on}} }
+	for i, k := range []string{"speed", "smoothness", "width"} {
+		for _, n := range sliders[i] {
+			steps = append(steps, v(k, n))
 		}
 	}
 	steps = append(steps, sw("colour_change", true), sw("colour_change", false), sw("random", true), sw("random", false),
 		EffectParams{Reverse: true}, EffectParams{}, sw("colour_mode2", true), sw("colour_mode2", false),
 		sw("circular", true), sw("circular", false))
 	if len(blocks) != len(steps)+2 {
-		t.Fatalf("%d blocks for %d steps", len(blocks), len(steps))
+		t.Fatalf("%s: %d blocks for %d steps", name, len(blocks), len(steps))
 	}
 	for i, p := range steps {
-		if pr := p.ProblemFor("scanner"); pr != "" {
-			t.Fatalf("write %d: %s", i+2, pr)
+		if pr := p.ProblemFor(name); pr != "" {
+			t.Fatalf("%s write %d: %s", name, i+2, pr)
 		}
 		got := append([]byte(nil), blocks[i+1]...)
 		d5ApplyParams(got, def, p, D5NextSources[0])
 		if string(got) != string(blocks[i+2]) {
-			t.Errorf("write %d (%+v):\n got %x\nwant %x", i+2, p, got, blocks[i+2])
+			t.Errorf("%s write %d (%+v):\n got %x\nwant %x", name, i+2, p, got, blocks[i+2])
 		}
 	}
 	// aquasuite's defaults: switches off; the colours match the defaults' slots.
-	b, _ := hex.DecodeString(lsEffectBlocks["scanner"])
+	b, _ := hex.DecodeString(lsEffectBlocks[name])
 	if b[fxOffDir] != 0 {
-		t.Error("default switches")
+		t.Errorf("%s default switches", name)
 	}
 	for _, c := range def.Colours {
 		blk := append([]byte(nil), b...)
 		rgb, _ := ParseHexColour(c.Default)
 		d5PutSlot(blk, c.Slot, rgb[0], rgb[1], rgb[2])
 		if string(blk) != string(b) {
-			t.Errorf("%s default %s", c.Key, c.Default)
+			t.Errorf("%s %s default %s", name, c.Key, c.Default)
 		}
 	}
 }

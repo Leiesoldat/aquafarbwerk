@@ -402,3 +402,9 @@ A capture of Scanner on the pump ring (26 writes, every CRC valid,
 | +23..24 | width, 1–100 | 20 |
 | +43..46 | background colour (slot 0) | #0f0f0f |
 | +47..50, +51..54 | colours 1 and 2 (slots 1, 2) | red, green |
+
+### Laser settings (decoded 2026-11-30)
+
+A capture of Laser on the pump ring (27 writes, `internal/aqua/testdata/d5_laser_params.txt`)
+shows the same fields as Scanner at the same offsets; only the default colours differ (green
+and blue).

@@ -35,12 +35,12 @@ func TestModeParams(t *testing.T) {
 		for _, m := range o.Modes {
 			d5 := o.Key == "d5pump" || o.Key == "d5rgbpx"
 			want := (m.Name == "rainbow" || m.Name == "swipingrainbow" || m.Name == "static" || m.Name == "breathing" ||
-				m.Name == "colorshift" || m.Name == "colorchange" || m.Name == "blinking" || m.Name == "colorsequence" || m.Name == "sequence" || m.Name == "scanner") && d5
+				m.Name == "colorshift" || m.Name == "colorchange" || m.Name == "blinking" || m.Name == "colorsequence" || m.Name == "sequence" || m.Name == "scanner" || m.Name == "laser") && d5
 			if m.Params != want || (m.Effect != nil) != want {
 				t.Errorf("%s %s: params %v", o.Key, m.Name, m.Params)
 			}
 			wantAtt := d5 && (m.Name == "rainbow" || m.Name == "static" || m.Name == "breathing" || m.Name == "colorshift" ||
-				m.Name == "colorchange" || m.Name == "blinking" || m.Name == "colorsequence" || m.Name == "sequence" || m.Name == "scanner" || m.Kind == "sensor")
+				m.Name == "colorchange" || m.Name == "blinking" || m.Name == "colorsequence" || m.Name == "sequence" || m.Name == "scanner" || m.Name == "laser" || m.Kind == "sensor")
 			if m.Attenuation != wantAtt {
 				t.Errorf("%s %s: attenuation %v", o.Key, m.Name, m.Attenuation)
 			}

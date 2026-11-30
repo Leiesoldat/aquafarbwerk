@@ -350,27 +350,10 @@ var EffectDefs = map[string]EffectDef{
 	// Speed (+19, 0–100), Smoothness (+21, 0–100), Width (+23, 1–100), and the switches Colour
 	// change / Random colour / reverse / Colour mode 2 / Circular (+2 0x40 / 0x08 / 0x02 / 0x20 /
 	// 0x80).
-	"scanner": {
-		Colours: []EffectColour{
-			{"background", "Background", 0, "#0f0f0f"},
-			{"colour1", "Colour 1", 1, "#ff0000"},
-			{"colour2", "Colour 2", 2, "#00ff00"},
-		},
-		Settings: []EffectSetting{
-			{"speed", "Speed", 19, 0, 100, 25},
-			{"smoothness", "Smoothness", 21, 0, 100, 40},
-			{"width", "Width", 23, 1, 100, 20},
-		},
-		Switches: []EffectSwitch{
-			{"colour_change", "Color change", 0x40, false},
-			{"random", "Random color", 0x08, false},
-			{"colour_mode2", "Color mode 2", 0x20, false},
-			{"circular", "Circular", 0x80, false},
-		},
-		ReverseBit: 0x02,
-		DataSource: true,
-		Controls:   [2]string{"speed", "brightness"},
-	},
+	"scanner": scannerLike("#ff0000", "#00ff00"),
+	// Laser (captured 2026-11-30): Scanner's settings at the same offsets, default colours green
+	// and blue.
+	"laser": scannerLike("#00ff00", "#0000ff"),
 	"swipingrainbow": {
 		Colours: []EffectColour{
 			{"point", "Point colour", 0, "#ffffff"},
@@ -594,4 +577,29 @@ func D5HostDrivenModes() []LightingMode {
 func D5PumpSensorModes() []LightingMode { return dsLightingModes(D5NextSources, dsBright, dsSat) }
 func D5RGBpxSensorModes() []LightingMode {
 	return dsLightingModes(D5NextSources, dsBright, dsSat, dsBar)
+}
+
+// scannerLike is Scanner and Laser: same settings, different default colours.
+func scannerLike(c1, c2 string) EffectDef {
+	return EffectDef{
+		Colours: []EffectColour{
+			{"background", "Background", 0, "#0f0f0f"},
+			{"colour1", "Colour 1", 1, c1},
+			{"colour2", "Colour 2", 2, c2},
+		},
+		Settings: []EffectSetting{
+			{"speed", "Speed", 19, 0, 100, 25},
+			{"smoothness", "Smoothness", 21, 0, 100, 40},
+			{"width", "Width", 23, 1, 100, 20},
+		},
+		Switches: []EffectSwitch{
+			{"colour_change", "Color change", 0x40, false},
+			{"random", "Random color", 0x08, false},
+			{"colour_mode2", "Color mode 2", 0x20, false},
+			{"circular", "Circular", 0x80, false},
+		},
+		ReverseBit: 0x02,
+		DataSource: true,
+		Controls:   [2]string{"speed", "brightness"},
+	}
 }
