@@ -240,7 +240,12 @@ private:
                 }
                 const QJsonObject cl = e.value(QStringLiteral("colour_list")).toObject();
                 fx.listLabel = cl.value(QStringLiteral("label")).toString();
+                fx.listMin = cl.value(QStringLiteral("min")).toInt(1);
                 fx.listMax = cl.value(QStringLiteral("max")).toInt();
+                const QJsonObject lim = e.value(QStringLiteral("limits")).toObject();
+                fx.limitsLabel = lim.value(QStringLiteral("label")).toString();
+                for (const QJsonValue &v : lim.value(QStringLiteral("default")).toArray())
+                    fx.limitsDefault << v.toInt();
                 for (const QJsonValue &cv : cl.value(QStringLiteral("default")).toArray())
                     fx.listDefault << cv.toString();
                 fx.dataSource = e.value(QStringLiteral("datasource")).toBool();

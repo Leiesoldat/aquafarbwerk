@@ -473,3 +473,27 @@ aquasuite's colour picker keeps its own hue/saturation and shows a rounded hex: 
 displayed as #EF93FF was written as hue 1240, saturation 107, where #EF93FF converts to hue 1242,
 saturation 108. A colour copied from aquasuite's hex field therefore lands within a couple of
 steps of what aquasuite wrote, which isn't visible.
+
+### Colour switch settings (decoded 2026-11-30)
+
+A capture of Colour switch on the pump ring (30 writes, every CRC valid,
+`internal/aqua/testdata/d5_colorswitch_params.txt`). The data source's value picks one of up to
+six colours, separated by up to five limits:
+
+| Block offset | Field | Default |
+|---|---|---|
+| +1 | 0x40: brightness by data source, range at +7..10 (its only data-source switch) | off |
+| +2 | 0x40 Blink, 0x01 Fade | off |
+| +3..4 | data source | water |
+| +5 / +6 | Attenuation rising / falling (1–100) | 10 / 15 |
+| +19..20 | number of limits, 1–5 (the colours are one more) | 1 |
+| +21..22 | 0 (the bar's lower end in aquasuite; never changed) | 0 |
+| +23.. | the limits, u16, ascending | 25 |
+| +33..34 | 100 (the bar's upper end; never changed) | 100 |
+| +43.. | the colours from slot 0 | red, yellow (hue 255) |
+
+Adding a limit in aquasuite splits the first segment: the limits shift up a slot (the new first
+one is half the old first) and the first colour is duplicated. Removing one only lowers the
+count. aquapx writes the whole list of colours and limits, so it doesn't copy that behaviour.
+The limits are in the data source's units as far as the capture shows (water temperature,
+with the bar's ends 0 and 100); unconfirmed for other sources.

@@ -465,6 +465,14 @@ function effectSettings(e, onEdit, sources) {
   let touched = Object.keys(e).length > 0;
   const vals = Object.assign({}, e.values), cols = Object.assign({}, e.colours), sws = Object.assign({}, e.switches);
   let list = Array.isArray(e.colour_list) && e.colour_list.length ? e.colour_list.slice() : null; // null: default
+  // Colour switch's limits between the list's colours (null: default).
+  let lims = Array.isArray(e.limits) && e.limits.length ? e.limits.slice() : null;
+  // limitsFor: the n limits as set (or the default), cut or extended (10 above the last), ascending.
+  const limitsFor = (d, n) => {
+    const l = (lims || (d.limits && d.limits.default) || []).slice(0, Math.max(n, 0));
+    while (l.length < n) l.push(Math.min(10000, (l.length ? l[l.length - 1] : 15) + 10));
+    return l.sort((a, b) => a - b);
+  };
   const el = document.createElement('div');
   el.className = 'fxrow';
   const inputs = [];
@@ -586,12 +594,34 @@ function effectSettings(e, onEdit, sources) {
       const add = Object.assign(document.createElement('button'), { className: 'small', textContent: '+', title: 'Add a colour' });
       const drop = Object.assign(document.createElement('button'), { className: 'small', textContent: '−', title: 'Remove the last colour' });
       add.disabled = cur().length >= cl.max;
-      drop.disabled = cur().length <= 1;
-      add.onclick = () => { list = cur(); list.push(list[list.length - 1]); builtFor = null; edited(); };
-      drop.onclick = () => { list = cur(); list.pop(); builtFor = null; edited(); };
+      drop.disabled = cur().length <= (cl.min || 1);
+      add.onclick = () => { list = cur(); list.push(list[list.length - 1]); lims = limitsFor(d, list.length - 1); builtFor = null; edited(); };
+      drop.onclick = () => { list = cur(); list.pop(); lims = limitsFor(d, list.length - 1); builtFor = null; edited(); };
       inputs.push(add, drop);
       line.append(add, drop);
       dyn.append(text(cl.label), line);
+      if (d.limits) {
+        // Colour switch: the data-source values between consecutive colours, ascending.
+        const lline = document.createElement('div');
+        lline.className = 'line';
+        limitsFor(d, cur().length - 1).forEach((v, i) => {
+          const n = document.createElement('input');
+          n.type = 'number'; n.min = '0'; n.max = '10000'; n.step = '1'; n.value = String(v);
+          n.title = `Between colours ${i + 1} and ${i + 2}`;
+          n.addEventListener('change', () => {
+            const x = Math.round(Number(n.value));
+            if (!Number.isFinite(x) || x < 0 || x > 10000) return;
+            lims = limitsFor(d, cur().length - 1);
+            lims[i] = x;
+            lims.sort((a, b) => a - b);
+            builtFor = null;
+            edited();
+          });
+          inputs.push(n);
+          lline.appendChild(n);
+        });
+        dyn.append(text(d.limits.label), lline);
+      }
     }
     for (const c of d.colours || []) {
       const pick = document.createElement('input');
@@ -676,6 +706,7 @@ function effectSettings(e, onEdit, sources) {
       for (const sw of d.switches || []) switches[sw.key] = sw.key in sws ? !!sws[sw.key] : !!sw.default;
       if (Object.keys(switches).length) v.switches = switches;
       if (d.colour_list) v.colour_list = (list || d.colour_list.default).slice(0, d.colour_list.max);
+      if (d.colour_list && d.limits) v.limits = limitsFor(d, v.colour_list.length - 1);
       if (rev.checked && d.reverse) v.reverse = true;
       if (!d.datasource) return v;
       if (speedBy.on.checked) v.control1_by = pair(speedBy);

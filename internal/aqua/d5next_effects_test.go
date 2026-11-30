@@ -995,6 +995,72 @@ func TestD5StardustParams(t *testing.T) {
 	}
 }
 
+// Colour switch's settings (capture of 2026-11-30, pump ring), each write reproduced from the
+// one before by sending the whole colour list and limits, as the window and page do.
+func TestD5ColourSwitchParams(t *testing.T) {
+	blocks := loadBlocks(t, "d5_colorswitch_params.txt")
+	def := EffectDefs["colorswitch"]
+	n := func(v int) *int { return &v }
+	const r, y = "#ff0000", "#fffe00"
+	ls := func(cols []string, lim ...int) EffectParams { return EffectParams{ColourList: cols, Limits: lim} }
+	steps := []EffectParams{
+		{Rising: n(1)}, {Rising: n(100)}, {Rising: n(10)}, {Falling: n(1)}, {Falling: n(100)}, {Falling: n(15)},
+		ls([]string{r, r, y}, 12, 25),
+		ls([]string{r, r, r, y}, 6, 12, 25),
+		ls([]string{r, r, r, r, y}, 3, 6, 12, 25),
+		ls([]string{r, r, r, r, r, y}, 2, 3, 6, 12, 25),
+	}
+	six := []string{r, r, r, r, r, y}
+	for _, lim := range [][]int{{2, 3, 6, 12, 83}, {2, 3, 6, 12, 88}, {2, 3, 6, 50, 88}, {2, 3, 30, 50, 88}, {2, 16, 30, 50, 88}} {
+		steps = append(steps, ls(six, lim...))
+	}
+	lim := []int{2, 16, 30, 50, 88}
+	cols := append([]string(nil), six...)
+	for _, c := range []struct {
+		i   int
+		hex string
+	}{{1, "#31fbff"}, {0, "#1872ff"}, {2, "#18ff4b"}, {3, "#e8ff19"}, {4, "#ff7c0f"}, {5, "#ff0000"}} {
+		cols = append([]string(nil), cols...)
+		cols[c.i] = c.hex
+		steps = append(steps, ls(cols, lim...))
+	}
+	sw := func(k string, on bool) EffectParams { return EffectParams{Switches: map[string]bool{k: on}} }
+	steps = append(steps, sw("blink", true), sw("blink", false), sw("fade", true), sw("fade", false),
+		EffectParams{Control1By: &[2]int{20, 70}}, EffectParams{Control1By: &[2]int{10, 70}}, EffectParams{Control1By: &[2]int{10, 50}},
+		EffectParams{ColourList: cols[:5], Limits: lim[:4], Control1By: &[2]int{10, 50}})
+	if len(blocks) != len(steps)+1 {
+		t.Fatalf("%d blocks for %d steps", len(blocks), len(steps))
+	}
+	for i, p := range steps {
+		if pr := p.ProblemFor("colorswitch"); pr != "" {
+			t.Fatalf("write %d: %s", i+1, pr)
+		}
+		got := append([]byte(nil), blocks[i]...)
+		d5ApplyParams(got, def, p, D5NextSources[0])
+		if string(got) != string(blocks[i+1]) {
+			t.Errorf("write %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
+		}
+	}
+	// aquasuite's defaults: one limit (25) between red and yellow.
+	b, _ := hex.DecodeString(lsEffectBlocks["colorswitch"])
+	if get16(b, 19) != 1 || get16(b, def.Limits.Off) != 25 {
+		t.Error("default limits")
+	}
+	for _, bad := range []EffectParams{
+		{ColourList: []string{r}},                          // at least two colours
+		{ColourList: []string{r, y}},                       // no limits
+		{ColourList: []string{r, y, r}, Limits: []int{30, 20}}, // not ascending
+		{Limits: []int{5}},                                 // limits without colours
+	} {
+		if bad.ProblemFor("colorswitch") == "" {
+			t.Errorf("%+v accepted", bad)
+		}
+	}
+	if (EffectParams{ColourList: []string{r, y}, Limits: []int{5}}).ProblemFor("colorchange") == "" {
+		t.Error("limits accepted for an effect without them")
+	}
+}
+
 // Blinking's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
 // before: the two data-source switches on and off, then (after the source was removed, write
 // 5, which aquapx doesn't do) the background colour, the colour list grown to 4 and shrunk to 2

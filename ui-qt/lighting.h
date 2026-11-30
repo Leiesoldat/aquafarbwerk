@@ -12,6 +12,8 @@
 #include "modepicker.h"
 #include "widgets.h"
 
+#include <algorithm>
+
 #include <QColorDialog>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -55,8 +57,10 @@ struct FxDef {
     std::vector<FxSetting> settings;
     std::vector<FxSwitch> switches;
     QString listLabel;              // its colour list's label ("" if it has none)
-    int listMax = 0;
+    int listMin = 1, listMax = 0;
     QStringList listDefault;
+    QString limitsLabel;      // Colour switch's limits between the list's colours ("" if none)
+    QList<int> limitsDefault;
     bool dataSource = false;
     bool reverse = false; // its reverse direction is decoded
     QString controls[2];  // what the two "control ... by data source" switches control
@@ -865,18 +869,20 @@ private:
                     return;
                 QStringList l = fxListColours(*cm);
                 l << l.last();
+                fxLimits_ = fxLimitValues(*cm, l.size() - 1); // a new limit above the last one
                 setFxList(l);
             });
             auto *drop = new QToolButton;
             drop->setText(QStringLiteral("\u2212"));
             drop->setToolTip(QStringLiteral("Remove the last colour"));
-            drop->setEnabled(list.size() > 1);
+            drop->setEnabled(list.size() > m->fx.listMin);
             connect(drop, &QToolButton::clicked, this, [this] {
                 const ModeInfo *cm = currentMode();
                 if (!cm)
                     return;
                 QStringList l = fxListColours(*cm);
                 l.removeLast();
+                fxLimits_ = fxLimitValues(*cm, l.size() - 1);
                 setFxList(l);
             });
             h->addWidget(add);
@@ -884,6 +890,37 @@ private:
             h->addStretch(1);
             grid->addWidget(new QLabel(m->fx.listLabel), r, 0);
             grid->addWidget(row, r++, 1, 1, 2);
+            if (!m->fx.limitsLabel.isEmpty()) {
+                // Colour switch: the data-source values between consecutive colours, ascending
+                // (re-sorted when one is edited), in the source's units.
+                auto *lrow = new QWidget;
+                auto *lh = new QHBoxLayout(lrow);
+                lh->setContentsMargins(0, 0, 0, 0);
+                const QList<int> lim = fxLimitValues(*m, list.size() - 1);
+                for (int i = 0; i < lim.size(); i++) {
+                    auto *sp = new QSpinBox;
+                    sp->setRange(0, 10000);
+                    sp->setValue(lim.at(i));
+                    sp->setToolTip(QStringLiteral("Between colours %1 and %2").arg(i + 1).arg(i + 2));
+                    connect(sp, &QSpinBox::editingFinished, this, [this, i, sp] {
+                        const ModeInfo *cm = currentMode();
+                        if (!cm)
+                            return;
+                        QList<int> l = fxLimitValues(*cm, fxListColours(*cm).size() - 1);
+                        if (i >= l.size() || l.at(i) == sp->value())
+                            return;
+                        l[i] = sp->value();
+                        std::sort(l.begin(), l.end());
+                        fxLimits_ = l;
+                        fxBuiltFor_ = QStringLiteral("\n"); // show them sorted
+                        effectEdited();
+                    });
+                    lh->addWidget(sp);
+                }
+                lh->addStretch(1);
+                grid->addWidget(new QLabel(m->fx.limitsLabel), r, 0);
+                grid->addWidget(lrow, r++, 1, 1, 2);
+            }
         }
         for (const FxColour &c : m->fx.colours) {
             auto *b = new QPushButton;
@@ -952,6 +989,9 @@ private:
         fxList_ = QStringList();
         for (const QJsonValue &v : e.value(QStringLiteral("colour_list")).toArray())
             fxList_ << v.toString();
+        fxLimits_.clear();
+        for (const QJsonValue &v : e.value(QStringLiteral("limits")).toArray())
+            fxLimits_ << v.toInt();
         fxBuiltFor_ = QStringLiteral("\n"); // rebuild with these values
         rising_->setValue(e.value(QStringLiteral("rising")).toInt(10)); // aquasuite's defaults
         falling_->setValue(e.value(QStringLiteral("falling")).toInt(15));
@@ -995,6 +1035,12 @@ private:
             e.insert(QStringLiteral("switches"), switches);
         if (!m->fx.listLabel.isEmpty())
             e.insert(QStringLiteral("colour_list"), QJsonArray::fromStringList(fxListColours(*m)));
+        if (!m->fx.listLabel.isEmpty() && !m->fx.limitsLabel.isEmpty()) {
+            QJsonArray lim;
+            for (int v : fxLimitValues(*m, fxListColours(*m).size() - 1))
+                lim.append(v);
+            e.insert(QStringLiteral("limits"), lim);
+        }
         if (reverse_->isChecked() && m->fx.reverse)
             e.insert(QStringLiteral("reverse"), true);
         if (!m->fx.dataSource)
@@ -1052,6 +1098,19 @@ private:
             l << QStringLiteral("#ff0000");
         while (l.size() > std::max(m.fx.listMax, 1))
             l.removeLast();
+        return l;
+    }
+
+    // fxLimitValues is Colour switch's n limits as set here (or the default), cut or extended
+    // (each new one 10 above the last) to n, ascending.
+    QList<int> fxLimitValues(const ModeInfo &m, int n) const
+    {
+        QList<int> l = fxLimits_.isEmpty() ? m.fx.limitsDefault : fxLimits_;
+        while (l.size() > std::max(n, 0))
+            l.removeLast();
+        while (l.size() < n)
+            l << std::min(10000, (l.isEmpty() ? 15 : l.last()) + 10);
+        std::sort(l.begin(), l.end());
         return l;
     }
 
@@ -1574,7 +1633,8 @@ private:
     QString fxBuiltFor_;                  // the effect fxSettings_ was built for
     QJsonObject fxValues_, fxColours_;    // slider values and colours as set ("effect" values / colours)
     QJsonObject fxSwitches_;              // on/off settings as set ("effect" switches)
-    QStringList fxList_;                  // the colour list as set ("effect" colour_list; empty: default)
+    QStringList fxList_;
+    QList<int> fxLimits_; // Colour switch's limits as set ("effect" limits; empty: default)                  // the colour list as set ("effect" colour_list; empty: default)
     std::map<QString, std::vector<QWidget *>> fxRows_; // each slider's row, by setting key
     QWidget *effectBox_ = nullptr;
     QLabel *effectNote_ = nullptr, *risingValue_ = nullptr, *fallingValue_ = nullptr;

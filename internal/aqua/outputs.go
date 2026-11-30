@@ -29,6 +29,9 @@ type EffectParams struct {
 	Colours map[string]string `json:"colours,omitempty"`
 	// ColourList is its list of colours (EffectDef.ColourList), "#rrggbb".
 	ColourList []string `json:"colour_list,omitempty"`
+	// Limits are Colour switch's limits (EffectDef.Limits), in the data source's units: one
+	// fewer than ColourList, ascending. Only with a ColourList.
+	Limits []int `json:"limits,omitempty"`
 	// Switches are its on/off settings by EffectSwitch key ("fade", ...).
 	Switches map[string]bool `json:"switches,omitempty"`
 	Reverse  bool            `json:"reverse,omitempty"` // reverse direction
@@ -87,12 +90,25 @@ func (p EffectParams) ProblemFor(mode string) string {
 			return fmt.Sprintf("%q has no switch %q", mode, k)
 		}
 	}
+	if len(p.Limits) > 0 || (def.Limits != nil && len(p.ColourList) > 0) {
+		switch {
+		case def.Limits == nil:
+			return fmt.Sprintf("%q has no limits", mode)
+		case len(p.Limits) != len(p.ColourList)-1:
+			return fmt.Sprintf("%d limits for %d colours (one fewer than the colours)", len(p.Limits), len(p.ColourList))
+		}
+		for i, v := range p.Limits {
+			if v < 0 || v > 65535 || (i > 0 && v < p.Limits[i-1]) {
+				return fmt.Sprintf("limits %v (ascending, 0-65535)", p.Limits)
+			}
+		}
+	}
 	if len(p.ColourList) > 0 {
 		if def.ColourList == nil {
 			return fmt.Sprintf("%q has no colour list", mode)
 		}
-		if len(p.ColourList) > def.ColourList.Max {
-			return fmt.Sprintf("%d colours (at most %d)", len(p.ColourList), def.ColourList.Max)
+		if len(p.ColourList) > def.ColourList.Max || len(p.ColourList) < def.ColourList.Min {
+			return fmt.Sprintf("%d colours (%d-%d)", len(p.ColourList), def.ColourList.Min, def.ColourList.Max)
 		}
 		for _, c := range p.ColourList {
 			if _, err := ParseHexColour(c); err != nil {

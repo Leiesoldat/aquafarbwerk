@@ -173,15 +173,28 @@ type EffectSwitch struct {
 // colour slots from Slot, with n at CountOff (u16 BE). Slots past them keep what they had.
 type EffectColourList struct {
 	Label    string   `json:"label"`
+	Min      int      `json:"min"` // fewest colours (1, or 2 for Colour switch)
 	Max      int      `json:"max"` // the block has room for 6 slots, Slot..5
 	Slot     int      `json:"-"`
 	CountOff int      `json:"-"`
-	Default  []string `json:"default"`
+	// CountLess: the count stored is the number of colours less this (Colour switch stores its
+	// number of limits, one less than its colours).
+	CountLess int      `json:"-"`
+	Default   []string `json:"default"`
+}
+
+// EffectLimits are Colour switch's limits: the data-source values between consecutive colours
+// of its colour list (one fewer than the colours), u16 BE from Off, ascending.
+type EffectLimits struct {
+	Label   string `json:"label"`
+	Off     int    `json:"-"`
+	Default []int  `json:"default"`
 }
 
 // EffectDef is what's decoded of an effect's settings, in aquasuite's order.
 type EffectDef struct {
 	ColourList *EffectColourList `json:"colour_list,omitempty"`
+	Limits     *EffectLimits     `json:"limits,omitempty"` // between the colour list's colours
 	Colours    []EffectColour    `json:"colours,omitempty"`
 	Settings   []EffectSetting   `json:"settings,omitempty"`
 	Switches   []EffectSwitch    `json:"switches,omitempty"`
@@ -189,16 +202,19 @@ type EffectDef struct {
 	Reverse    bool              `json:"reverse"`    // it has a known ReverseBit (set in init)
 	DataSource bool              `json:"datasource"` // its two controls (Controls) can follow a data source
 	// Controls are what the two "control ... by data source" switches control, as aquasuite
-	// words them; an empty second one means the effect has only the first switch (Flame).
 	// words them ("speed", "brightness", "saturation", "intensity"); the first uses +1 0x40 and
-	// the range at +7..10, the second 0x80 and +13..16. A slider with the same key is what the
-	// switch takes over, so the UIs hide it while the switch is on.
+	// the range at +7..10, the second 0x80 and +13..16. An empty second one means the effect
+	// has only the first switch (Flame). A slider with the same key is what the switch takes
+	// over, so the UIs hide it while the switch is on.
 	Controls [2]string `json:"controls,omitempty"`
 }
 
 func init() {
 	for name, d := range EffectDefs {
 		d.Reverse = d.ReverseBit != 0
+		if d.ColourList != nil && d.ColourList.Min == 0 {
+			d.ColourList.Min = 1
+		}
 		EffectDefs[name] = d
 	}
 }
@@ -401,6 +417,22 @@ var EffectDefs = map[string]EffectDef{
 	// Stardust (captured 2026-11-30): Rain's settings again; defaults speed 25, 3 items, size 60,
 	// smoothness 15.
 	"stardust": rainLike(25, 3, 60, 15, false),
+	// Colour switch (captured 2026-11-30): picks a colour by where the data source's value lies
+	// between limits. Its colour list (slot 0 on) has one more colour than limits; +19 holds the
+	// number of limits (1-5), the limits are at +23.. (u16, ascending; +21 and +33 hold 0 and
+	// 100, the bar's ends in aquasuite, and are left alone). Blink / Fade are +2 0x40 / 0x01;
+	// its one data-source switch, brightness, is the first control (+1 0x40, range +7..10).
+	"colorswitch": {
+		ColourList: &EffectColourList{Label: "Colours", Min: 2, Max: 6, CountOff: 19, CountLess: 1,
+			Default: []string{"#ff0000", "#fffe00"}},
+		Limits: &EffectLimits{Label: "Limits", Off: 23, Default: []int{25}},
+		Switches: []EffectSwitch{
+			{"blink", "Blink", 0x40, false},
+			{"fade", "Fade", 0x01, false},
+		},
+		DataSource: true,
+		Controls:   [2]string{"brightness", ""},
+	},
 	"swipingrainbow": {
 		Colours: []EffectColour{
 			{"point", "Point colour", 0, "#ffffff"},
@@ -462,7 +494,12 @@ func d5ApplyParams(blk []byte, def EffectDef, p EffectParams, src DataSource) {
 				d5PutSlot(blk, l.Slot+i, rgb[0], rgb[1], rgb[2])
 			}
 		}
-		put16(blk, l.CountOff, uint16(len(p.ColourList)))
+		put16(blk, l.CountOff, uint16(len(p.ColourList)-l.CountLess))
+	}
+	if l := def.Limits; l != nil {
+		for i, v := range p.Limits {
+			put16(blk, l.Off+2*i, uint16(v))
+		}
 	}
 	for _, sw := range def.Switches {
 		if on, ok := p.Switches[sw.Key]; ok {
