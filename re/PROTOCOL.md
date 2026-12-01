@@ -543,5 +543,6 @@ aquasuite's Strips switch, under the effect panel on the RGBpx page, is config b
 off, 0x00 on (`D5_RGBpx_Strips_On-Off` capture: the only change besides the CRC). It's the
 flag aquapx already used for the pump ring's "off", but it isn't the ring's alone: per the
 user, it turns off both the pump ring and the RGBpx header, and the RGBpx header then shows a
-fallback colour. Not yet wired to the settings window's Strips switch (which shows black on
+fallback colour (grey on the user's system, after a long session without a power cycle; not
+in the config captures, so possibly the header's own default; to recheck after a power cycle). Not yet wired to the settings window's Strips switch (which shows black on
 the RGBpx header).
