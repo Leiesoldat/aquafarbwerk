@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"os/user"
@@ -66,6 +67,7 @@ func launchWindow(uid int) error {
 	if err != nil {
 		return err
 	}
+	log.Printf("settings window: starting %s", prog)
 	unit := "aquapx-settings-" + strconv.FormatInt(time.Now().Unix(), 10)
 
 	// First: systemd's own way into a user's session.
