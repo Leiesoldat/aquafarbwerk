@@ -118,6 +118,7 @@ func (s *Server) RunSettings(stop <-chan struct{}, path string) {
 			set:      s.setBrightness,
 			setOwned: s.setBrightnessOwned,
 		},
+		strips:        s.setStrips,
 		setPageOwned:  s.setPageOwned,
 		applyLighting: s.applyPageLighting,
 	})
@@ -135,6 +136,8 @@ type settingsDeps struct {
 	fwOptions func() *optionsTarget
 	// brightness is the D5 Next's master brightness access (nil in tests that don't use it).
 	brightness *brightnessTarget
+	// strips sets the D5 Next's Strips switch (aquasuite's; on = LEDs on); nil in tests.
+	strips func(on bool) error
 	// usbReset resets a device (an aqua.USBDevices key); nil in tests that don't use it.
 	usbReset func(device string) error
 }
@@ -190,6 +193,7 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 	knownSrc := map[string]string{}                     // sensor targets: the source known[key] was read for
 	retryAt := map[string]time.Time{}                   // failed writes and reads wait until then
 	applied := map[string]string{}                      // page-set lighting last applied per output, as JSON
+	stripsLast := ""                                    // the Strips switch last applied ("on" / "off")
 	var knownOpts map[string]aqua.FarbwerkOutputOptions // the Farbwerk's options, once read
 	var lastMod time.Time
 	var cur aqua.Settings
@@ -228,6 +232,7 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 		}
 		applyPageLighting(cur, applied, retryAt, d)
 		applyBrightness(cur, retryAt, d.brightness)
+		applyStrips(cur, &stripsLast, retryAt, d.strips)
 		if d.fwOptions != nil {
 			if t := d.fwOptions(); t != nil {
 				if st, changed := syncFarbwerkOptions(path, cur, &knownOpts, retryAt, t); changed {
@@ -522,6 +527,33 @@ func describeOptions(o aqua.FarbwerkOutputOptions) string {
 		s += fmt.Sprintf(", fading curve %v", *o.FadeCurve)
 	}
 	return s
+}
+
+// applyStrips writes the settings' Strips switch to the D5 Next when it changes (and once at
+// start when it's off). Left on, it isn't forced, so CoolerControl's "off" for the pump ring
+// still works.
+func applyStrips(cur aqua.Settings, last *string, retryAt map[string]time.Time, set func(on bool) error) {
+	if set == nil {
+		return
+	}
+	want := "on"
+	if cur.D5StripsOff {
+		want = "off"
+	}
+	if *last == "" && want == "on" {
+		*last = want // not forced on at start
+		return
+	}
+	if *last == want || time.Now().Before(retryAt["d5-strips"]) {
+		return
+	}
+	if err := set(want == "on"); err != nil {
+		log.Printf("settings: D5 Next strips %s: %v (retrying in a minute)", want, err)
+		retryAt["d5-strips"] = time.Now().Add(time.Minute)
+		return
+	}
+	*last = want
+	log.Printf("settings: D5 Next strips %s (set in the settings window)", want)
 }
 
 // applyBrightness writes the settings' D5 Next brightness when it differs from what the D5 Next

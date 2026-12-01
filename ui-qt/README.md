@@ -15,8 +15,9 @@ Output 1-4). Every output has the same panel:
 - **D5 Next pump ring and RGBpx LED** follow aquasuite's RGBpx page, which shows both the
   same way: a header with the effect's name, an LED preview (an approximation of the effect)
   and a gear menu to choose the effect; the colour wheel; **Data source +** to make the colour
-  follow a D5 Next sensor or a Blend; and the effect's own settings. Below the RGBpx LED tab
-  only, the **Strips** switch (off is black; the mode and colours are kept) and the D5 Next's
+  follow a D5 Next sensor or a Blend; and the effect's own settings. Below the RGBpx LED tab,
+  the D5 Next's **Strips** switch, as aquasuite's (off turns off the pump ring, and the RGBpx
+  header shows its fallback colour; the effects and colours are kept), and its
   **brightness** (it dims the pump ring too; setting it here overrides CoolerControl's D5 Next
   Brightness channel until you press "Let CoolerControl set it").
 - **Copy settings from** another output of the same device (Farbwerk outputs from each other;

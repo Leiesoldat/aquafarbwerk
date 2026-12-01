@@ -558,6 +558,15 @@ func (s *Server) setBrightness(pct int) error {
 	return nil
 }
 
+// setStrips sets the D5 Next's Strips switch (aquasuite's LEDs on/off).
+func (s *Server) setStrips(on bool) error {
+	dev := s.getDev()
+	if dev == nil {
+		return fmt.Errorf("D5 Next not connected")
+	}
+	return dev.SetStrips(on)
+}
+
 // cachedBrightness is the D5 Next brightness the plugin last read or set, -1 if unknown.
 func (s *Server) cachedBrightness() int {
 	s.brightMu.Lock()

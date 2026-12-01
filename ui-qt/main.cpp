@@ -110,8 +110,9 @@ public:
             {"fw1", "Farbwerk RGB Output 1"}, {"fw2", "Farbwerk RGB Output 2"},
             {"fw3", "Farbwerk RGB Output 3"}, {"fw4", "Farbwerk RGB Output 4"},
         };
-        const QString d5Note = QStringLiteral("The D5 Next's overall brightness (pump ring and RGBpx LEDs together) is on "
-                                              "the RGBpx LED tab, or CoolerControl's \"D5 Next Brightness\" channel.");
+        const QString d5Note = QStringLiteral("The D5 Next's Strips switch and overall brightness (pump ring and RGBpx LEDs "
+                                              "together) are on the RGBpx LED tab; the brightness is also CoolerControl's "
+                                              "\"D5 Next Brightness\" channel.");
         // Copy settings only between outputs of the same device ("fw1".."fw4"; the D5 Next's
         // pump ring and RGBpx LED), like aquasuite.
         auto device = [](const char *key) { return QString::fromLatin1(key).left(2); };

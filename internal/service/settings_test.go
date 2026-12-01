@@ -482,3 +482,23 @@ func TestFindWindowProgram(t *testing.T) {
 		t.Fatalf("got %q, want the newest %q", got, newer)
 	}
 }
+
+// The Strips switch is written when it changes, and at start only when it's off.
+func TestApplyStrips(t *testing.T) {
+	var calls []bool
+	set := func(on bool) error { calls = append(calls, on); return nil }
+	retry := map[string]time.Time{}
+	last := ""
+	applyStrips(aqua.Settings{}, &last, retry, set) // on at start: left alone
+	applyStrips(aqua.Settings{D5StripsOff: true}, &last, retry, set)
+	applyStrips(aqua.Settings{D5StripsOff: true}, &last, retry, set) // unchanged
+	applyStrips(aqua.Settings{}, &last, retry, set)
+	if len(calls) != 2 || calls[0] || !calls[1] {
+		t.Errorf("calls %v, want [false true]", calls)
+	}
+	last, calls = "", nil
+	applyStrips(aqua.Settings{D5StripsOff: true}, &last, retry, set) // off at start: written
+	if len(calls) != 1 || calls[0] {
+		t.Errorf("calls %v, want [false]", calls)
+	}
+}

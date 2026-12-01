@@ -459,8 +459,9 @@ public:
             }
             setEffect(l.value(QStringLiteral("effect")).toObject());
             if (stripsOn_) {
+                // The D5 Next's Strips switch (all its LEDs), not this output's own setting.
                 const QSignalBlocker b3(stripsOn_);
-                stripsOn_->setChecked(!l.value(QStringLiteral("off")).toBool());
+                stripsOn_->setChecked(!settings.value(QStringLiteral("d5_strips_off")).toBool());
             }
         }
         if (strips_) {
@@ -533,8 +534,6 @@ public:
             for (int k = 0; k < colourCount(); k++)
                 cs.append(col_[k].name(QColor::HexRgb));
             QJsonObject l{{QStringLiteral("mode"), mode_->currentData().toString()}, {QStringLiteral("colors"), cs}};
-            if (stripsOn_ && !stripsOn_->isChecked())
-                l.insert(QStringLiteral("off"), true);
             const ModeInfo *cm = currentMode();
             if (effectBox_ && hasEffect_ && cm && (cm->params || cm->attenuation)) {
                 for (const BySource *by : {&speedBy_, &brightBy_})
@@ -574,6 +573,10 @@ public:
         }
 
         if (strips_) {
+            if (stripsOn_ && !stripsOn_->isChecked())
+                out.insert(QStringLiteral("d5_strips_off"), true);
+            else
+                out.remove(QStringLiteral("d5_strips_off"));
             if (brightOwned_)
                 out.insert(QStringLiteral("d5_brightness"), brightSlider_->value());
             else
@@ -1353,6 +1356,10 @@ private:
                                                "overrides CoolerControl's D5 Next Brightness channel."));
         note->setWordWrap(true);
         note->setForegroundRole(QPalette::PlaceholderText);
+        // aquasuite's Strips switch: all the D5 Next's LEDs (the pump ring goes dark, the RGBpx
+        // header shows its fallback colour), independent of "Set mode and colours here".
+        stripsOn_->setToolTip(QStringLiteral("Off turns off the D5 Next's LEDs: the pump ring goes dark and the "
+                                             "RGBpx header shows its fallback colour"));
         g->addWidget(stripsOn_, 0, 0, 1, 3);
         g->addWidget(new QLabel(QStringLiteral("Brightness")), 1, 0);
         g->addWidget(brightValue_, 1, 1);
@@ -1525,8 +1532,6 @@ private:
         // The gear stays enabled: choosing a mode there also switches "Set here" on.
         addSource_->setEnabled(own);
         removeSource_->setEnabled(own);
-        if (stripsOn_)
-            stripsOn_->setEnabled(own);
         updateStrip(leds_);
         fillMenus();
     }

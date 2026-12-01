@@ -41,6 +41,10 @@ type Settings struct {
 	// RGBpx LEDs) when set in the settings window. While set, the plugin ignores CoolerControl's
 	// "D5 Next Brightness" channel.
 	D5Brightness *int `json:"d5_brightness,omitempty"`
+	// D5StripsOff is aquasuite's Strips switch, off: the D5 Next's LEDs off (the pump ring dark,
+	// the RGBpx header on its fallback colour), the effects and colours kept. Set in the
+	// settings window, under the RGBpx LED tab with the brightness.
+	D5StripsOff bool `json:"d5_strips_off,omitempty"`
 	// OpenWindow is set (to the time, in ms since 1970) by the plugin page's "Open settings
 	// window" button: the plugin then opens the Qt settings window in the desktop session and
 	// clears it. Only a fixed program is started; this field can't choose what runs.

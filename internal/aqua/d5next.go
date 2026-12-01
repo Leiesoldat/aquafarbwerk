@@ -67,6 +67,10 @@ type D5Next struct {
 	// pausedUntil: after a request still fails once retried, the pump isn't asked again until
 	// then (guarded by mu). See d5Pause.
 	pausedUntil time.Time
+	// stripsOff: aquasuite's Strips switch is off (SetStrips). Every config write then keeps
+	// the on/off flag (offOnOff) at off, so an effect written for the pump ring, which clears
+	// it, doesn't turn the LEDs back on. Guarded by mu.
+	stripsOff bool
 	pauseLogged bool
 }
 
@@ -171,6 +175,9 @@ func (d *D5Next) writeConfigSave(cfg []byte, save bool) error {
 	if len(cfg) != d5nLen {
 		return fmt.Errorf("bad config length %d", len(cfg))
 	}
+	if d.stripsOff {
+		cfg[offOnOff] = 0x02
+	}
 	c := CRC16USB(cfg[1:offCRC])
 	cfg[offCRC] = byte(c >> 8)
 	cfg[offCRC+1] = byte(c)
@@ -247,6 +254,29 @@ func (d *D5Next) Off() error {
 		return err
 	}
 	cfg[offOnOff] = 0x02
+	return d.writeConfig(cfg)
+}
+
+// SetStrips is aquasuite's Strips switch: the on/off flag (offOnOff, 0x00 on / 0x02 off, decoded
+// 2026-11-30). Off turns off the pump ring, and the RGBpx header shows its fallback colour (grey
+// so far); the effects and colours are kept. While off, later config writes keep it off.
+// Switching on clears the flag even if the pump ring's lighting was "off".
+func (d *D5Next) SetStrips(on bool) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.stripsOff = !on
+	cfg, err := d.readConfig()
+	if err != nil {
+		return err
+	}
+	want := byte(0x02)
+	if on {
+		want = 0x00
+	}
+	if cfg[offOnOff] == want {
+		return nil
+	}
+	cfg[offOnOff] = want
 	return d.writeConfig(cfg)
 }
 
