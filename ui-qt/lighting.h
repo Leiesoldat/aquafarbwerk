@@ -199,13 +199,12 @@ public:
         left->addWidget(preview_, 6, 1);
         left->setRowStretch(7, 1);
 
-        auto *centre = new QVBoxLayout;
-        centre->addWidget(wheel_, 0, Qt::AlignHCenter);
+        // The brightness row runs under the RGB fields and the wheel, its label in line with
+        // the R / G / B labels.
         auto *brightRow = new QHBoxLayout;
         brightRow->addWidget(new QLabel(QStringLiteral("Brightness")));
         brightRow->addWidget(bright_);
         brightRow->addWidget(brightBar_, 1);
-        centre->addLayout(brightRow);
 
         // Right: the mode's source and range, then options.
         source_ = new QLabel;
@@ -277,13 +276,13 @@ public:
         // The colour section (fields, wheel, brightness, palette) stays its default size; extra
         // width goes to the gap before the options column, extra height below everything.
         auto *colour = new QWidget;
-        auto *colourRow = new QHBoxLayout(colour);
+        auto *colourRow = new QGridLayout(colour);
         colourRow->setContentsMargins(0, 0, 0, 0);
-        colourRow->addLayout(left);
-        colourRow->addLayout(centre);
-        colourRow->addWidget(swatches_, 0, Qt::AlignTop);
+        colourRow->addLayout(left, 0, 0);
+        colourRow->addWidget(wheel_, 0, 1, Qt::AlignHCenter | Qt::AlignTop);
+        colourRow->addWidget(swatches_, 0, 2, Qt::AlignTop);
+        colourRow->addLayout(brightRow, 1, 0, 1, 2);
         colour->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed); // its natural size, no more
-        brightBar_->setMaximumWidth(ColourWheel::kSize);
 
         auto *body = new QHBoxLayout;
         body->addWidget(colour, 0, Qt::AlignTop);
