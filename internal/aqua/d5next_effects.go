@@ -124,7 +124,7 @@ var (
 	// d5Strip is the RGBpx LED output header (aquasuite: "RGBpx LED"), decoded 2026-11-27 from a
 	// capture of aquasuite stepping through all 23 effects on it: block [243:310), everything
 	// else in the report unchanged. Every block matches the pump's except Sound Bars' byte 4
-	// (0x0e here, 0x14 on the pump; likely its bar length).
+	// (0x0e here, 0x14 on the pump): the low byte of its source, "Volume L+R" (+3..4).
 	d5Strip = d5Channel{name: "strip", blockStart: offStripEffect, dsModes: d5RGBpxDSModes, overrides: map[string]map[int]byte{
 		"soundbars": {4: 0x0e},
 	}}
@@ -220,6 +220,9 @@ type EffectDef struct {
 	// RangeSwitches: a switch per range of the colour list (Bar graph's Blink), in range order;
 	// the UIs show each on its range's row rather than in the switch list.
 	RangeSwitches []string `json:"range_switches,omitempty"`
+	// Attenuation: Rising / Falling apply although the effect has no data-source choice here
+	// (Sound bars follows the PC's audio level).
+	Attenuation bool `json:"-"`
 	// Controls are what the two "control ... by data source" switches control, as aquasuite
 	// words them ("speed", "brightness", "saturation", "intensity"); the first uses +1 0x40 and
 	// the range at +7..10, the second 0x80 and +13..16. An empty second one means the effect
@@ -493,6 +496,32 @@ var EffectDefs = map[string]EffectDef{
 		DataSource:   true,
 		SourceDriven: true,
 		Controls:     [2]string{"rotation", ""},
+	},
+	// Sound bars (captured 2026-11-30): Bar graph's layout without rotation or per-range Blink,
+	// following the PC's audio level (+3..4 = 0x0014, "Volume L+R" on the pump; 0x000e on the
+	// RGBpx header). Peak hold time defaults to 5. Host-driven: aquasuite streams the level,
+	// so it's not offered to CoolerControl until aquapx can do that; the settings are decoded.
+	"soundbars": {
+		Colours: []EffectColour{
+			{"background", "Background", 0, "#050505"},
+			{"peak", "Peak colour", 1, "#ffffff"},
+		},
+		ColourList: &EffectColourList{Label: "Colours", Min: 2, Max: 4, Slot: 2, CountOff: 25, CountLess: 1,
+			Default: []string{"#ff0000", "#fffe00"}},
+		Limits: &EffectLimits{Label: "Limits", Off: 27, LowOff: 19, HighOff: 21, Default: []int{25},
+			DefaultRange: [2]int{0, 100}},
+		Settings: []EffectSetting{
+			{"peak_hold", "Peak hold time", 33, 0, 100, 5},
+		},
+		Needs: map[string]string{"peak": "show_peak", "peak_hold": "show_peak"},
+		Switches: []EffectSwitch{
+			{"show_bar", "Show bar", 0x04, true},
+			{"show_ranges", "Show ranges", 0x02, true},
+			{"fade_ranges", "Fade ranges", 0x01, false},
+			{"show_peak", "Show peak value", 0x20, false},
+		},
+		ReverseBit:  0x08,
+		Attenuation: true,
 	},
 	"swipingrainbow": {
 		Colours: []EffectColour{

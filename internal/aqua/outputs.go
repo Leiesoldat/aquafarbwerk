@@ -62,7 +62,7 @@ func EffectHasParams(mode string) bool {
 // ("<source>-<kind>").
 func EffectHasAttenuation(mode string) bool {
 	if d, ok := EffectDefs[mode]; ok {
-		return d.DataSource
+		return d.DataSource || d.Attenuation
 	}
 	return strings.Contains(mode, "-") && !strings.HasPrefix(mode, "blend-")
 }

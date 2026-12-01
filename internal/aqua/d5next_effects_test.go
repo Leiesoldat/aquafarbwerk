@@ -1225,6 +1225,58 @@ func TestD5BarGraphBlink(t *testing.T) {
 	}
 }
 
+// Sound bars' settings (capture of 2026-11-30, pump ring), each write reproduced from the one
+// before. Two of the range colours aquasuite picked have no exact RGB colour (one saturation
+// step off).
+func TestD5SoundBarsParams(t *testing.T) {
+	blocks := loadBlocks(t, "d5_soundbars_params.txt")
+	def := EffectDefs["soundbars"]
+	n := func(v int) *int { return &v }
+	const r, y = "#ff0000", "#fffe00"
+	rng := &[2]int{0, 100}
+	ls := func(cols []string, lim ...int) EffectParams {
+		return EffectParams{ColourList: cols, Limits: lim, LimitRange: rng}
+	}
+	sw := func(k string, on bool) EffectParams { return EffectParams{Switches: map[string]bool{k: on}} }
+	hold := func(v int) EffectParams { return EffectParams{Values: map[string]int{"peak_hold": v}} }
+	c3, c4, c5 := "#ff611e", "#a6ff20", "#30ffc2"
+	steps := []EffectParams{
+		{Rising: n(71)}, {Rising: n(35)}, {Rising: n(1)},
+		{Falling: n(100)}, {Falling: n(68)}, {Falling: n(31)}, {Falling: n(1)},
+		ls([]string{r, y, y}, 25, 62),
+		ls([]string{r, y, y, y}, 25, 62, 81),
+		ls([]string{r, c3, y, y}, 25, 62, 81),
+		ls([]string{r, c3, c4, y}, 25, 62, 81),
+		ls([]string{r, c3, c4, c5}, 25, 62, 81),
+		{Reverse: true}, {},
+		sw("fade_ranges", true), sw("show_bar", false), sw("fade_ranges", false), sw("show_bar", true),
+		sw("show_ranges", false), sw("show_ranges", true), sw("show_peak", true),
+		{Colours: map[string]string{"peak": "#bdbdbd"}},
+		hold(0), hold(100), hold(67), hold(36), hold(4), hold(6),
+	}
+	if len(blocks) != len(steps)+1 {
+		t.Fatalf("%d blocks for %d steps", len(blocks), len(steps))
+	}
+	near := func(a, b []byte) bool {
+		for i := range a {
+			if d := int(a[i]) - int(b[i]); d < -1 || d > 1 {
+				return false
+			}
+		}
+		return true
+	}
+	for i, p := range steps {
+		if pr := p.ProblemFor("soundbars"); pr != "" {
+			t.Fatalf("write %d: %s", i+1, pr)
+		}
+		got := append([]byte(nil), blocks[i]...)
+		d5ApplyParams(got, def, p, D5NextSources[0])
+		if string(got) != string(blocks[i+1]) && !(len(p.ColourList) > 0 && near(got, blocks[i+1])) {
+			t.Errorf("write %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
+		}
+	}
+}
+
 // Blinking's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
 // before: the two data-source switches on and off, then (after the source was removed, write
 // 5, which aquapx doesn't do) the background colour, the colour list grown to 4 and shrunk to 2

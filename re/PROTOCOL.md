@@ -522,3 +522,17 @@ range, here along a bar the source's value fills:
 
 Adding a limit in aquasuite puts it halfway between the last limit and the bar's end, with the
 last colour copied; removing one drops that limit and its colour, shifting the rest down.
+
+### Sound bars settings (decoded 2026-11-30)
+
+A capture of Sound bars on the pump ring (29 writes, every CRC valid,
+`internal/aqua/testdata/d5_soundbars_params.txt`) shows Bar graph's layout without rotation,
+data-source switches or per-range Blink: the bar at +19 / +21, the number of limits at +25 and
+the limits from +27, Peak hold time at +33 (default 5), the background, peak colour and range
+colours in slots 0, 1 and 2.., Attenuation at +5 / +6, and the same +2 switches (0x08 reverse
+direction, 0x04 Show bar, 0x02 Show ranges, 0x01 Fade ranges, 0x20 Show peak value).
+
++3..4 is the source, "Volume L+R": 0x0014 on the pump ring and 0x000e on the RGBpx header
+(the byte that differed between the two blocks). No audio data was sent during the capture,
+only the usual 19-byte apply report after each write, so how aquasuite streams the level is
+still unknown; until it is, Sound bars stays CLI-only.
