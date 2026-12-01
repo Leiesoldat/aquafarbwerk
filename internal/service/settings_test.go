@@ -481,6 +481,11 @@ func TestFindWindowProgram(t *testing.T) {
 	if got, _ := findWindowProgram(home); got != newer {
 		t.Fatalf("got %q, want the newest %q", got, newer)
 	}
+	// Gear Lever's own name for it (from the app's name), newer still: same location, so it wins.
+	gl := mk("AppImages/aquapx_settings.appimage", 0o755, -time.Minute)
+	if got, _ := findWindowProgram(home); got != gl {
+		t.Fatalf("got %q, want Gear Lever's %q", got, gl)
+	}
 }
 
 // The Strips switch is written when it changes, and at start only when it's off.

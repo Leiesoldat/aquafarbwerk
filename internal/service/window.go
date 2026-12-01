@@ -13,34 +13,38 @@ import (
 )
 
 // windowCandidates are where the Qt settings window may be, relative to the owner's home
-// directory, best first: the release AppImage as Gear Lever keeps it (~/AppImages by default),
-// the AppImage in ~/Applications, and the build exported from a distrobox (ui-qt/README.md).
-// Only these programs can be started from the plugin page's button.
-var windowCandidates = []string{
-	"AppImages/aquapx-settings*.appimage",
-	"AppImages/aquapx-settings*.AppImage",
-	"Applications/aquapx-settings*.AppImage",
-	".local/bin/aquapx-settings*.AppImage",
-	".local/bin/aquapx-settings-qt",
+// directory, best location first: the release AppImage as Gear Lever keeps it (~/AppImages by
+// default; Gear Lever renames it from the app's name, e.g. aquapx_settings.appimage), the
+// AppImage in ~/Applications, and the build exported from a distrobox (ui-qt/README.md). Only
+// these programs can be started from the plugin page's button.
+var windowCandidates = [][]string{
+	{"AppImages/aquapx-settings*.appimage", "AppImages/aquapx-settings*.AppImage",
+		"AppImages/aquapx_settings*.appimage", "AppImages/aquapx_settings*.AppImage"},
+	{"Applications/aquapx-settings*.AppImage", "Applications/aquapx_settings*.AppImage",
+		"Applications/aquapx-settings*.appimage", "Applications/aquapx_settings*.appimage"},
+	{".local/bin/aquapx-settings*.AppImage", ".local/bin/aquapx-settings-qt"},
 }
 
-// findWindowProgram returns the newest executable matching windowCandidates under home.
+// findWindowProgram returns the newest executable matching windowCandidates under home, from
+// the first location that has one.
 func findWindowProgram(home string) (string, error) {
-	var best string
-	var bestTime time.Time
-	for _, pat := range windowCandidates {
-		matches, _ := filepath.Glob(filepath.Join(home, pat))
-		for _, m := range matches {
-			fi, err := os.Stat(m)
-			if err != nil || fi.IsDir() || fi.Mode()&0o111 == 0 {
-				continue
-			}
-			if best == "" || fi.ModTime().After(bestTime) {
-				best, bestTime = m, fi.ModTime()
+	for _, loc := range windowCandidates {
+		var best string
+		var bestTime time.Time
+		for _, pat := range loc {
+			matches, _ := filepath.Glob(filepath.Join(home, pat))
+			for _, m := range matches {
+				fi, err := os.Stat(m)
+				if err != nil || fi.IsDir() || fi.Mode()&0o111 == 0 {
+					continue
+				}
+				if best == "" || fi.ModTime().After(bestTime) {
+					best, bestTime = m, fi.ModTime()
+				}
 			}
 		}
 		if best != "" {
-			return best, nil // the first location that has one wins
+			return best, nil
 		}
 	}
 	return "", fmt.Errorf("no settings window found in ~/AppImages, ~/Applications or ~/.local/bin: " +
