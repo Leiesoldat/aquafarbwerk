@@ -61,6 +61,10 @@ type Server struct {
 	// page; CoolerControl's lighting requests for them are ignored. Guarded by pageMu.
 	pageMu    sync.Mutex
 	pageOwned map[string]bool
+	// ccLighting: CoolerControl's last lighting request per output, including ones ignored
+	// because the page owned the output, so the output can go back to it when the page lets
+	// go, and the settings window can show it. Guarded by pageMu.
+	ccLighting map[string]*dsv1.LightingRequest
 	// sensorSrc: the data source each output's sensor mode follows, from the last lighting
 	// request in a sensor mode ("d5pump", "d5rgbpx", "leakshield"). Guarded by pageMu.
 	sensorSrc map[string]string
@@ -583,9 +587,12 @@ func (s *Server) setBrightnessOwned(owned bool) {
 // Lighting applies a lighting mode and its colours from the CoolerControl UI to one output.
 // Errors are logged here as well as returned: CoolerControl shows them only in its own log.
 func (s *Server) Lighting(ctx context.Context, req *dsv1.LightingRequest) (*dsv1.LightingResponse, error) {
-	if key := outputKey(req.GetDeviceId(), req.GetChannelId()); key != "" && s.isPageOwned(key) {
-		log.Printf("lighting: %s is set on the aquapx settings page; ignoring CoolerControl's %s", key, req.GetSetting().GetMode())
-		return &dsv1.LightingResponse{}, nil
+	if key := outputKey(req.GetDeviceId(), req.GetChannelId()); key != "" {
+		s.noteCCLighting(key, req)
+		if s.isPageOwned(key) {
+			log.Printf("lighting: %s is set on the aquapx settings page; ignoring CoolerControl's %s", key, req.GetSetting().GetMode())
+			return &dsv1.LightingResponse{}, nil
+		}
 	}
 	resp, err := s.lighting(ctx, req)
 	if err != nil {

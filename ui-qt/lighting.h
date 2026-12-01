@@ -317,7 +317,12 @@ public:
         v->addStretch(1);
 
         // Wiring.
-        connect(own_, &QAbstractButton::toggled, this, [this] { refresh(); changed(); });
+        connect(own_, &QAbstractButton::toggled, this, [this](bool on) {
+            if (!on)
+                showCoolerControl(); // the output goes back to CoolerControl's lighting
+            refresh();
+            changed();
+        });
         connect(mode_, &QComboBox::currentIndexChanged, this, [this] {
             saveRangeEdits(); // the old mode's kind
             kind_ = currentMode() ? currentMode()->kind : QString();
@@ -415,6 +420,42 @@ public:
 
     // setBrightnessNow shows the D5 Next's current brightness (from the plugin) unless it's set
     // here. Only the RGBpx LED panel has the brightness slider.
+    // setCoolerControl takes CoolerControl's last lighting for every output (the plugin's
+    // "coolercontrol"), which this output follows while "Set mode and colours here" is off.
+    void setCoolerControl(const QJsonObject &all)
+    {
+        const QJsonObject l = all.value(key_).toObject();
+        if (l == cc_)
+            return;
+        cc_ = l;
+        if (!own_->isChecked()) {
+            showCoolerControl();
+            refresh();
+        }
+    }
+
+    // showCoolerControl shows CoolerControl's mode and colours for this output (greyed out:
+    // they're CoolerControl's), so the window matches what the output does.
+    void showCoolerControl()
+    {
+        if (cc_.isEmpty())
+            return;
+        const QSignalBlocker b(mode_);
+        const int i = mode_->findData(cc_.value(QStringLiteral("mode")).toString());
+        if (i >= 0)
+            mode_->setCurrentIndex(i);
+        const QJsonArray cs = cc_.value(QStringLiteral("colors")).toArray();
+        for (int k = 0; k < 4 && k < cs.size(); k++) {
+            const QColor c(cs.at(k).toString());
+            if (c.isValid())
+                col_[k] = c;
+        }
+        if (!cs.isEmpty())
+            n_ = int(cs.size());
+        kind_ = currentMode() ? currentMode()->kind : QString();
+        fitCount();
+    }
+
     void setBrightnessNow(int pct)
     {
         if (strips_ && !brightOwned_ && pct >= 0)
@@ -457,6 +498,8 @@ public:
                 n_ = int(cs.size());
             }
             setEffect(l.value(QStringLiteral("effect")).toObject());
+            if (l.isEmpty())
+                showCoolerControl(); // follows CoolerControl: show its lighting, as last known
             if (stripsOn_) {
                 // The D5 Next's Strips switch (all its LEDs), not this output's own setting.
                 const QSignalBlocker b3(stripsOn_);
@@ -1793,6 +1836,7 @@ private:
     QJsonObject fxValues_, fxColours_;    // slider values and colours as set ("effect" values / colours)
     QJsonObject fxSwitches_;              // on/off settings as set ("effect" switches)
     QStringList fxList_;
+    QJsonObject cc_; // CoolerControl's last lighting for this output (setCoolerControl)
     QList<int> fxLimits_; // Colour switch's limits as set ("effect" limits; empty: default)
     std::array<int, 2> fxRange_{0, 100}; // and the bar they lie on ("limit_range"), if fxRangeSet_
     bool fxRangeSet_ = false;                  // the colour list as set ("effect" colour_list; empty: default)

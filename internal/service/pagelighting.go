@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 
@@ -43,6 +44,50 @@ func (s *Server) setPageOwned(owned map[string]bool) {
 	s.pageMu.Lock()
 	s.pageOwned = owned
 	s.pageMu.Unlock()
+}
+
+// noteCCLighting records CoolerControl's lighting request for output key.
+func (s *Server) noteCCLighting(key string, req *dsv1.LightingRequest) {
+	s.pageMu.Lock()
+	defer s.pageMu.Unlock()
+	if s.ccLighting == nil {
+		s.ccLighting = map[string]*dsv1.LightingRequest{}
+	}
+	s.ccLighting[key] = req
+}
+
+// ccLightingSettings is CoolerControl's last lighting per output, as settings-file lighting
+// (mode and colours), for the settings window.
+func (s *Server) ccLightingSettings() map[string]aqua.OutputLighting {
+	s.pageMu.Lock()
+	defer s.pageMu.Unlock()
+	out := map[string]aqua.OutputLighting{}
+	for key, req := range s.ccLighting {
+		l := aqua.OutputLighting{Mode: req.GetSetting().GetMode()}
+		for _, c := range req.GetSetting().GetColors() {
+			l.Colors = append(l.Colors, fmt.Sprintf("#%02x%02x%02x", c.GetR(), c.GetG(), c.GetB()))
+		}
+		out[key] = l
+	}
+	return out
+}
+
+// releaseToCC puts output key back on CoolerControl's last lighting when the settings page
+// stops setting it (CoolerControl only sends a setting when it changes, so without this the
+// output would keep the page's last mode). Nothing happens if CoolerControl hasn't sent one.
+func (s *Server) releaseToCC(key string) {
+	s.pageMu.Lock()
+	req := s.ccLighting[key]
+	s.pageMu.Unlock()
+	if req == nil {
+		log.Printf("settings: lighting %s back to CoolerControl (it hasn't sent a setting yet; unchanged)", key)
+		return
+	}
+	if _, err := s.lighting(context.Background(), req); err != nil {
+		log.Printf("settings: lighting %s back to CoolerControl's %s: %v", key, req.GetSetting().GetMode(), err)
+		return
+	}
+	log.Printf("settings: lighting %s back to CoolerControl's %s", key, req.GetSetting().GetMode())
 }
 
 func (s *Server) isPageOwned(key string) bool {

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	dsv1 "aquapx/gen/coolercontrol/device_service/v1"
 	"aquapx/internal/aqua"
 )
 
@@ -561,5 +563,36 @@ func TestFindWindowCopies(t *testing.T) {
 	app := mk("AppImages/aquapx_settings.appimage")
 	if best, others := findWindowCopies(home); best != app || len(others) != 1 || others[0] != build {
 		t.Fatalf("two copies: %q %v", best, others)
+	}
+}
+
+// An output the page stops setting goes back to CoolerControl's lighting (once).
+func TestPageLightingRelease(t *testing.T) {
+	var released []string
+	d := testDeps(func() []rangeTarget { return nil }, nil)
+	d.releaseLighting = func(key string) { released = append(released, key) }
+	applied, retry := map[string]string{}, map[string]time.Time{}
+	on := aqua.OutputLighting{Mode: "static", Colors: []string{"#ff0000"}}
+	applyPageLighting(aqua.Settings{Lighting: map[string]aqua.OutputLighting{"fw1": on}}, applied, retry, d)
+	applyPageLighting(aqua.Settings{}, applied, retry, d)
+	applyPageLighting(aqua.Settings{}, applied, retry, d)
+	if len(released) != 1 || released[0] != "fw1" {
+		t.Errorf("released %v, want [fw1]", released)
+	}
+}
+
+// CoolerControl's lighting is remembered per output, also while the page owns it, and shown
+// as settings-file lighting.
+func TestCCLightingRemembered(t *testing.T) {
+	s := &Server{}
+	s.setPageOwned(map[string]bool{"fw2": true})
+	req := &dsv1.LightingRequest{DeviceId: fwID, ChannelId: "RGB Output 2",
+		Setting: &dsv1.LightingSetting{Mode: "off"}}
+	if _, err := s.Lighting(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	got := s.ccLightingSettings()
+	if l, ok := got["fw2"]; !ok || l.Mode != "off" {
+		t.Errorf("remembered %+v", got)
 	}
 }

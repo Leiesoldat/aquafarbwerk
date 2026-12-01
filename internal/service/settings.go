@@ -123,6 +123,7 @@ func (s *Server) RunSettings(stop <-chan struct{}, path string) {
 		strips:        s.setStrips,
 		setPageOwned:  s.setPageOwned,
 		applyLighting: s.applyPageLighting,
+		releaseLighting: s.releaseToCC,
 	})
 }
 
@@ -137,6 +138,9 @@ type settingsDeps struct {
 	setPageOwned func(owned map[string]bool)
 	// applyLighting applies one output's page-set mode and colours.
 	applyLighting func(key string, l aqua.OutputLighting) error
+	// releaseLighting puts an output the page stopped setting back on CoolerControl's lighting;
+	// nil in tests.
+	releaseLighting func(key string)
 	// fwOptions returns the Farbwerk's options access, or nil while there's no Farbwerk.
 	fwOptions func() *optionsTarget
 	// brightness is the D5 Next's master brightness access (nil in tests that don't use it).
@@ -444,6 +448,9 @@ func applyPageLighting(cur aqua.Settings, applied map[string]string, retryAt map
 	for key := range applied {
 		if !owned[key] {
 			delete(applied, key) // back to CoolerControl; applied again if the page takes it back
+			if d.releaseLighting != nil {
+				d.releaseLighting(key)
+			}
 		}
 	}
 	keys := make([]string, 0, len(valid))

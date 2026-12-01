@@ -74,6 +74,9 @@ type uiResponse struct {
 	D5BrightnessNow *int `json:"d5_brightness_now,omitempty"`
 	// Devices are the devices that can be reset, and whether each is connected.
 	Devices []uiDevice `json:"devices,omitempty"`
+	// CoolerControl is CoolerControl's last lighting per output (aqua.Outputs keys), which an
+	// output follows when the window doesn't set it.
+	CoolerControl map[string]aqua.OutputLighting `json:"coolercontrol,omitempty"`
 }
 
 // ServeUI listens on path until the listener fails. owner is the uid allowed to connect: the
@@ -146,7 +149,7 @@ func (s *Server) handleUI(req uiRequest, settingsPath string) uiResponse {
 			return uiResponse{Error: err.Error()}
 		}
 		resp := uiResponse{OK: true, Settings: &st, Readings: uiReadings(), Blend: s.activeBlends(), Outputs: aqua.Outputs(),
-			Devices: uiDevices()}
+			Devices: uiDevices(), CoolerControl: s.ccLightingSettings()}
 		if b := s.cachedBrightness(); b >= 0 {
 			resp.D5BrightnessNow = &b
 		}
