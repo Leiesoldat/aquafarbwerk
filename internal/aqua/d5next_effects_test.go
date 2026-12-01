@@ -476,6 +476,56 @@ func TestEffectDefDefaults(t *testing.T) {
 	}
 }
 
+// Every effect's settings apply to the RGBpx header as they do to the pump ring: in aquasuite's
+// capture of all effects on the header (d5strip_effects.txt), each effect's block is the pump
+// ring's default block (except Sound bars' source, +4), so every decoded offset, default,
+// switch, colour count and limit holds there too.
+func TestEffectDefsOnStrip(t *testing.T) {
+	names, cfgs := loadD5Fixture(t, "testdata/d5strip_effects.txt")
+	strip := map[string][]byte{}
+	for i, name := range names {
+		strip[name] = cfgs[i][offStripEffect : offStripEffect+d5BlockLen]
+	}
+	for name, def := range EffectDefs {
+		b, ok := strip[name]
+		if !ok {
+			t.Errorf("%s: not in the RGBpx capture", name)
+			continue
+		}
+		h, _ := d5EffectBlock(name)
+		pump, _ := hex.DecodeString(h)
+		for i := range pump {
+			if b[i] != pump[i] && !(name == "soundbars" && i == 4) {
+				t.Errorf("%s: RGBpx block differs from the pump ring's at +%d (%02x, %02x)", name, i, b[i], pump[i])
+			}
+		}
+		for _, st := range def.Settings {
+			if v := int(get16(b, st.Off)); v != st.Default {
+				t.Errorf("%s %s on RGBpx: default %d, block has %d", name, st.Key, st.Default, v)
+			}
+		}
+		for _, sw := range def.Switches {
+			off := fxOffDir
+			if o, ok := def.SwitchOff[sw.Key]; ok {
+				off = o
+			}
+			if (b[off]&sw.Bit != 0) != sw.Default {
+				t.Errorf("%s %s on RGBpx: default %v", name, sw.Key, sw.Default)
+			}
+		}
+		if l := def.ColourList; l != nil && int(get16(b, l.CountOff))+l.CountLess != len(l.Default) {
+			t.Errorf("%s on RGBpx: %d colours by default, block has %d", name, len(l.Default), int(get16(b, l.CountOff))+l.CountLess)
+		}
+		if l := def.Limits; l != nil {
+			for i, v := range l.Default {
+				if int(get16(b, l.Off+2*i)) != v {
+					t.Errorf("%s on RGBpx: limit %d default %d", name, i, v)
+				}
+			}
+		}
+	}
+}
+
 // Reverse direction is only accepted for effects whose bit is known.
 func TestEffectReverseKnown(t *testing.T) {
 	if !EffectDefs["rainbow"].Reverse || !EffectDefs["swipingrainbow"].Reverse || EffectDefs["breathing"].Reverse {
