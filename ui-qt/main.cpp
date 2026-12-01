@@ -10,6 +10,7 @@
 #include <QApplication>
 #include <QTabWidget>
 #include <QCheckBox>
+#include <QCloseEvent>
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QGridLayout>
@@ -368,7 +369,9 @@ private:
         }
     }
 
-    void saveSettings()
+    // saveSettings sends every panel's settings to the plugin; false (with the reason shown in
+    // the status line) if they weren't saved.
+    bool saveSettings()
     {
         QJsonObject out = settings_;
         out.remove(QStringLiteral("open_window"));
@@ -378,18 +381,36 @@ private:
             p->collect(out, bad);
         if (!bad.isEmpty()) {
             status(QStringLiteral("Not saved: %1").arg(bad.join(QStringLiteral("; "))), true);
-            return;
+            return false;
         }
         QString err;
         const QJsonObject req{{QStringLiteral("op"), QStringLiteral("set")}, {QStringLiteral("settings"), out}};
         if (!call(req, &err)) {
             status(err, true);
-            return;
+            return false;
         }
         // Not reloaded: that would reset what's being edited (the selected colour). The panels
         // keep their state; this is what the plugin now has.
         settings_ = out;
         status(QStringLiteral("Applied %1.").arg(QTime::currentTime().toString(QStringLiteral("HH:mm:ss"))));
+        return true;
+    }
+
+    // Closing within the apply delay used to drop the last edit (e.g. a Farbwerk output turned
+    // off just before closing): save it now. If it can't be saved, ask before closing.
+    void closeEvent(QCloseEvent *e) override
+    {
+        if (saveTimer_ && saveTimer_->isActive()) {
+            saveTimer_->stop();
+            if (!saveSettings() &&
+                QMessageBox::question(this, QStringLiteral("aquapx settings"),
+                                      QStringLiteral("The last change wasn't saved:\n%1\n\nClose anyway?").arg(status_->text()),
+                                      QMessageBox::Close | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Close) {
+                e->ignore();
+                return;
+            }
+        }
+        QWidget::closeEvent(e);
     }
 
     std::vector<LightingPanel *> panels_;
