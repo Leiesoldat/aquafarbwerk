@@ -34,6 +34,8 @@ func main() {
 	// Listen + serve immediately; open the pump in the background so coolercontrold's launch
 	// window can't kill us before the device is ready (matches coolerlink's listen-first).
 	svc := service.New()
+	// Outputs set in the settings window ignore CoolerControl from the first request on.
+	svc.LoadPageOwned(aqua.SettingsPath())
 	lis, err := net.Listen("unix", sock)
 	if err != nil {
 		log.Fatalf("listen on %s: %v", sock, err)

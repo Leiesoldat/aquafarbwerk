@@ -596,3 +596,22 @@ func TestCCLightingRemembered(t *testing.T) {
 		t.Errorf("remembered %+v", got)
 	}
 }
+
+// The window's outputs are known from the settings file at start, so CoolerControl's start-up
+// lighting requests don't override them before RunSettings runs.
+func TestLoadPageOwned(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(`{"lighting":{"fw4":{"mode":"static","colors":["#002426"]}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{}
+	s.LoadPageOwned(path)
+	if !s.isPageOwned("fw4") || s.isPageOwned("fw1") {
+		t.Errorf("owned %v, want only fw4", s.pageOwned)
+	}
+	s2 := &Server{}
+	s2.LoadPageOwned(filepath.Join(t.TempDir(), "missing.json"))
+	if len(s2.pageOwned) != 0 {
+		t.Errorf("missing file: owned %v", s2.pageOwned)
+	}
+}

@@ -90,6 +90,25 @@ func (s *Server) releaseToCC(key string) {
 	log.Printf("settings: lighting %s back to CoolerControl's %s", key, req.GetSetting().GetMode())
 }
 
+// LoadPageOwned reads which outputs the settings window sets from the settings file, so
+// CoolerControl's lighting requests right after a start (it re-applies every setting) are
+// ignored for them. Without it, those requests won until RunSettings started and the window's
+// setting came back seconds later. RunSettings applies the window's lighting itself.
+func (s *Server) LoadPageOwned(path string) {
+	st, err := aqua.LoadSettings(path)
+	if err != nil || aqua.ValidateLighting(st.Lighting) != nil {
+		return
+	}
+	owned := map[string]bool{}
+	for key := range st.Lighting {
+		owned[key] = true
+	}
+	s.setPageOwned(owned)
+	if len(owned) > 0 {
+		log.Printf("settings: %d output(s) set in the settings window; CoolerControl's lighting for them is ignored", len(owned))
+	}
+}
+
 func (s *Server) isPageOwned(key string) bool {
 	s.pageMu.Lock()
 	defer s.pageMu.Unlock()
