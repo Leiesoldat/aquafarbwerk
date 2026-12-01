@@ -119,10 +119,10 @@ public:
         fw_ = key.startsWith(QLatin1String("fw")) ? key.mid(2).toInt() : 0;
         // The D5 Next's panels follow aquasuite's RGBpx page, which shows the pump ring and the
         // RGBpx LEDs the same way (header with the effect, an LED preview and a gear menu; colour
-        // wheel; data source and the effect's settings). The Strips switch and the D5 Next's
-        // overall brightness sit below the RGBpx LED panel only.
+        // wheel; data source and the effect's settings), with the Strips switch below. The D5
+        // Next's overall brightness sits below the RGBpx LED panel only.
         aq_ = key == QLatin1String("d5rgbpx") || key == QLatin1String("d5pump");
-        strips_ = key == QLatin1String("d5rgbpx");
+        bright_ = key == QLatin1String("d5rgbpx");
 
         own_ = new ToggleSwitch(QStringLiteral("Set mode and colours here (CoolerControl's lighting setting for "
                                                "this output is ignored)"));
@@ -299,8 +299,7 @@ public:
             auto *mv = new QVBoxLayout(main);
             mv->addLayout(body);
             v->addWidget(main);
-            if (strips_)
-                v->addWidget(buildStripBar());
+            v->addWidget(buildStripBar());
         } else {
             v->addWidget(own_);
             v->addLayout(top);
@@ -418,7 +417,7 @@ public:
     // here. Only the RGBpx LED panel has the brightness slider.
     void setBrightnessNow(int pct)
     {
-        if (strips_ && !brightOwned_ && pct >= 0)
+        if (bright_ && !brightOwned_ && pct >= 0)
             setBrightnessShown(pct);
     }
 
@@ -463,7 +462,7 @@ public:
                 stripsOn_->setChecked(!l.value(QStringLiteral("off")).toBool());
             }
         }
-        if (strips_) {
+        if (bright_) {
             const QJsonValue b = settings.value(QStringLiteral("d5_brightness"));
             brightOwned_ = b.isDouble();
             brightReset_->setVisible(brightOwned_);
@@ -573,7 +572,7 @@ public:
                 out.insert(section, sec);
         }
 
-        if (strips_) {
+        if (bright_) {
             if (brightOwned_)
                 out.insert(QStringLiteral("d5_brightness"), brightSlider_->value());
             else
@@ -1341,6 +1340,15 @@ private:
         auto *g = new QGridLayout(bar);
         stripsOn_ = new ToggleSwitch(QStringLiteral("Strips"));
         stripsOn_->setChecked(true);
+        // Strips: the pump ring's own on/off flag (config byte 239, aquasuite's Strips switch,
+        // which turns off only the ring); the RGBpx LEDs have no such flag, so off shows black.
+        stripsOn_->setToolTip(bright_ ? QStringLiteral("Off shows black (the RGBpx header has no on/off of its own)")
+                                      : QStringLiteral("The pump ring's on/off, as aquasuite's Strips switch"));
+        g->addWidget(stripsOn_, 0, 0, 1, 3);
+        g->setColumnStretch(2, 1);
+        connect(stripsOn_, &QAbstractButton::toggled, this, [this] { refresh(); changed(); });
+        if (!bright_)
+            return bar;
         brightSlider_ = new QSlider(Qt::Horizontal);
         brightSlider_->setRange(0, 100);
         brightSlider_->setTickPosition(QSlider::TicksBelow);
@@ -1353,15 +1361,12 @@ private:
                                                "overrides CoolerControl's D5 Next Brightness channel."));
         note->setWordWrap(true);
         note->setForegroundRole(QPalette::PlaceholderText);
-        g->addWidget(stripsOn_, 0, 0, 1, 3);
         g->addWidget(new QLabel(QStringLiteral("Brightness")), 1, 0);
         g->addWidget(brightValue_, 1, 1);
         g->addWidget(brightSlider_, 1, 2);
         g->addWidget(brightReset_, 1, 3);
         g->addWidget(note, 2, 0, 1, 4);
-        g->setColumnStretch(2, 1);
 
-        connect(stripsOn_, &QAbstractButton::toggled, this, [this] { refresh(); changed(); });
         connect(brightSlider_, &QSlider::valueChanged, this, [this](int v) {
             brightValue_->setText(QStringLiteral("%1 %").arg(v));
             if (!loadingBright_) {
@@ -1769,7 +1774,7 @@ private:
 
     // aquasuite-style (RGBpx LED) parts
     bool aq_ = false;     // aquasuite's RGBpx-page layout (the D5 Next's pump ring and RGBpx LED)
-    bool strips_ = false; // with the Strips switch and overall brightness below (RGBpx LED)
+    bool bright_ = false; // with the D5 Next's overall brightness under Strips (RGBpx LED)
     QLabel *title_ = nullptr, *sourceName_ = nullptr, *brightValue_ = nullptr;
     QToolButton *gear_ = nullptr, *addSource_ = nullptr, *removeSource_ = nullptr;
     EffectStrip *leds_ = nullptr, *modeStrip_ = nullptr;

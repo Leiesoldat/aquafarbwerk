@@ -536,3 +536,11 @@ direction, 0x04 Show bar, 0x02 Show ranges, 0x01 Fade ranges, 0x20 Show peak val
 (the byte that differed between the two blocks). No audio data was sent during the capture,
 only the usual 19-byte apply report after each write, so how aquasuite streams the level is
 still unknown; until it is, Sound bars stays CLI-only.
+
+### Strips switch (decoded 2026-11-30)
+
+aquasuite's Strips switch, under the effect panel on the RGBpx page, is config byte 239: 0x02
+off, 0x00 on (`D5_RGBpx_Strips_On-Off` capture: the only change besides the CRC). It turns
+off the pump ring only, not the RGBpx header (checked on hardware by the user). It's the flag
+aquapx already used for the pump ring's "off"; the RGBpx header has no on/off of its own, so
+aquapx shows black there.
