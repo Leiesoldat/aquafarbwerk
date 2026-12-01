@@ -69,6 +69,47 @@ To check which build is running:
 journalctl -u cc-plugin-aquapx.service -b | grep "starting, build" | tail -1
 ```
 
+### Settings window before the first release
+
+Until there's a release, get the settings window one of two ways. Either way, install the
+plugin first (above) with `sudo bash install.sh` from your own account, so the window can use
+the plugin's settings socket.
+
+**The AppImage from a test build** (no compiling). Every push to a `test/*` branch builds it
+as a workflow artifact; downloading artifacts needs the GitHub CLI, signed in (`gh auth
+login`; on Bazzite, `brew install gh`). Artifacts are kept for a limited time.
+
+```
+mkdir -p ~/AppImages && cd ~/AppImages
+run=$(gh run list -R Leiesoldat/aquafarbwerk -b test/qt-farbwerk -w Release -s success -L 1 \
+      --json databaseId -q '.[0].databaseId')
+gh run download "$run" -R Leiesoldat/aquafarbwerk -n appimage
+chmod +x aquapx-settings-*.AppImage
+./aquapx-settings-*.AppImage
+```
+
+The plugin page's **Open settings window** button finds it in `~/AppImages`.
+
+**Build it in a Fedora distrobox** (on Bazzite and other Atomic desktops, where the host has no
+compiler):
+
+```
+distrobox create -n aquapx -i registry.fedoraproject.org/fedora-toolbox
+distrobox enter aquapx
+# inside the distrobox, in your aquafarbwerk checkout (your home folder is shared):
+sudo dnf install -y cmake gcc-c++ qt6-qtbase-devel
+cd ui-qt
+cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+distrobox-export --bin "$(pwd)/build/aquapx-settings-qt" --export-path ~/.local/bin
+cp aquapx-settings-qt.desktop ~/.local/share/applications/
+exit
+```
+
+Then run `aquapx-settings-qt` from the host (it starts inside the distrobox with its Qt), or use
+the plugin page's button. Rebuild after `git pull` with the two `cmake` lines; the exported
+command picks up the new build. More in [ui-qt/README.md](ui-qt/README.md).
+
 ### Device access
 
 The plugin runs privileged. For the CLI, either use `sudo` (with the full path, since `sudo`
