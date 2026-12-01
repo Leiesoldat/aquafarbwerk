@@ -846,7 +846,8 @@ private:
         fxSource_->hide();
         fxSourceBtn_ = new QPushButton;
         fxSourceBtn_->setMinimumSize(170, 44);
-        fxSourceBtn_->setStyleSheet(QStringLiteral("QPushButton { text-align: left; padding: 4px 10px; }"));
+        fxSourceBtn_->setStyleSheet(QStringLiteral(
+            "QPushButton { text-align: left; padding: 4px 10px; border: 2px solid palette(highlight); border-radius: 6px; }"));
         fxSourceBtn_->setToolTip(QStringLiteral("Select data source"));
         connect(fxSourceBtn_, &QPushButton::clicked, this, [this] { openSourcePicker(); });
         fxSourceLabel_ = new QLabel(QStringLiteral("Data source"));
@@ -1327,8 +1328,14 @@ private:
             b->setMinimumSize(170, 48);
             b->setCheckable(true);
             b->setChecked(!name.isEmpty() && name == cur);
-            b->setStyleSheet(QStringLiteral("QPushButton { text-align: left; padding: 4px 10px; }"));
-            b->setToolTip(tip);
+            // The chosen source stands out: highlight border and tint, as aquasuite marks it.
+            b->setStyleSheet(QStringLiteral(
+                "QPushButton { text-align: left; padding: 4px 10px; border: 1px solid palette(mid); border-radius: 6px; }"
+                "QPushButton:hover { border-color: palette(highlight); }"
+                "QPushButton:checked { border: 2px solid palette(highlight); background: palette(highlight);"
+                " color: palette(highlighted-text); }"
+                "QPushButton:disabled { color: palette(mid); }"));
+            b->setToolTip(name == cur ? tip + QStringLiteral(" (selected)") : tip);
             if (name.isEmpty())
                 b->setEnabled(false);
             else
