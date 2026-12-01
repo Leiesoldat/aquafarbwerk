@@ -167,10 +167,10 @@ func (s *Server) handleUI(req uiRequest, settingsPath string) uiResponse {
 			// Only the plugin page's buttons request a window or a page USB reset (the window
 			// resets through "usb_reset"), so those and the last reset's result stay as they are.
 			open, reset, result := st.OpenWindow, st.USBReset, st.USBResetResult
-			logReq, logRes := st.LogRequest, st.LogResult
+			logReq, logRes, winRes := st.LogRequest, st.LogResult, st.WindowResult
 			*st = *req.Settings
 			st.OpenWindow, st.USBReset, st.USBResetResult = open, reset, result
-			st.LogRequest, st.LogResult = logReq, logRes
+			st.LogRequest, st.LogResult, st.WindowResult = logReq, logRes, winRes
 			return nil
 		})
 		if err != nil {

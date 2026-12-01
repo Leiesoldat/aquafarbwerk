@@ -1168,6 +1168,7 @@ function collect() {
   delete out.usb_reset; // only the Reset USB buttons ask for a reset
   delete out.log_request; // only the Plugin log section asks for the log
   delete out.log_result; // the plugin's answer, not a setting
+  delete out.window_result; // likewise
   const lighting = {};
   document.querySelectorAll('#lighting .lrow').forEach(row => {
     const l = row.collect();
@@ -1301,12 +1302,32 @@ popout.onclick = async () => {
   // Saving the request is how the page reaches the plugin: it watches config.json and opens
   // the window (edits not saved here are left out).
   const cfg = JSON.parse(JSON.stringify(config));
-  cfg.open_window = Date.now();
+  const at = Date.now();
+  cfg.open_window = at;
   windowNote.textContent = 'Opening…';
   windowNote.style.color = '';
   try {
     await saveConfig(cfg);
-    windowNote.textContent = 'Requested; it opens in a few seconds. If it doesn\'t, see the plugin log.';
+    windowNote.textContent = 'Requested; it opens in a few seconds.';
+    let result = null;
+    for (let i = 0; i < 10 && !result; i++) { // the plugin checks the file every 2 seconds
+      await new Promise(r => setTimeout(r, 1500));
+      const c = await loadConfig();
+      if (c.window_result && c.window_result.at === at) { result = c.window_result; config = c; }
+    }
+    if (!result) {
+      windowNote.textContent = "Requested, but the plugin hasn't answered yet. Check the plugin log.";
+    } else if (result.error) {
+      windowNote.textContent = `Couldn't open the settings window: ${result.error}`;
+      windowNote.style.color = 'rgb(var(--err))';
+    } else if (result.others && result.others.length) {
+      // More than one copy: the button prefers ~/AppImages, so an old AppImage beats a newer build.
+      windowNote.textContent = `Started ${result.program}. Also found ${result.others.join(', ')}: ` +
+        'keep only one (this button prefers ~/AppImages, then ~/Applications, then ~/.local/bin).';
+      windowNote.style.color = 'rgb(var(--err))';
+    } else {
+      windowNote.textContent = `Started ${result.program}.`;
+    }
   } catch (e) {
     windowNote.textContent = String(e.message || e);
     windowNote.style.color = 'rgb(var(--err))';

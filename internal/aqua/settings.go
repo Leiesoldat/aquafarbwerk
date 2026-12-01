@@ -54,11 +54,22 @@ type Settings struct {
 	USBReset *USBResetRequest `json:"usb_reset,omitempty"`
 	// USBResetResult is the outcome of the last USB reset the page asked for.
 	USBResetResult *USBResetResult `json:"usb_reset_result,omitempty"`
+	// WindowResult is how the last "Open settings window" request went, for the plugin page.
+	WindowResult *WindowResult `json:"window_result,omitempty"`
 	// LogRequest is set (to the time, in ms since 1970) by the plugin page's "Plugin log"
 	// section: the plugin answers in LogResult with its recent log lines and clears it.
 	LogRequest int64 `json:"log_request,omitempty"`
 	// LogResult is the plugin's answer to the last LogRequest.
 	LogResult *LogResult `json:"log_result,omitempty"`
+}
+
+// WindowResult is how the plugin page's "Open settings window" request made at At went: the
+// program started, other copies of the window found (only one should be kept), or an error.
+type WindowResult struct {
+	At      int64    `json:"at"`
+	Program string   `json:"program,omitempty"`
+	Others  []string `json:"others,omitempty"`
+	Error   string   `json:"error,omitempty"`
 }
 
 // LogResult is the plugin's recent log, for the LogRequest made at At.

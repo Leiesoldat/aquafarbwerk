@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"aquapx/internal/aqua"
@@ -111,6 +112,7 @@ func (s *Server) RunSettings(stop <-chan struct{}, path string) {
 	runSettings(stop, path, settingsPoll, settingsDeps{
 		targets:    s.rangeTargets,
 		openWindow: func() error { return launchWindow(owner) },
+		windowCopies: func() (string, []string) { return windowCopiesFor(owner) },
 		fwOptions:  s.farbwerkOptions,
 		usbReset:   s.resetUSB,
 		brightness: &brightnessTarget{
@@ -128,6 +130,9 @@ func (s *Server) RunSettings(stop <-chan struct{}, path string) {
 type settingsDeps struct {
 	targets    func() []rangeTarget
 	openWindow func() error
+	// windowCopies is the window program the button starts and the other copies found; nil in
+	// tests.
+	windowCopies func() (string, []string)
 	// setPageOwned tells the plugin which outputs the settings page controls.
 	setPageOwned func(owned map[string]bool)
 	// applyLighting applies one output's page-set mode and colours.
@@ -230,7 +235,7 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 				}
 			}
 			if cur.OpenWindow != 0 {
-				handleWindowRequest(path, cur.OpenWindow, d.openWindow)
+				handleWindowRequest(path, cur.OpenWindow, d.openWindow, d.windowCopies)
 				cur.OpenWindow = 0
 				if fi, err := os.Stat(path); err == nil {
 					lastMod = fi.ModTime() // our own clearing write isn't a change from the page
@@ -389,21 +394,33 @@ func handleLogRequest(path string, at int64, lines []string) {
 	}
 }
 
-func handleWindowRequest(path string, at int64, openWindow func() error) {
+func handleWindowRequest(path string, at int64, openWindow func() error, copies func() (string, []string)) {
+	res := &aqua.WindowResult{At: at}
 	age := time.Since(time.UnixMilli(at))
 	if age < windowRequestMaxAge && age > -windowRequestMaxAge {
 		if err := openWindow(); err != nil {
 			log.Printf("settings window: %v", err)
+			res.Error = err.Error()
 		} else {
 			log.Printf("settings window: opened")
 		}
 	} else {
 		log.Printf("settings window: ignoring a request from %v ago", age.Round(time.Second))
+		res.Error = "the request was too old (saved while the plugin wasn't running?)"
+	}
+	if copies != nil {
+		res.Program, res.Others = copies()
+		if len(res.Others) > 0 {
+			log.Printf("settings window: more than one copy found; started %s, also found %s "+
+				"(keep one: the button prefers ~/AppImages, then ~/Applications, then ~/.local/bin)",
+				res.Program, strings.Join(res.Others, ", "))
+		}
 	}
 	err := aqua.UpdateSettings(path, func(st *aqua.Settings) error {
 		if st.OpenWindow == at {
 			st.OpenWindow = 0
 		}
+		st.WindowResult = res
 		return nil
 	})
 	if err != nil {

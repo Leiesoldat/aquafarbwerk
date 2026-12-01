@@ -26,6 +26,37 @@ var windowCandidates = [][]string{
 	{".local/bin/aquapx-settings*.AppImage", ".local/bin/aquapx-settings-qt"},
 }
 
+// findWindowCopies returns the program findWindowProgram picks and every other copy of the
+// window it found (other files in the same or later locations), so a stale AppImage beside a
+// newer build can be pointed out.
+func findWindowCopies(home string) (best string, others []string) {
+	best, _ = findWindowProgram(home)
+	seen := map[string]bool{best: true}
+	for _, loc := range windowCandidates {
+		for _, pat := range loc {
+			matches, _ := filepath.Glob(filepath.Join(home, pat))
+			for _, m := range matches {
+				fi, err := os.Stat(m)
+				if seen[m] || err != nil || fi.IsDir() || fi.Mode()&0o111 == 0 {
+					continue
+				}
+				seen[m] = true
+				others = append(others, m)
+			}
+		}
+	}
+	return best, others
+}
+
+// windowCopiesFor is findWindowCopies in uid's home directory.
+func windowCopiesFor(uid int) (string, []string) {
+	u, err := user.LookupId(strconv.Itoa(uid))
+	if err != nil {
+		return "", nil
+	}
+	return findWindowCopies(u.HomeDir)
+}
+
 // findWindowProgram returns the newest executable matching windowCandidates under home, from
 // the first location that has one.
 func findWindowProgram(home string) (string, error) {

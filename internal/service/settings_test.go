@@ -537,3 +537,29 @@ func TestHandleLogRequest(t *testing.T) {
 		t.Errorf("settings %+v / %+v", st, st.LogResult)
 	}
 }
+
+// Every copy of the window is found, with the one the button starts first.
+func TestFindWindowCopies(t *testing.T) {
+	home := t.TempDir()
+	mk := func(rel string) string {
+		p := filepath.Join(home, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if best, others := findWindowCopies(home); best != "" || len(others) != 0 {
+		t.Fatalf("empty home: %q %v", best, others)
+	}
+	build := mk(".local/bin/aquapx-settings-qt")
+	if best, others := findWindowCopies(home); best != build || len(others) != 0 {
+		t.Fatalf("one copy: %q %v", best, others)
+	}
+	app := mk("AppImages/aquapx_settings.appimage")
+	if best, others := findWindowCopies(home); best != app || len(others) != 1 || others[0] != build {
+		t.Fatalf("two copies: %q %v", best, others)
+	}
+}
