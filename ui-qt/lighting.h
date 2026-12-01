@@ -209,6 +209,11 @@ public:
         // Right: the mode's source and range, then options.
         source_ = new QLabel;
         source_->setWordWrap(true);
+        ccNote_ = new QLabel;
+        ccNote_->setTextFormat(Qt::RichText);
+        ccNote_->setToolTip(QStringLiteral("CoolerControl's lighting setting for this output. It's ignored while "
+                                           "\"Set mode and colours here\" is on, and used again when it's off."));
+        ccNote_->hide();
         from_ = new QDoubleSpinBox;
         to_ = new QDoubleSpinBox;
         for (auto *s : {from_, to_})
@@ -301,7 +306,12 @@ public:
             if (strips_)
                 v->addWidget(buildStripBar());
         } else {
-            v->addWidget(own_);
+            auto *ownRow = new QHBoxLayout;
+            ownRow->addWidget(own_);
+            ownRow->addSpacing(12);
+            ownRow->addWidget(ccNote_);
+            ownRow->addStretch(1);
+            v->addLayout(ownRow);
             v->addLayout(top);
             if (modeStrip_)
                 v->addWidget(modeStrip_);
@@ -428,6 +438,7 @@ public:
         if (l == cc_)
             return;
         cc_ = l;
+        updateCcNote();
         if (!own_->isChecked()) {
             showCoolerControl();
             refresh();
@@ -731,6 +742,7 @@ private:
         row->addWidget(gear_, 0, Qt::AlignTop);
         leds_ = new EffectStrip(30, 12);
         hv->addLayout(row);
+        hv->addWidget(ccNote_, 0, Qt::AlignRight);
         hv->addWidget(leds_);
         mode_->hide(); // the gear menu and Data source choose the mode
         return header;
@@ -1776,8 +1788,35 @@ private:
         fitEffect();
     }
 
+    // updateCcNote shows CoolerControl's mode and colours for this output while the window
+    // sets it (CoolerControl's page keeps showing them, so the two can differ).
+    void updateCcNote()
+    {
+        if (!ccNote_)
+            return;
+        const QString m = cc_.value(QStringLiteral("mode")).toString();
+        if (!own_->isChecked() || m.isEmpty()) {
+            ccNote_->hide();
+            return;
+        }
+        QString label = m;
+        for (const auto *list : {&modes_, &unavailable_})
+            for (const ModeInfo &mi : *list)
+                if (mi.name == m)
+                    label = mi.label;
+        QString sw;
+        for (const QJsonValue &v : cc_.value(QStringLiteral("colors")).toArray()) {
+            const QColor c(v.toString());
+            if (c.isValid())
+                sw += QStringLiteral(" <span style=\"color:%1\">&#9632;</span>").arg(c.name());
+        }
+        ccNote_->setText(QStringLiteral("<i>CoolerControl's setting (ignored): %1</i>%2").arg(label.toHtmlEscaped(), sw));
+        ccNote_->show();
+    }
+
     void refreshSource()
     {
+        updateCcNote();
         const QString k = source();
         if (k.isEmpty()) {
             source_->setText(own_->isChecked() ? QString() : QStringLiteral("Mode and colours follow CoolerControl."));
@@ -1817,6 +1856,7 @@ private:
     SwatchGrid *swatches_ = nullptr;
     QFrame *preview_ = nullptr;
     QLabel *source_ = nullptr, *rangeHelp_ = nullptr;
+    QLabel *ccNote_ = nullptr; // CoolerControl's setting, while it's ignored (updateCcNote)
     QGroupBox *rangeBox_ = nullptr;
     RangeBar *rangeBar_ = nullptr;
 
