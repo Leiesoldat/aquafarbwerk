@@ -749,12 +749,15 @@ private:
         return header;
     }
 
-    // Data source: "+" to make the colour follow a sensor (on-device sensor modes) or a Blend.
+    // The old "Data source +" menu (the colour following a sensor through an on-device sensor
+    // mode or a Blend) isn't offered: on the D5 Next an effect follows a data source through
+    // its own settings ("Select data source"), as in aquasuite. Only an output already on such
+    // a mode (e.g. chosen in CoolerControl) shows it, with x to go back to Single Colour.
     void buildDataSource(QVBoxLayout *right)
     {
         auto *row = new QHBoxLayout;
-        row->addWidget(new QLabel(QStringLiteral("Data source")));
-        addSource_ = new QToolButton;
+        addSource_ = new QToolButton(this); // kept for fillMenus; never shown
+        addSource_->hide();
         addSource_->setText(QStringLiteral("+"));
         addSource_->setToolTip(QStringLiteral("Make the colour follow a sensor"));
         addSource_->setPopupMode(QToolButton::InstantPopup);
@@ -765,7 +768,6 @@ private:
         removeSource_->setToolTip(QStringLiteral("Remove the data source (back to Single Colour)"));
         removeSource_->setAutoRaise(true);
         connect(removeSource_, &QToolButton::clicked, this, [this] { chooseMode(QStringLiteral("static")); });
-        row->addWidget(addSource_);
         row->addWidget(sourceName_);
         row->addWidget(removeSource_);
         row->addStretch(1);
@@ -1683,9 +1685,9 @@ private:
         title_->setText(m ? m->label : QStringLiteral("—"));
         const bool own = own_->isChecked();
         const bool hasSource = m && !m->kind.isEmpty();
-        sourceName_->setText(hasSource ? m->label : QString());
+        sourceName_->setText(hasSource ? QStringLiteral("Data source: %1").arg(m->label) : QString());
+        sourceName_->setVisible(hasSource);
         removeSource_->setVisible(hasSource);
-        addSource_->setVisible(!hasSource);
         // The gear stays enabled: choosing a mode there also switches "Set here" on.
         addSource_->setEnabled(own);
         removeSource_->setEnabled(own);
