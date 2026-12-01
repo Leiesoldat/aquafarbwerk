@@ -12,11 +12,11 @@ Output 1-4). Every output has the same panel:
 - **The mode's range**, with a bar showing the live reading: the Farbwerk temperature range,
   the Blend range (or the sensor's default) or the on-device sensor range.
 - **Farbwerk outputs**: strip type and the fading effect.
-- **D5 Next RGBpx LED** follows aquasuite's layout: a header with the effect's name, an LED
-  preview (an approximation of the effect) and a gear menu to choose the effect; **Data source
-  +** to make the colour follow the water temperature (the D5 Next's own sensor modes) or a
-  Blend; Speed, Colour range and Reverse direction (shown, not decoded yet); and below, the
-  **Strips** switch (off is black; the mode and colours are kept) and the D5 Next's
+- **D5 Next pump ring and RGBpx LED** follow aquasuite's RGBpx page, which shows both the
+  same way: a header with the effect's name, an LED preview (an approximation of the effect)
+  and a gear menu to choose the effect; the colour wheel; **Data source +** to make the colour
+  follow a D5 Next sensor or a Blend; and the effect's own settings. Below the RGBpx LED tab
+  only, the **Strips** switch (off is black; the mode and colours are kept) and the D5 Next's
   **brightness** (it dims the pump ring too; setting it here overrides CoolerControl's D5 Next
   Brightness channel until you press "Let CoolerControl set it").
 - **Copy settings from** another output of the same device (Farbwerk outputs from each other;
@@ -27,7 +27,7 @@ then writes them to the device within a couple of seconds, with the save report)
 reads the settings from the plugin again.
 
 The D5 Next and LEAKSHIELD tabs choose their effect from a "Select LED mode" list like
-aquasuite's (the RGBpx LED tab's gear, or "Select LED mode…" elsewhere): each mode has its
+aquasuite's (the D5 Next tabs' gear, or "Select LED mode…" on the LEAKSHIELD tab): each mode has its
 description and an animated LED row, and the tab's own LED row animates the chosen effect in
 your colour. The previews approximate the effects; the device runs the real ones. The sound
 and AMBIENTpx effects are listed greyed out: they need data aquasuite streams from Windows.
