@@ -1565,13 +1565,18 @@ private:
         const bool sensor = m.isEmpty() || kind_ == QLatin1String("temp");
         for (QWidget *w : std::initializer_list<QWidget *>{filterLabel_, filter_})
             w->setVisible(sensor);
-        for (QWidget *w : std::initializer_list<QWidget *>{fading_, fadeSpeedLabel_, fadeSpeed_, curveTitle_, curve_})
-            w->setVisible(!rotating);
+        fadeShown_ = !rotating;
+        fading_->setVisible(fadeShown_);
+        fadeEnabled(fading_->isChecked());
     }
 
-    // fadeEnabled enables the fading speed and curve while the fading effect is on.
+    // fadeEnabled shows the fading speed and the brightness curve only while the fading effect is
+    // on (and the mode has it), as aquasuite does.
     void fadeEnabled(bool on)
     {
+        const bool show = on && fadeShown_;
+        for (QWidget *w : std::initializer_list<QWidget *>{fadeSpeedLabel_, fadeSpeed_, curveTitle_, curve_})
+            w->setVisible(show);
         fadeSpeed_->setEnabled(on);
         curve_->setEnabled(on && curveKnown_);
     }
@@ -1757,6 +1762,7 @@ private:
     ToggleSwitch *own_ = nullptr, *fading_ = nullptr, *optimised_ = nullptr, *rangeDefault_ = nullptr;
     StepSlider *refresh_ = nullptr, *fadeSpeed_ = nullptr;
     FadeCurve *curve_ = nullptr;
+    bool fadeShown_ = true; // the mode has the fading effect (not the rotating modes)
     QSpinBox *filter_ = nullptr;
     QLabel *filterLabel_ = nullptr, *fadeSpeedLabel_ = nullptr, *curveTitle_ = nullptr;
     bool curveKnown_ = false; // the plugin has sent the Farbwerk's fading curve
