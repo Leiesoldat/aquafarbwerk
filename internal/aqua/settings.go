@@ -54,6 +54,17 @@ type Settings struct {
 	USBReset *USBResetRequest `json:"usb_reset,omitempty"`
 	// USBResetResult is the outcome of the last USB reset the page asked for.
 	USBResetResult *USBResetResult `json:"usb_reset_result,omitempty"`
+	// LogRequest is set (to the time, in ms since 1970) by the plugin page's "Plugin log"
+	// section: the plugin answers in LogResult with its recent log lines and clears it.
+	LogRequest int64 `json:"log_request,omitempty"`
+	// LogResult is the plugin's answer to the last LogRequest.
+	LogResult *LogResult `json:"log_result,omitempty"`
+}
+
+// LogResult is the plugin's recent log, for the LogRequest made at At.
+type LogResult struct {
+	At    int64    `json:"at"`
+	Lines []string `json:"lines"`
 }
 
 // USBResetRequest asks for a USB reset of Device at At (ms since 1970).

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"io"
 	"log"
 	"net"
 	"os"
@@ -21,6 +22,8 @@ import (
 )
 
 func main() {
+	// Keep the recent log for the plugin page's "Plugin log" section too (journald still gets it).
+	log.SetOutput(io.MultiWriter(os.Stderr, service.PluginLog))
 	log.Printf("aquapx-plugin starting, build %s", buildID())
 	sock := os.Getenv("AQUAPX_SOCK")
 	if sock == "" {

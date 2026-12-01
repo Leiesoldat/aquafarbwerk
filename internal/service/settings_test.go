@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -505,5 +506,34 @@ func TestApplyStrips(t *testing.T) {
 	applyStrips(aqua.Settings{D5StripsOff: true}, &last, retry, set) // off at start: written
 	if len(calls) != 1 || calls[0] {
 		t.Errorf("calls %v, want [false]", calls)
+	}
+}
+
+func TestLogRing(t *testing.T) {
+	r := NewLogRing(3)
+	for _, s := range []string{"a\n", "b\nc", "\nd\n", "e\n"} {
+		r.Write([]byte(s))
+	}
+	if got := strings.Join(r.Lines(10), ","); got != "c,d,e" {
+		t.Errorf("lines %q, want c,d,e", got)
+	}
+	if got := strings.Join(r.Lines(2), ","); got != "d,e" {
+		t.Errorf("last 2 %q, want d,e", got)
+	}
+}
+
+// The page's log request is answered in the settings file and cleared.
+func TestHandleLogRequest(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(`{"log_request": 42}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	handleLogRequest(path, 42, []string{"x", "y"})
+	st, err := aqua.LoadSettings(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.LogRequest != 0 || st.LogResult == nil || st.LogResult.At != 42 || len(st.LogResult.Lines) != 2 {
+		t.Errorf("settings %+v / %+v", st, st.LogResult)
 	}
 }

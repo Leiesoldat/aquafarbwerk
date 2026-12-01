@@ -222,6 +222,13 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 					lastMod = fi.ModTime() // our own write isn't a change from the page
 				}
 			}
+			if cur.LogRequest != 0 {
+				handleLogRequest(path, cur.LogRequest, PluginLog.Lines(200))
+				cur.LogRequest = 0
+				if fi, err := os.Stat(path); err == nil {
+					lastMod = fi.ModTime() // our own write isn't a change from the page
+				}
+			}
 			if cur.OpenWindow != 0 {
 				handleWindowRequest(path, cur.OpenWindow, d.openWindow)
 				cur.OpenWindow = 0
@@ -364,6 +371,21 @@ func handleUSBResetRequest(path string, r aqua.USBResetRequest, reset func(strin
 	})
 	if err != nil {
 		log.Printf("usb reset: recording the result: %v", err)
+	}
+}
+
+// handleLogRequest answers the page's "Plugin log" request made at at with lines, and clears
+// the request.
+func handleLogRequest(path string, at int64, lines []string) {
+	err := aqua.UpdateSettings(path, func(st *aqua.Settings) error {
+		if st.LogRequest == at {
+			st.LogRequest = 0
+		}
+		st.LogResult = &aqua.LogResult{At: at, Lines: lines}
+		return nil
+	})
+	if err != nil {
+		log.Printf("plugin log: answering the page: %v", err)
 	}
 }
 

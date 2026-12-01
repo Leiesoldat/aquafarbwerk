@@ -141,6 +141,16 @@ settings here.</p>
   <div id="reset-note"></div>
 </div>
 
+<details class="all" id="log-box">
+  <summary>Plugin log</summary>
+  <div class="line" style="margin:.4rem 0">
+    <button class="small" id="log-refresh">Refresh</button>
+    <span class="note" style="margin:0" id="log-note">The plugin's last 200 log lines (the same as
+      <code>journalctl -u cc-plugin-aquapx</code>).</span>
+  </div>
+  <pre id="log-text" style="max-height:24rem;overflow:auto;white-space:pre-wrap;font-size:.8rem;margin:0"></pre>
+</details>
+
 <details class="all" id="all">
   <summary><h2>All Settings</h2></summary>
   <p class="note">Changes apply within a few seconds of saving; no restart needed.</p>
@@ -1156,6 +1166,8 @@ function collect() {
   const out = JSON.parse(JSON.stringify(config));
   delete out.open_window; // only the button below asks for a window
   delete out.usb_reset; // only the Reset USB buttons ask for a reset
+  delete out.log_request; // only the Plugin log section asks for the log
+  delete out.log_result; // the plugin's answer, not a setting
   const lighting = {};
   document.querySelectorAll('#lighting .lrow').forEach(row => {
     const l = row.collect();
@@ -1346,6 +1358,46 @@ for (const [key, label] of RESET_DEVICES) {
   resetButtons.push(b);
   document.getElementById('reset-buttons').appendChild(b);
 }
+
+// Plugin log: as for Reset USB, saving a request is how the page reaches the plugin; it answers
+// with its recent log lines in the config, which the page then shows. Fetched when the section
+// is opened and with Refresh.
+const logBox = document.getElementById('log-box');
+const logText = document.getElementById('log-text');
+const logNote = document.getElementById('log-note');
+const logRefresh = document.getElementById('log-refresh');
+async function fetchLog() {
+  const at = Date.now();
+  logRefresh.disabled = true;
+  logNote.style.color = '';
+  logNote.textContent = 'Asking the plugin…';
+  try {
+    const cfg = JSON.parse(JSON.stringify(config));
+    delete cfg.log_result;
+    cfg.log_request = at;
+    await saveConfig(cfg);
+    let result = null;
+    for (let i = 0; i < 10 && !result; i++) { // the plugin checks the file every 2 seconds
+      await new Promise(r => setTimeout(r, 1000));
+      const c = await loadConfig();
+      if (c.log_result && c.log_result.at === at) { result = c.log_result; config = c; }
+    }
+    if (!result) {
+      logNote.textContent = "The plugin hasn't answered (is it running?).";
+      logNote.style.color = 'rgb(var(--err))';
+    } else {
+      logText.textContent = (result.lines || []).join('\n');
+      logText.scrollTop = logText.scrollHeight;
+      logNote.textContent = `Last ${(result.lines || []).length} lines, at ${new Date().toLocaleTimeString()}.`;
+    }
+  } catch (e) {
+    logNote.textContent = String(e.message || e);
+    logNote.style.color = 'rgb(var(--err))';
+  }
+  logRefresh.disabled = false;
+}
+logBox.addEventListener('toggle', () => { if (logBox.open) fetchLog(); });
+logRefresh.onclick = fetchLog;
 
 // runPluginScript loads CoolerControl's styles before running the page (see cc-plugins).
 if (typeof runPluginScript === 'function') runPluginScript(reload);
