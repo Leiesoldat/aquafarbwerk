@@ -69,11 +69,46 @@ To check which build is running:
 journalctl -u cc-plugin-aquapx.service -b | grep "starting, build" | tail -1
 ```
 
-### Settings window before the first release
+### Pre-release: v0.2.0-rc1
 
-Until there's a release, get the settings window one of two ways. Either way, install the
-plugin first (above) with `sudo bash install.sh` from your own account, so the window can use
-the plugin's settings socket.
+The first pre-release, [v0.2.0-rc1](https://github.com/Leiesoldat/aquafarbwerk/releases/tag/v0.2.0-rc1),
+is built from `test/qt-farbwerk` (commit e388301) for testing. It has:
+
+- **`aquapx-settings-0.2.0-rc1-x86_64.AppImage`**: the Qt settings window: tabs for the D5
+  Next (pump ring and RGBpx LED in aquasuite's layout, with every effect's settings, the
+  Strips switch and the brightness), the LEAKSHIELD and the Farbwerk outputs (with their
+  options), plus Reset USB. Started on Debian 12, Fedora and Arch before it was published.
+- **`aquapx-0.2.0-rc1-linux-x86_64.tar.gz`**: the matching plugin, CLI and plugin page.
+- A `.sha256` for each, and the AppImage's `.zsync` (for updaters).
+
+To install the window, download the AppImage into `~/AppImages` and make it executable:
+
+```
+mkdir -p ~/AppImages && cd ~/AppImages
+curl -LO https://github.com/Leiesoldat/aquafarbwerk/releases/download/v0.2.0-rc1/aquapx-settings-0.2.0-rc1-x86_64.AppImage
+chmod +x aquapx-settings-0.2.0-rc1-x86_64.AppImage
+```
+
+Install the plugin from the tarball as described above (unpack, then `sudo bash install.sh`
+from your account), so the window can reach the plugin's settings socket. Start the window
+from a terminal, or with the plugin page's **Open settings window** button.
+
+Notes for this pre-release:
+
+- It's marked as a pre-release, so Gear Lever won't offer it as an update; download it as above.
+- If Gear Lever manages it, it renames the file `aquapx_settings.appimage`. The rc1 plugin
+  only looks for `aquapx-settings…`, so its button doesn't find that name; the plugin on
+  `test/qt-farbwerk` from 5996d2e does. With the rc1 plugin, add a link:
+  `ln -s aquapx_settings.appimage ~/AppImages/aquapx-settings.AppImage`.
+- Keep one copy of the window: two windows open at once (or an older build) save over each
+  other's settings.
+- It runs through X11 (XWayland on Wayland desktops).
+
+### Settings window from a test build or from source
+
+For builds newer than the pre-release, get the settings window one of two ways. Either way,
+install the plugin first (above) with `sudo bash install.sh` from your own account, so the
+window can use the plugin's settings socket.
 
 **The AppImage from a test build** (no compiling). Every push to a `test/*` branch builds it
 as a workflow artifact; downloading artifacts needs the GitHub CLI, signed in (`gh auth
