@@ -573,6 +573,7 @@ public:
     {
         readings_ = readings;
         refreshSource();
+        updateSourceButton();
         updateUnit(); // only the unit: re-setting the values would clobber typing
         updateRangeBar();
         fitEffect();
@@ -841,7 +842,13 @@ private:
             attBox_->setVisible(open);
         });
         // The data source both "by data source" controls follow.
-        fxSource_ = new QComboBox;
+        fxSource_ = new QComboBox(this); // the model; fxSourceBtn_ shows it as aquasuite does
+        fxSource_->hide();
+        fxSourceBtn_ = new QPushButton;
+        fxSourceBtn_->setMinimumSize(170, 44);
+        fxSourceBtn_->setStyleSheet(QStringLiteral("QPushButton { text-align: left; padding: 4px 10px; }"));
+        fxSourceBtn_->setToolTip(QStringLiteral("Select data source"));
+        connect(fxSourceBtn_, &QPushButton::clicked, this, [this] { openSourcePicker(); });
         fxSourceLabel_ = new QLabel(QStringLiteral("Data source"));
         connect(fxSource_, &QComboBox::currentIndexChanged, this, [this] {
             fxBuiltFor_ = QStringLiteral("\n"); // the limits show the new source's unit
@@ -861,7 +868,7 @@ private:
         fxSettings_->layout()->setContentsMargins(0, 0, 0, 0);
         int r = 0;
         grid->addWidget(fxSourceLabel_, r, 0);
-        grid->addWidget(fxSource_, r++, 1, 1, 2, Qt::AlignLeft);
+        grid->addWidget(fxSourceBtn_, r++, 1, 1, 2, Qt::AlignLeft);
         grid->addWidget(attToggle_, r++, 0, 1, 3, Qt::AlignLeft);
         grid->addWidget(attBox_, r++, 0, 1, 3);
         grid->addWidget(speedBy_.on, r++, 0, 1, 3);
@@ -1256,10 +1263,98 @@ public:
                 fxSource_->addItem(src.label, src.name);
         }
         selectFxSource();
+        updateSourceButton();
         fitEffect();
     }
 
 private:
+    // sourceTitle is aquasuite's name for a data source on its "Select data source" tiles.
+    static QString sourceTitle(const SourceInfo &src)
+    {
+        if (src.name == QLatin1String("water"))
+            return QStringLiteral("Water Temp.");
+        if (src.name.startsWith(QLatin1String("fan")))
+            return QStringLiteral("Fan");
+        if (src.name.startsWith(QLatin1String("pump")))
+            return QStringLiteral("Pump");
+        return src.label;
+    }
+
+    // sourceReading is a source's current reading as aquasuite shows it ("22.5 °C", or "- - -").
+    QString sourceReading(const QString &name, const QString &unit) const
+    {
+        const QJsonValue v = readings_.value(name).toObject().value(QStringLiteral("value"));
+        if (!v.isDouble())
+            return QStringLiteral("- - -");
+        const int places = unit == QLatin1String("rpm") ? 0 : 1;
+        return QStringLiteral("%1 %2").arg(v.toDouble(), 0, 'f', places).arg(unit);
+    }
+
+    // updateSourceButton shows the chosen source as a tile: its name and reading.
+    void updateSourceButton()
+    {
+        if (!fxSourceBtn_)
+            return;
+        if (const SourceInfo *src = fxSource())
+            fxSourceBtn_->setText(sourceTitle(*src) + QLatin1Char('\n') + sourceReading(src->name, src->unit));
+        else
+            fxSourceBtn_->setText(QStringLiteral("Select data source"));
+    }
+
+    // openSourcePicker is aquasuite's "Select data source" panel: a tile per source, two
+    // across, in aquasuite's order (the D5 Next's IDs), with each one's reading. Software
+    // sensors 1-8 come between Flow and Fan; they're shown greyed out until aquapx feeds them.
+    void openSourcePicker()
+    {
+        auto *pop = new QFrame(this, Qt::Popup);
+        pop->setAttribute(Qt::WA_DeleteOnClose);
+        pop->setFrameShape(QFrame::StyledPanel);
+        auto *v = new QVBoxLayout(pop);
+        auto *title = new QLabel(QStringLiteral("Select data source"));
+        QFont tf = title->font();
+        tf.setPointSizeF(tf.pointSizeF() > 0 ? tf.pointSizeF() * 1.4 : 14);
+        title->setFont(tf);
+        v->addWidget(title);
+        auto *g = new QGridLayout;
+        g->setSpacing(8);
+        v->addLayout(g);
+        const QString cur = fxSource_->currentData().toString();
+        const bool d5 = std::any_of(sources_.begin(), sources_.end(),
+                                    [](const SourceInfo &s) { return s.name == QLatin1String("flow"); });
+        int i = 0;
+        auto tile = [&](const QString &text, const QString &name, const QString &tip) {
+            auto *b = new QPushButton(text);
+            b->setMinimumSize(170, 48);
+            b->setCheckable(true);
+            b->setChecked(!name.isEmpty() && name == cur);
+            b->setStyleSheet(QStringLiteral("QPushButton { text-align: left; padding: 4px 10px; }"));
+            b->setToolTip(tip);
+            if (name.isEmpty())
+                b->setEnabled(false);
+            else
+                connect(b, &QPushButton::clicked, pop, [this, pop, name] {
+                    const int k = fxSource_->findData(name);
+                    if (k >= 0)
+                        fxSource_->setCurrentIndex(k); // sets the default range, saves
+                    updateSourceButton();
+                    pop->close();
+                });
+            g->addWidget(b, i / 2, i % 2);
+            i++;
+        };
+        for (const SourceInfo &src : sources_) {
+            if (d5 && src.name.startsWith(QLatin1String("fanspeed")))
+                for (int n = 1; n <= 8; n++)
+                    tile(QStringLiteral("Soft. Sensor %1\n- - -").arg(n), QString(),
+                         QStringLiteral("Software sensor %1: aquasuite fills it from the PC; aquapx doesn't feed it yet").arg(n));
+            tile(sourceTitle(src) + QLatin1Char('\n') + sourceReading(src.name, src.unit), src.name, src.label);
+        }
+        pop->adjustSize();
+        QPoint at = fxSourceBtn_->mapToGlobal(QPoint(0, fxSourceBtn_->height()));
+        pop->move(at);
+        pop->show();
+    }
+
     void selectFxSource()
     {
         if (!fxSource_)
@@ -1376,8 +1471,9 @@ private:
         }
         speedBy_.row->setVisible(ds && speedBy_.on->isChecked());
         brightBy_.row->setVisible(ds2 && brightBy_.on->isChecked());
-        fxSource_->setVisible(ds && !sources_.empty());
+        fxSourceBtn_->setVisible(ds && !sources_.empty());
         fxSourceLabel_->setVisible(ds && !sources_.empty());
+        updateSourceButton();
         const SourceInfo *src = fxSource();
         const QString name = src ? src->name : QStringLiteral("water");
         const QString unit = src ? src->unit : QStringLiteral("°C");
@@ -1887,6 +1983,7 @@ private:
     QToolButton *attToggle_ = nullptr;
     QWidget *attBox_ = nullptr;
     QComboBox *fxSource_ = nullptr;
+    QPushButton *fxSourceBtn_ = nullptr; // the chosen source as a tile; opens openSourcePicker
     QLabel *fxSourceLabel_ = nullptr;
     QString fxSourceName_ = QStringLiteral("water"); // as loaded, until the list arrives
     std::vector<SourceInfo> sources_;
