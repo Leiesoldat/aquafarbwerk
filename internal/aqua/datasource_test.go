@@ -158,9 +158,18 @@ func TestSensorModeLists(t *testing.T) {
 			t.Errorf("%s: %d of %d sensor modes listed", name, n, len(modes))
 		}
 	}
-	check("pump", PumpLightingModes(), d5PumpDSModes)
-	check("rgbpx", StripLightingModes(), d5RGBpxDSModes)
+	// The D5 Next's sensor modes are no longer listed (its effects follow a data source
+	// themselves); they stay for the CLI.
+	check("pump", append(LightingModes(), D5PumpSensorModes()...), d5PumpDSModes)
+	check("rgbpx", D5RGBpxSensorModes(), d5RGBpxDSModes)
 	check("leakshield", LeakshieldLightingModes(), lsDSModes)
+	for _, ms := range [][]LightingMode{PumpLightingModes(), StripLightingModes()} {
+		for _, m := range ms {
+			if D5RetiredMode(m.Name) {
+				t.Errorf("D5 Next still lists %s", m.Name)
+			}
+		}
+	}
 	if _, ok := d5PumpDSModes["water-bar"]; ok {
 		t.Error("pump offers Bar graph, which aquasuite doesn't")
 	}

@@ -205,6 +205,13 @@ func loadSettings(path string) (Settings, error) {
 	case !os.IsNotExist(err):
 		return Settings{}, err
 	}
+	// Sensor and Blend modes saved for the D5 Next before they were dropped (2026-12-01): the
+	// output goes back to CoolerControl instead of the whole lighting failing validation.
+	for _, key := range []string{"d5pump", "d5rgbpx"} {
+		if l, ok := s.Lighting[key]; ok && D5RetiredMode(l.Mode) {
+			delete(s.Lighting, key)
+		}
+	}
 	if s.Blend == nil {
 		legacy := map[string][2]float64{}
 		if b, err := os.ReadFile(filepath.Join(filepath.Dir(path), "blend.json")); err == nil {

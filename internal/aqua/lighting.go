@@ -39,10 +39,21 @@ func LightingModes() []LightingMode {
 	}
 }
 
-// PumpLightingModes is the pump ring's full CoolerControl list: effects plus sensor modes
-// (datasource.go).
+// PumpLightingModes is the pump ring's CoolerControl list: aquasuite's effects. An effect
+// follows a sensor through its own data-source settings (the settings window), as in
+// aquasuite, so the separate sensor modes (datasource.go) and Blend modes aren't offered on
+// the D5 Next any more (decided 2026-12-01; the CLI still has them).
 func PumpLightingModes() []LightingMode {
-	return append(append(LightingModes(), D5PumpSensorModes()...), BlendLightingModes()...)
+	return LightingModes()
+}
+
+// D5RetiredMode reports whether mode is a sensor or Blend mode the D5 Next's outputs no
+// longer offer (settings saved with one are dropped, so the output follows CoolerControl).
+func D5RetiredMode(mode string) bool {
+	if _, ok := BlendModeSource(mode); ok {
+		return true
+	}
+	return DataSourceOfMode(mode, D5NextSources) != ""
 }
 
 // ApplyLighting applies a CoolerControl lighting selection (mode + base colour) to the pump.
@@ -66,7 +77,7 @@ func StripLightingModes() []LightingMode {
 			ms = append(ms, m)
 		}
 	}
-	return append(append(ms, D5RGBpxSensorModes()...), BlendLightingModes()...)
+	return ms
 }
 
 // StripApplyLighting applies a CoolerControl lighting selection to the RGB output strip.

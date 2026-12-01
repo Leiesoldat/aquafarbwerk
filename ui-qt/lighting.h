@@ -722,9 +722,6 @@ private:
         title_->setFont(tf);
         auto *sub = new QLabel(QStringLiteral("RGBpx LED · D5 Next"));
         sub->setForegroundRole(QPalette::PlaceholderText);
-        auto *titles = new QVBoxLayout;
-        titles->addWidget(title_);
-        titles->addWidget(sub);
         gear_ = new QToolButton;
         gear_->setText(QStringLiteral("\u2699")); // gear
         QFont gf = gear_->font();
@@ -733,6 +730,15 @@ private:
         gear_->setToolTip(QStringLiteral("Select LED mode"));
         gear_->setAutoRaise(true);
         connect(gear_, &QToolButton::clicked, this, [this] { openPicker(); });
+        // The gear sits right after the mode's name, so it's clear it changes the mode.
+        auto *nameRow = new QHBoxLayout;
+        nameRow->setSpacing(4);
+        nameRow->addWidget(title_);
+        nameRow->addWidget(gear_, 0, Qt::AlignVCenter);
+        nameRow->addStretch(1);
+        auto *titles = new QVBoxLayout;
+        titles->addLayout(nameRow);
+        titles->addWidget(sub);
         own_->setText(QStringLiteral("Set here (CoolerControl's lighting setting is ignored)"));
         auto *row = new QHBoxLayout;
         row->addLayout(titles);
@@ -740,7 +746,6 @@ private:
         row->addLayout(copyRow);
         row->addSpacing(12);
         row->addWidget(own_);
-        row->addWidget(gear_, 0, Qt::AlignTop);
         leds_ = new EffectStrip(30, 12);
         hv->addLayout(row);
         hv->addWidget(ccNote_, 0, Qt::AlignRight);
