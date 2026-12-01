@@ -540,7 +540,8 @@ still unknown; until it is, Sound bars stays CLI-only.
 ### Strips switch (decoded 2026-11-30)
 
 aquasuite's Strips switch, under the effect panel on the RGBpx page, is config byte 239: 0x02
-off, 0x00 on (`D5_RGBpx_Strips_On-Off` capture: the only change besides the CRC). It turns
-off the pump ring only, not the RGBpx header (checked on hardware by the user). It's the flag
-aquapx already used for the pump ring's "off"; the RGBpx header has no on/off of its own, so
-aquapx shows black there.
+off, 0x00 on (`D5_RGBpx_Strips_On-Off` capture: the only change besides the CRC). It's the
+flag aquapx already used for the pump ring's "off", but it isn't the ring's alone: per the
+user, it turns off both the pump ring and the RGBpx header, and the RGBpx header then shows a
+fallback colour. Not yet wired to the settings window's Strips switch (which shows black on
+the RGBpx header).
