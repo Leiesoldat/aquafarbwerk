@@ -113,12 +113,14 @@ func readGPUTemp() float64 {
 	return hwmonTemp("amdgpu", "edge")
 }
 
-// FarbwerkSolidTemp is the constant fed to the solid-colour software sensor. Its value doesn't
-// matter (both gradient colours are equal); it only keeps the sensor "set".
+// FarbwerkSolidTemp is the constant fed to software sensor 4, which carried solid colours
+// until they moved to Colour preset (2026-12-01). It's still fed so an output a device kept
+// in that old mode stays lit until its lighting is next applied; it goes away when the
+// software sensors become selectable.
 const FarbwerkSolidTemp = 25.0
 
 // FarbwerkSensors returns the software sensor values aquapx feeds the Farbwerk: 1 = CPU,
-// 2 = GPU, 3 = not set, 4 = constant (carries solid colours).
+// 2 = GPU, 3 = not set, 4 = constant (the old solid-colour mode; see FarbwerkSolidTemp).
 func FarbwerkSensors() [4]float64 {
 	return [4]float64{CPUTemp(), GPUTemp(), math.NaN(), FarbwerkSolidTemp}
 }

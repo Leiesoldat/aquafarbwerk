@@ -142,14 +142,17 @@ func TestFarbwerkApply(t *testing.T) {
 				t.Errorf("output %d %s: fading bit changed", n, m.Name)
 			}
 			switch m.Name {
-			case "static":
-				if got[o]&^fwFadeBit != FwModeSoftware1+fwSolidSensor ||
-					string(got[o+fwOffColor1:o+fwOffColor1+6]) != string(got[o+fwOffColor2:o+fwOffColor2+6]) {
-					t.Errorf("output %d static: not a solid colour", n)
+			case "static", "off":
+				// Colour preset with colour 1 (black for off); colour 2 and the range untouched.
+				want := fwCopy(base)
+				_ = fwSetMode(want, n, FwModePreset)
+				c := c1
+				if m.Name == "off" {
+					c = &[3]byte{}
 				}
-			case "off":
-				if got[o+fwOffColor1+4] != 0 || got[o+fwOffColor1+5] != 0 || got[o+fwOffColor2+4] != 0 || got[o+fwOffColor2+5] != 0 {
-					t.Errorf("output %d off: colours not black", n)
+				fwPutColor(want, o+fwOffColor1, c[0], c[1], c[2])
+				if string(got) != string(want) {
+					t.Errorf("output %d %s: not Colour preset with colour 1", n, m.Name)
 				}
 			case "rotating":
 				if got[o]&^fwFadeBit != FwModeRotating {

@@ -546,3 +546,11 @@ user, it turns off both the pump ring and the RGBpx header, and the RGBpx header
 fallback colour (grey on the user's system, after a long session without a power cycle; not
 in the config captures, so possibly the header's own default; to recheck after a power cycle). Not yet wired to the settings window's Strips switch (which shows black on
 the RGBpx header).
+
+### Farbwerk solid colours (2026-12-01)
+
+aquapx's "static" and "off" for a Farbwerk output now use aquasuite's Colour preset mode (0x08)
+with colour 1 (black for off), keeping the output's fading bit: with the fading effect on,
+Colour preset pulses its brightness along the fading curve, as in aquasuite. Before, a solid
+colour was software sensor 4's temperature mode with both gradient colours equal, which only
+worked while aquapx kept feeding sensor 4.

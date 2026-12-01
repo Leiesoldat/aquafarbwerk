@@ -13,8 +13,9 @@ package aqua
 //     temperatures (°C x 100). The "Temperature controlled by software sensor" modes follow
 //     them; nothing sends them on Linux unless aquapx does (FarbwerkSensors).
 //
-// The Farbwerk has no plain single-colour mode, so a solid colour is a software-sensor mode
-// whose two gradient colours are equal (fwSolidSensor, fed a constant by the plugin).
+// A solid colour ("static", and black for "off") is aquasuite's Colour preset mode (0x08) with
+// colour 1; until 2026-12-01 it was a software-sensor mode with both gradient colours equal
+// (fwSolidSensor, fed a constant by the plugin), which needed that feed to keep running.
 
 import (
 	"encoding/hex"
@@ -339,8 +340,9 @@ func fwSetMode(cfg []byte, n int, mode byte) error {
 }
 
 // fwApply applies a lighting selection to output n of a config buffer:
-//   - "off" / "static": solid colour (black for off), as a software-sensor-4 mode with both
-//     gradient colours equal
+//   - "off" / "static": solid colour (black for off), as Colour preset with colour 1 (with the
+//     fading effect on, Colour preset pulses its brightness along the fading curve, as in
+//     aquasuite)
 //   - "rotating": rotating colour change (colours untouched)
 //   - "preset": colour preset, colour c1; "sector": rotating colour change between the hues
 //     of c1 and c2 (colours untouched when not given)
@@ -357,14 +359,12 @@ func fwApply(cfg []byte, n int, mode string, c1, c2 *[3]byte) error {
 	var m byte
 	switch mode {
 	case "off":
-		c1, c2 = &[3]byte{}, &[3]byte{}
-		m = FwModeSoftware1 + fwSolidSensor
+		return fwApply(cfg, n, "preset", &[3]byte{}, nil)
 	case "static":
 		if c1 == nil {
 			return fmt.Errorf("static needs a colour")
 		}
-		c2 = c1
-		m = FwModeSoftware1 + fwSolidSensor
+		return fwApply(cfg, n, "preset", c1, nil)
 	case "rotating":
 		return fwSetMode(cfg, n, FwModeRotating)
 	case "preset", "sector":
@@ -423,7 +423,7 @@ func fwEnsureRange(cfg []byte, o int, mode string) {
 		return
 	}
 	r := fwRangeSensor
-	if mode == "cputemp" || mode == "gputemp" || mode == "static" || mode == "off" {
+	if mode == "cputemp" || mode == "gputemp" {
 		r = fwRangeHost
 	}
 	put16(cfg, o+fwOffFromTemp, uint16(r[0]*100))
