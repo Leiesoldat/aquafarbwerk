@@ -263,6 +263,7 @@ private:
                 for (auto it = needs.begin(); it != needs.end(); ++it)
                     fx.needs.insert(it.key(), it.value().toString());
                 fx.reverse = e.value(QStringLiteral("reverse")).toBool();
+                fx.reverseBefore = e.value(QStringLiteral("reverse_before")).toString();
                 const QJsonArray ctl = e.value(QStringLiteral("controls")).toArray();
                 for (int i = 0; i < 2 && i < ctl.size(); i++)
                     fx.controls[i] = ctl.at(i).toString();

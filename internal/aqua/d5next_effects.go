@@ -205,6 +205,9 @@ type EffectDef struct {
 	Switches   []EffectSwitch    `json:"switches,omitempty"`
 	ReverseBit byte              `json:"-"`          // its reverse direction flag at +2 (0: not known yet)
 	Reverse    bool              `json:"reverse"`    // it has a known ReverseBit (set in init)
+	// ReverseBefore: the switch Reverse direction is listed before in aquasuite ("" = after
+	// all of them), so the settings UIs match its order.
+	ReverseBefore string `json:"reverse_before,omitempty"`
 	DataSource bool              `json:"datasource"` // its two controls (Controls) can follow a data source
 	// SourceDriven: the data source is the effect itself (Color switch, Bar graph), so it is
 	// written whether or not a control is on; choosing another one resets the controls' ranges
@@ -785,7 +788,8 @@ func scannerLike(c1, c2 string) EffectDef {
 			{"color_mode2", "Color mode 2", 0x20, false},
 			{"circular", "Circular", 0x80, false},
 		},
-		ReverseBit: 0x02,
+		ReverseBit:    0x02,
+		ReverseBefore: "color_mode2", // aquasuite: Color change, Random color, Reverse direction, Color mode 2, Circular
 		DataSource: true,
 		Controls:   [2]string{"speed", "brightness"},
 	}
@@ -808,7 +812,8 @@ func rainLike(speed, items, size, smooth int, snow bool) EffectDef {
 			{"random", "Random color", 0x08, false},
 			{"snow", "Snow", 0x10, snow},
 		},
-		ReverseBit: 0x02,
+		ReverseBit:    0x02,
+		ReverseBefore: "random", // aquasuite: Reverse direction, Random color, Snow
 		DataSource: true,
 		Controls:   [2]string{"speed", "brightness"},
 	}

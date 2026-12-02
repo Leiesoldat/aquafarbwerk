@@ -67,6 +67,7 @@ struct FxDef {
     int rangeDefault[2] = {0, 100}; // the bar the limits lie on (its ends are editable)
     bool dataSource = false;
     bool reverse = false; // its reverse direction is decoded
+    QString reverseBefore; // Reverse direction goes before this switch (aquasuite's order); "" = after all
     QString controls[2];  // what the two "control ... by data source" switches control
     QMap<QString, QString> needs; // color / slider key -> the switch that shows it
 };
@@ -1062,6 +1063,52 @@ private:
         if (!m || !m->params)
             return;
         int r = 0;
+        // "Color 1", "Color 2", ... share one "Colors" row, side by side, as in aquasuite;
+        // other fixed colors (Background, Peak, ...) get a row each.
+        static const QRegularExpression numbered(QStringLiteral("^Color \\d+$"));
+        QHBoxLayout *colorsRow = nullptr;
+        auto addColor = [&](const FxColor &c) {
+            auto *b = new QPushButton;
+            b->setFixedSize(56, 24);
+            const QString key = c.key, label = c.label, def = c.def;
+            auto paint = [b, this, key, def] {
+                b->setStyleSheet(QStringLiteral("QPushButton { background: %1; border: 1px solid palette(mid); border-radius: 4px; }")
+                                     .arg(fxColors_.value(key).toString(def)));
+            };
+            paint();
+            connect(b, &QPushButton::clicked, this, [this, key, label, def, paint] {
+                const QColor c = QColorDialog::getColor(QColor(fxColors_.value(key).toString(def)), this, label);
+                if (!c.isValid())
+                    return;
+                fxColors_.insert(key, c.name(QColor::HexRgb));
+                paint();
+                effectEdited();
+            });
+            b->setToolTip(c.label);
+            if (numbered.match(c.label).hasMatch()) {
+                if (!colorsRow) {
+                    auto *w = new QWidget;
+                    colorsRow = new QHBoxLayout(w);
+                    colorsRow->setContentsMargins(0, 0, 0, 0);
+                    colorsRow->setSpacing(6);
+                    colorsRow->addStretch(1);
+                    grid->addWidget(new QLabel(QStringLiteral("Colors")), r, 0);
+                    grid->addWidget(w, r++, 1, 1, 2);
+                }
+                colorsRow->insertWidget(colorsRow->count() - 1, b);
+                fxRows_[c.key] = {b}; // hidden while the switch it needs is off
+                return;
+            }
+            colorsRow = nullptr; // a later "Color N" starts its own row
+            auto *cl = new QLabel(c.label);
+            grid->addWidget(cl, r, 0);
+            grid->addWidget(b, r++, 1, Qt::AlignLeft);
+            fxRows_[c.key] = {cl, b}; // hidden while the switch it needs is off
+        };
+        // Background comes first, as in aquasuite (Wave: Background, then Colors).
+        for (const FxColor &c : m->fx.colors)
+            if (c.key == QLatin1String("background"))
+                addColor(c);
         if (!m->fx.listLabel.isEmpty() && !m->fx.limitsLabel.isEmpty())
             r = buildRanges(*m, grid, r);
         else if (!m->fx.listLabel.isEmpty()) {
@@ -1120,48 +1167,9 @@ private:
             grid->addWidget(new QLabel(m->fx.listLabel), r, 0);
             grid->addWidget(row, r++, 1, 1, 2);
         }
-        // "Color 1", "Color 2", ... share one "Colors" row, side by side, as in aquasuite;
-        // other fixed colors (Background, Peak, ...) get a row each.
-        static const QRegularExpression numbered(QStringLiteral("^Color \\d+$"));
-        QHBoxLayout *colorsRow = nullptr;
-        for (const FxColor &c : m->fx.colors) {
-            auto *b = new QPushButton;
-            b->setFixedSize(56, 24);
-            const QString key = c.key, label = c.label, def = c.def;
-            auto paint = [b, this, key, def] {
-                b->setStyleSheet(QStringLiteral("QPushButton { background: %1; border: 1px solid palette(mid); border-radius: 4px; }")
-                                     .arg(fxColors_.value(key).toString(def)));
-            };
-            paint();
-            connect(b, &QPushButton::clicked, this, [this, key, label, def, paint] {
-                const QColor c = QColorDialog::getColor(QColor(fxColors_.value(key).toString(def)), this, label);
-                if (!c.isValid())
-                    return;
-                fxColors_.insert(key, c.name(QColor::HexRgb));
-                paint();
-                effectEdited();
-            });
-            b->setToolTip(c.label);
-            if (numbered.match(c.label).hasMatch()) {
-                if (!colorsRow) {
-                    auto *w = new QWidget;
-                    colorsRow = new QHBoxLayout(w);
-                    colorsRow->setContentsMargins(0, 0, 0, 0);
-                    colorsRow->setSpacing(6);
-                    colorsRow->addStretch(1);
-                    grid->addWidget(new QLabel(QStringLiteral("Colors")), r, 0);
-                    grid->addWidget(w, r++, 1, 1, 2);
-                }
-                colorsRow->insertWidget(colorsRow->count() - 1, b);
-                fxRows_[c.key] = {b}; // hidden while the switch it needs is off
-                continue;
-            }
-            colorsRow = nullptr; // a later "Color N" starts its own row
-            auto *cl = new QLabel(c.label);
-            grid->addWidget(cl, r, 0);
-            grid->addWidget(b, r++, 1, Qt::AlignLeft);
-            fxRows_[c.key] = {cl, b}; // hidden while the switch it needs is off
-        }
+        for (const FxColor &c : m->fx.colors)
+            if (c.key != QLatin1String("background"))
+                addColor(c);
         for (const FxSetting &st : m->fx.settings) {
             auto *sl = new QSlider(Qt::Horizontal);
             sl->setRange(st.min, st.max);
@@ -1185,6 +1193,14 @@ private:
         for (const FxSwitch &sw : m->fx.switches) {
             if (m->fx.rangeSwitches.contains(sw.key))
                 continue; // on its range's row (buildRanges)
+            if (m->fx.reverse && sw.key == m->fx.reverseBefore) {
+                // Reverse direction in aquasuite's place among the switches: a stand-in for
+                // reverse_ (hidden for this effect), which holds the value.
+                auto *rv = new ToggleSwitch(reverse_->text());
+                rv->setChecked(reverse_->isChecked());
+                connect(rv, &QAbstractButton::toggled, this, [this](bool on) { reverse_->setChecked(on); });
+                grid->addWidget(rv, r++, 0, 1, 3);
+            }
             auto *t = new ToggleSwitch(sw.label);
             t->setChecked(fxSwitches_.contains(sw.key) ? fxSwitches_.value(sw.key).toBool() : sw.def);
             const QString key = sw.key;
@@ -1473,7 +1489,7 @@ private:
         buildFxSettings();
         effectBox_->setVisible(params || (m && m->attenuation));
         fxSettings_->setVisible(params);
-        reverse_->setVisible(params && m->fx.reverse);
+        reverse_->setVisible(params && m->fx.reverse && m->fx.reverseBefore.isEmpty());
         // Some effects (Flame) have only the first data-source switch.
         const bool ds2 = ds && !m->fx.controls[1].isEmpty();
         speedBy_.on->setVisible(ds);
