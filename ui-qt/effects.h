@@ -54,9 +54,9 @@ inline double hueOf(const QColor &c)
     return h < 0 ? 0 : h;
 }
 
-// demoColour is the colour a mode picker shows an effect in (as aquasuite's list does), so
+// demoColor is the color a mode picker shows an effect in (as aquasuite's list does), so
 // the cards differ at a glance.
-inline QColor demoColour(const QString &name)
+inline QColor demoColor(const QString &name)
 {
     static const std::vector<std::pair<const char *, QColor>> demo = {
         {"static", QColor(255, 170, 0)},  {"breathing", QColor(230, 230, 0)}, {"colorshift", QColor(255, 0, 200)},
@@ -70,7 +70,7 @@ inline QColor demoColour(const QString &name)
     return QColor(40, 120, 255);
 }
 
-// effectFrame returns n LED colours for mode name at time t (seconds), with base colour c.
+// effectFrame returns n LED colors for mode name at time t (seconds), with base color c.
 // Sensor and Blend modes (names with a "-") follow a slowly moving pretend reading.
 inline std::vector<QColor> effectFrame(const QString &name, double t, int n, const QColor &c)
 {
@@ -199,7 +199,7 @@ inline std::vector<QColor> effectFrame(const QString &name, double t, int n, con
         out.assign(n, scaled(c, 0.1 + 0.9 * reading));
     } else if (dataMode && kind == QLatin1String("sat")) {
         out.assign(n, QColor::fromHsvF(h, reading, 1));
-    } else if (dataMode) { // gradient and Blend modes: from the colour towards its opposite
+    } else if (dataMode) { // gradient and Blend modes: from the color towards its opposite
         out.assign(n, mix(c, hue(h + 0.5), reading));
     } else {
         out.assign(n, c);
@@ -211,7 +211,7 @@ inline std::vector<QColor> effectFrame(const QString &name, double t, int n, con
 
 // ---------------------------------------------------------------------------------------------
 // EffectStrip: a row of LEDs showing an effect, animated while visible. setStatic shows fixed
-// colours instead (e.g. a gradient of the chosen colours, or all off).
+// colors instead (e.g. a gradient of the chosen colors, or all off).
 
 class EffectStrip : public QWidget
 {
@@ -226,10 +226,10 @@ public:
         });
     }
 
-    void setEffect(const QString &name, const QColor &colour)
+    void setEffect(const QString &name, const QColor &color)
     {
         name_ = name;
-        colour_ = colour;
+        color_ = color;
         static_.clear();
         if (isVisible() && !timer_.isActive())
             timer_.start();
@@ -259,7 +259,7 @@ protected:
     {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        const std::vector<QColor> leds = static_.empty() ? fx::effectFrame(name_, t_, leds_, colour_) : static_;
+        const std::vector<QColor> leds = static_.empty() ? fx::effectFrame(name_, t_, leds_, color_) : static_;
         for (int i = 0; i < leds_; i++) {
             const QRectF r(1 + i * (cell_ + 3), 1, cell_, cell_);
             p.setPen(QPen(QColor(0, 0, 0, 160), 1));
@@ -271,7 +271,7 @@ protected:
 private:
     int leds_, cell_;
     QString name_;
-    QColor colour_ = QColor(40, 120, 255);
+    QColor color_ = QColor(40, 120, 255);
     std::vector<QColor> static_;
     QTimer timer_;
     double t_ = 0;

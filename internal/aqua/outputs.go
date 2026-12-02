@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-// OutputLighting is one output's mode and colours as set on aquapx's own settings page
-// (Settings.Lighting). Colours are "#rrggbb".
+// OutputLighting is one output's mode and colors as set on aquapx's own settings page
+// (Settings.Lighting). Colors are "#rrggbb".
 type OutputLighting struct {
 	Mode   string   `json:"mode"`
 	Colors []string `json:"colors,omitempty"`
@@ -23,14 +23,14 @@ type OutputLighting struct {
 // EffectParams are an effect's settings in aquasuite besides its mode (decoded per effect on
 // the D5 Next pump ring, see EffectDefs; the RGBpx LED block has the same layout).
 type EffectParams struct {
-	// Values are the effect's sliders by EffectSetting key ("speed", "colour_range", ...).
+	// Values are the effect's sliders by EffectSetting key ("speed", "color_range", ...).
 	Values map[string]int `json:"values,omitempty"`
-	// Colours are its colours by EffectColour key ("point", "strip"), "#rrggbb".
-	Colours map[string]string `json:"colours,omitempty"`
-	// ColourList is its list of colours (EffectDef.ColourList), "#rrggbb".
-	ColourList []string `json:"colour_list,omitempty"`
-	// Limits are Colour switch's limits (EffectDef.Limits), in the data source's units: one
-	// fewer than ColourList, ascending. Only with a ColourList.
+	// Colors are its colors by EffectColor key ("point", "strip"), "#rrggbb".
+	Colors map[string]string `json:"colors,omitempty"`
+	// ColorList is its list of colors (EffectDef.ColorList), "#rrggbb".
+	ColorList []string `json:"color_list,omitempty"`
+	// Limits are Color switch's limits (EffectDef.Limits), in the data source's units: one
+	// fewer than ColorList, ascending. Only with a ColorList.
 	Limits []int `json:"limits,omitempty"`
 	// LimitRange is the bar the limits lie on, [low, high] in the data source's units (aquasuite's
 	// editable ends, default 0 and 100). nil: unchanged.
@@ -39,7 +39,7 @@ type EffectParams struct {
 	Switches map[string]bool `json:"switches,omitempty"`
 	Reverse  bool            `json:"reverse,omitempty"` // reverse direction
 	// Control1By / Control2By: the effect's first / second "control ... by data source"
-	// (EffectDef.Controls: Rotating rainbow's speed and brightness, Single colour's brightness
+	// (EffectDef.Controls: Rotating rainbow's speed and brightness, Single color's brightness
 	// and saturation) follows Source from 0 % at [0] to 100 % at [1], in its units. nil: off.
 	Control1By *[2]int `json:"control1_by,omitempty"`
 	Control2By *[2]int `json:"control2_by,omitempty"`
@@ -93,12 +93,12 @@ func (p EffectParams) ProblemFor(mode string) string {
 			return fmt.Sprintf("%q has no switch %q", mode, k)
 		}
 	}
-	if len(p.Limits) > 0 || (def.Limits != nil && len(p.ColourList) > 0) {
+	if len(p.Limits) > 0 || (def.Limits != nil && len(p.ColorList) > 0) {
 		switch {
 		case def.Limits == nil:
 			return fmt.Sprintf("%q has no limits", mode)
-		case len(p.Limits) != len(p.ColourList)-1:
-			return fmt.Sprintf("%d limits for %d colours (one fewer than the colours)", len(p.Limits), len(p.ColourList))
+		case len(p.Limits) != len(p.ColorList)-1:
+			return fmt.Sprintf("%d limits for %d colors (one fewer than the colors)", len(p.Limits), len(p.ColorList))
 		}
 		for i, v := range p.Limits {
 			if v < 0 || v > 65535 || (i > 0 && v < p.Limits[i-1]) {
@@ -119,25 +119,25 @@ func (p EffectParams) ProblemFor(mode string) string {
 			}
 		}
 	}
-	if len(p.ColourList) > 0 {
-		if def.ColourList == nil {
-			return fmt.Sprintf("%q has no colour list", mode)
+	if len(p.ColorList) > 0 {
+		if def.ColorList == nil {
+			return fmt.Sprintf("%q has no color list", mode)
 		}
-		if len(p.ColourList) > def.ColourList.Max || len(p.ColourList) < def.ColourList.Min {
-			return fmt.Sprintf("%d colours (%d-%d)", len(p.ColourList), def.ColourList.Min, def.ColourList.Max)
+		if len(p.ColorList) > def.ColorList.Max || len(p.ColorList) < def.ColorList.Min {
+			return fmt.Sprintf("%d colors (%d-%d)", len(p.ColorList), def.ColorList.Min, def.ColorList.Max)
 		}
-		for _, c := range p.ColourList {
-			if _, err := ParseHexColour(c); err != nil {
-				return fmt.Sprintf("colour list: %v", err)
+		for _, c := range p.ColorList {
+			if _, err := ParseHexColor(c); err != nil {
+				return fmt.Sprintf("color list: %v", err)
 			}
 		}
 	}
-	for k, c := range p.Colours {
-		if _, ok := def.colour(k); !ok {
-			return fmt.Sprintf("%q has no colour %q", mode, k)
+	for k, c := range p.Colors {
+		if _, ok := def.color(k); !ok {
+			return fmt.Sprintf("%q has no color %q", mode, k)
 		}
-		if _, err := ParseHexColour(c); err != nil {
-			return fmt.Sprintf("colour %s: %v", k, err)
+		if _, err := ParseHexColor(c); err != nil {
+			return fmt.Sprintf("color %s: %v", k, err)
 		}
 	}
 	for _, v := range []struct {
@@ -166,7 +166,7 @@ type OutputInfo struct {
 	Label string       `json:"label"`
 	Modes []OutputMode `json:"modes"`
 	// Unavailable are aquasuite modes the output has that aquapx can't offer (they need data
-	// aquasuite streams from the PC); mode pickers show them greyed out, so the list matches
+	// aquasuite streams from the PC); mode pickers show them grayed out, so the list matches
 	// aquasuite's.
 	Unavailable []OutputMode `json:"unavailable,omitempty"`
 	// Sources are the data sources the effect settings' "by data source" controls can follow
@@ -220,7 +220,7 @@ func Outputs() []OutputInfo {
 			Unavailable: outputModes(D5HostDrivenModes(), nil), Sources: sourceInfos(D5NextSources)},
 		{Key: "d5rgbpx", Label: "D5 Next RGBpx LED", Modes: outputModes(StripLightingModes(), D5NextSources),
 			Unavailable: outputModes(D5HostDrivenModes(), nil), Sources: sourceInfos(D5NextSources)},
-		{Key: "hfn", Label: "High Flow Next", Modes: outputModes([]LightingMode{{"static", "Colour", 1, 1}, {"status", "System Status (match fans)", 0, 0}}, nil)},
+		{Key: "hfn", Label: "High Flow Next", Modes: outputModes([]LightingMode{{"static", "Color", 1, 1}, {"status", "System Status (match fans)", 0, 0}}, nil)},
 		{Key: "leakshield", Label: "LEAKSHIELD", Modes: outputModes(LeakshieldLightingModes(), LeakshieldSources)},
 	}
 	for n := 1; n <= 4; n++ {
@@ -249,7 +249,7 @@ func outputModes(ms []LightingMode, srcs []DataSource) []OutputMode {
 		om := OutputMode{LightingMode: m, Desc: modeDescriptions[m.Name]}
 		if src, ok := BlendModeSource(m.Name); ok {
 			om.Kind, om.Source = "blend", src.Name
-			om.Desc = "Colours computed by the plugin from " + src.Label
+			om.Desc = "Colors computed by the plugin from " + src.Label
 		}
 		for _, s := range srcs {
 			if strings.HasPrefix(m.Name, s.Name+"-") {
@@ -269,48 +269,48 @@ func outputModes(ms []LightingMode, srcs []DataSource) []OutputMode {
 }
 
 // modeDescriptions are mode pickers' one-line descriptions: aquasuite's for the D5 Next and
-// LEAKSHIELD effects (aquasuite has none for Single colour, Rain, Snowfall and Stardust), and
+// LEAKSHIELD effects (aquasuite has none for Single color, Rain, Snowfall and Stardust), and
 // aquapx's own for the rest.
 var modeDescriptions = map[string]string{
 	"status":         "White when idle, orange under GPU load, like the fans",
 	"off":            "LEDs off",
-	"rainbow":        "Circulating colour change",
-	"swipingrainbow": "Continuous colour change",
+	"rainbow":        "Circulating color change",
+	"swipingrainbow": "Continuous color change",
 	"breathing":      "Cyclically changing brightness",
-	"colorshift":     "Colour shift with alternating direction",
-	"colorchange":    "Steady colour change",
-	"blinking":       "Steady blinking with background colour",
-	"colorsequence":  "Colours fade in sequentially",
-	"sequence":       "Colours slide in sequentially",
+	"colorshift":     "Color shift with alternating direction",
+	"colorchange":    "Steady color change",
+	"blinking":       "Steady blinking with background color",
+	"colorsequence":  "Colors fade in sequentially",
+	"sequence":       "Colors slide in sequentially",
 	"scanner":        "Effect with alternating direction",
 	"laser":          "Scrolling block effect",
-	"wave":           "Scrolling effect with alternating colours",
+	"wave":           "Scrolling effect with alternating colors",
 	"flame":          "Flame effect",
-	"colorswitch":    "Sensor controlled colour change",
+	"colorswitch":    "Sensor controlled color change",
 	"bargraph":       "Sensor controlled bar graph",
-	"colorgradient":  "Colour gradient",
+	"colorgradient":  "Color gradient",
 	"soundbars":      "Level controlled bar graph",
-	"soundflash":     "Sound controlled colour change",
+	"soundflash":     "Sound controlled color change",
 	"soundslider":    "Sound controlled effects",
-	"soundshift":     "Colours are shifted depending on the music",
+	"soundshift":     "Colors are shifted depending on the music",
 	"ambientpx":      "Map display content to LEDs",
 }
 
-// ParseHexColour parses "#rrggbb" (or "rrggbb").
-func ParseHexColour(s string) ([3]byte, error) {
+// ParseHexColor parses "#rrggbb" (or "rrggbb").
+func ParseHexColor(s string) ([3]byte, error) {
 	h := strings.TrimPrefix(strings.TrimSpace(s), "#")
 	if len(h) != 6 {
-		return [3]byte{}, fmt.Errorf("bad colour %q (want #rrggbb)", s)
+		return [3]byte{}, fmt.Errorf("bad color %q (want #rrggbb)", s)
 	}
 	v, err := strconv.ParseUint(h, 16, 32)
 	if err != nil {
-		return [3]byte{}, fmt.Errorf("bad colour %q (want #rrggbb)", s)
+		return [3]byte{}, fmt.Errorf("bad color %q (want #rrggbb)", s)
 	}
 	return [3]byte{byte(v >> 16), byte(v >> 8), byte(v)}, nil
 }
 
 // ValidateLighting checks page-set lighting against Outputs: known outputs, a mode the
-// output offers, and a colour count that mode accepts.
+// output offers, and a color count that mode accepts.
 func ValidateLighting(m map[string]OutputLighting) error {
 	byKey := map[string]OutputInfo{}
 	for _, o := range Outputs() {
@@ -334,11 +334,11 @@ func ValidateLighting(m map[string]OutputLighting) error {
 			continue
 		}
 		if n := uint32(len(l.Colors)); n < mode.MinColors || n > mode.MaxColors {
-			bad = append(bad, fmt.Sprintf("%s: %s takes %d-%d colours, not %d", key, l.Mode, mode.MinColors, mode.MaxColors, n))
+			bad = append(bad, fmt.Sprintf("%s: %s takes %d-%d colors, not %d", key, l.Mode, mode.MinColors, mode.MaxColors, n))
 			continue
 		}
 		for _, c := range l.Colors {
-			if _, err := ParseHexColour(c); err != nil {
+			if _, err := ParseHexColor(c); err != nil {
 				bad = append(bad, key+": "+err.Error())
 			}
 		}

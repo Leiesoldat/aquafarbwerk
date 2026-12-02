@@ -36,7 +36,7 @@ const (
 	offCRC    = 807 // CRC-16/USB over [1:807], big-endian
 )
 
-// hueFull is the device's hue value for a full 360-degree colour wheel.
+// hueFull is the device's hue value for a full 360-degree color wheel.
 const hueFull = 1536
 
 // saveReport is the constant 11-byte "commit" feature report (0x02) aquasuite sends after a
@@ -55,12 +55,12 @@ var Effects = func() map[string]byte {
 	return m
 }()
 
-// D5Next is an open connection to the pump's HID interface. Frequently-updated colours (the
+// D5Next is an open connection to the pump's HID interface. Frequently-updated colors (the
 // status and Blend loops) go through SetColorLive, which skips the save report so they cause
 // no EEPROM wear; every other write is saved.
 type D5Next struct {
 	dev *ghid.Device
-	// mu serialises whole read-modify-write cycles. hidapi handles are NOT safe for concurrent
+	// mu serializes whole read-modify-write cycles. hidapi handles are NOT safe for concurrent
 	// feature-report access — overlapping GET_FEATUREs on one handle make the device EPIPE
 	// ("Broken pipe") and wedge until a USB reset.
 	mu sync.Mutex
@@ -80,7 +80,7 @@ type D5Next struct {
 // the Blend and status loops would keep it busy.
 var d5Pause = 30 * time.Second
 
-// d5Request runs one request with retries, honouring and setting the pause. Caller holds mu.
+// d5Request runs one request with retries, honoring and setting the pause. Caller holds mu.
 func (d *D5Next) d5Request(what string, do func() error) error {
 	if wait := time.Until(d.pausedUntil); wait > 0 {
 		return fmt.Errorf("%s: D5 Next not answering; leaving it alone for %v", what, wait.Round(time.Second))
@@ -212,7 +212,7 @@ func d5Retry(do func() error) error {
 	return err
 }
 
-// SetColor sets a solid colour (static effect, on) from 8-bit RGB.
+// SetColor sets a solid color (static effect, on) from 8-bit RGB.
 func (d *D5Next) SetColor(r, g, b byte) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -227,7 +227,7 @@ func (d *D5Next) SetColor(r, g, b byte) error {
 }
 
 // SetEffect sets a named onboard effect (see D5NextEffects) by replaying aquasuite's block for
-// it, with a base colour for the effects that take one (ignored by self-coloured ones, e.g.
+// it, with a base color for the effects that take one (ignored by self-colored ones, e.g.
 // rainbow). Returns an error for an unknown effect name.
 func (d *D5Next) SetEffect(name string, r, g, b byte) error {
 	d.mu.Lock()
@@ -245,7 +245,7 @@ func (d *D5Next) SetEffect(name string, r, g, b byte) error {
 	return d.writeConfig(cfg)
 }
 
-// Off turns the LEDs off (keeps the effect/colour, sets the off flag).
+// Off turns the LEDs off (keeps the effect/color, sets the off flag).
 func (d *D5Next) Off() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -258,8 +258,8 @@ func (d *D5Next) Off() error {
 }
 
 // SetStrips is aquasuite's Strips switch: the on/off flag (offOnOff, 0x00 on / 0x02 off, decoded
-// 2026-11-30). Off turns off the pump ring, and the RGBpx header shows its fallback colour (grey
-// so far); the effects and colours are kept. While off, later config writes keep it off.
+// 2026-11-30). Off turns off the pump ring, and the RGBpx header shows its fallback color (gray
+// so far); the effects and colors are kept. While off, later config writes keep it off.
 // Switching on clears the flag even if the pump ring's lighting was "off".
 func (d *D5Next) SetStrips(on bool) error {
 	d.mu.Lock()
@@ -280,7 +280,7 @@ func (d *D5Next) SetStrips(on bool) error {
 	return d.writeConfig(cfg)
 }
 
-// SetBrightness sets the D5 Next's master brightness, 0..100%, leaving effects and colours
+// SetBrightness sets the D5 Next's master brightness, 0..100%, leaving effects and colors
 // alone. Verified on hardware: it dims both the pump ring and the RGBpx LEDs.
 func (d *D5Next) SetBrightness(pct int) error {
 	d.mu.Lock()
@@ -305,7 +305,7 @@ func (d *D5Next) Brightness() (int, error) {
 }
 
 // StripSetEffect sets an onboard effect (see D5NextEffects) on the RGB output strip, with
-// r,g,b as its base colour where the effect takes one. The pump ring is left untouched.
+// r,g,b as its base color where the effect takes one. The pump ring is left untouched.
 func (d *D5Next) StripSetEffect(name string, r, g, b byte) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -322,14 +322,14 @@ func (d *D5Next) StripSetEffect(name string, r, g, b byte) error {
 	return d.writeConfig(cfg)
 }
 
-// StripSetColor sets a solid colour on the RGB output strip.
+// StripSetColor sets a solid color on the RGB output strip.
 func (d *D5Next) StripSetColor(r, g, b byte) error { return d.StripSetEffect("static", r, g, b) }
 
-// StripOff switches the strip to a solid colour at brightness 0. No on/off flag or brightness
+// StripOff switches the strip to a solid color at brightness 0. No on/off flag or brightness
 // byte for the strip changed in the captures, so this is the same approach as the LEAKSHIELD.
 func (d *D5Next) StripOff() error { return d.StripSetEffect("static", 0, 0, 0) }
 
-// StripState summarises the strip's current effect and first colour slot.
+// StripState summarizes the strip's current effect and first color slot.
 type StripState struct {
 	Effect     byte
 	EffectName string
@@ -447,8 +447,8 @@ func (d *D5Next) SetSensorRange(rgbpx bool, from, to float64) error {
 	return d.writeConfig(cfg)
 }
 
-// SetColorLive sets a solid colour on the pump ring (rgbpx=false) or RGBpx LED without
-// saving it to the device's EEPROM: for colours recomputed every few seconds (blend modes).
+// SetColorLive sets a solid color on the pump ring (rgbpx=false) or RGBpx LED without
+// saving it to the device's EEPROM: for colors recomputed every few seconds (blend modes).
 func (d *D5Next) SetColorLive(rgbpx bool, r, g, b byte) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()

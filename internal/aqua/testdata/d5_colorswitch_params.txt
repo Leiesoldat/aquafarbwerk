@@ -1,8 +1,8 @@
-# Pump ring effect block [663:730) of each aquasuite write in a capture of Colour switch's
+# Pump ring effect block [663:730) of each aquasuite write in a capture of Color switch's
 # settings (2026-11-30): Attenuation rising and falling moved; limits added up to 5 (aquasuite
-# splits the first segment, copying its colour); the limits moved; the six colours changed;
+# splits the first segment, copying its color); the limits moved; the six colors changed;
 # Blink and Fade on and off; brightness by data source on and its range moved; the last limit
-# removed. See TestD5ColourSwitchParams.
+# removed. See TestD5ColorSwitchParams.
 0 12000000000a0f0014004600ff0014004600ff0001000000190032006400640064006400000000000000000000ffff00ffffff0200ffff0300ffff0400ffff0500ffff
 1 1200000000010f0014004600ff0014004600ff0001000000190032006400640064006400000000000000000000ffff00ffffff0200ffff0300ffff0400ffff0500ffff
 2 1200000000640f0014004600ff0014004600ff0001000000190032006400640064006400000000000000000000ffff00ffffff0200ffff0300ffff0400ffff0500ffff

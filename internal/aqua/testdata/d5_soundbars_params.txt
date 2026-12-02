@@ -1,6 +1,6 @@
 # Pump ring effect block [663:730) of each aquasuite write in a capture of Sound bars' settings
 # (2026-11-30, source Volume L+R, +3..4 = 0x0014): Attenuation; two limits added; the range
-# colours; the +2 switches; the peak colour; Peak hold time. No audio data was sent during the
+# colors; the +2 switches; the peak color; Peak hold time. No audio data was sent during the
 # capture (only the usual 19-byte apply report). See TestD5SoundBarsParams.
 0 150006001464010000006400ff0000006400ff000000640000000100190032004b0005000000000000000000000005000000ff0000ffff00ffffff0200ffff0500ffff
 1 150006001447010000006400ff0000006400ff000000640000000100190032004b0005000000000000000000000005000000ff0000ffff00ffffff0200ffff0500ffff

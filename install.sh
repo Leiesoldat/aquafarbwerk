@@ -66,7 +66,7 @@ if command -v selinuxenabled >/dev/null 2>&1 && selinuxenabled; then
 	else
 		# No semanage (policycoreutils-python-utils): label the file directly. A relabel of
 		# /var/lib would undo this; install semanage to make it permanent.
-		echo "semanage not found; labelling the plugin with chcon (not permanent)" >&2
+		echo "semanage not found; labeling the plugin with chcon (not permanent)" >&2
 		chcon -t bin_t "$dest/aquapx-plugin"
 	fi
 fi

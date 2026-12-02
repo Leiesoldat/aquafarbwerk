@@ -163,7 +163,7 @@ func (s *Server) SetLeakshield(l *aqua.Leakshield) {
 }
 
 // SetFarbwerk publishes the opened Farbwerk and starts feeding its software sensors (CPU and
-// GPU temperature, plus the constant that carries solid colours) once a second.
+// GPU temperature, plus the constant that carries solid colors) once a second.
 func (s *Server) SetFarbwerk(f *aqua.Farbwerk) {
 	s.mu.Lock()
 	s.fw = f
@@ -259,10 +259,10 @@ func (s *Server) startBlend(output string, src aqua.BlendSource, cs [][3]byte, s
 	})
 	s.blends[output].src = src.Name
 	s.loopMu.Unlock()
-	log.Printf("blend %s: following %s with %d colours", output, src.Name, len(cs))
+	log.Printf("blend %s: following %s with %d colors", output, src.Name, len(cs))
 }
 
-// statusSetter returns the live (unsaved) colour setter for a System Status output.
+// statusSetter returns the live (unsaved) color setter for a System Status output.
 func (s *Server) statusSetter(output string) aqua.StatusSetter {
 	switch output {
 	case "d5pump":
@@ -409,11 +409,11 @@ func (s *Server) ListDevices(_ context.Context, _ *dsv1.ListDevicesRequest) (*ds
 	if s.waitDev(deviceWait) != nil {
 		devs = append(devs, s.d5Device())
 	}
-	// High Flow Next: its colour records are decoded, not its effect, so it advertises a solid
-	// colour (the onboard flow-indicator effect keeps running in it) and System Status.
+	// High Flow Next: its color records are decoded, not its effect, so it advertises a solid
+	// color (the onboard flow-indicator effect keeps running in it) and System Status.
 	if s.getHFN() != nil {
 		hlm := &mv1.LightingModes{}
-		fn := "Colour"
+		fn := "Color"
 		sn := "System Status (match fans)"
 		hlm.LightingMode = append(hlm.LightingMode,
 			&mv1.LightingModes_LightingMode{Name: "static", FrontendName: &fn, MinColors: 1, MaxColors: 1},
@@ -584,7 +584,7 @@ func (s *Server) setBrightnessOwned(owned bool) {
 	s.brightMu.Unlock()
 }
 
-// Lighting applies a lighting mode and its colours from the CoolerControl UI to one output.
+// Lighting applies a lighting mode and its colors from the CoolerControl UI to one output.
 // Errors are logged here as well as returned: CoolerControl shows them only in its own log.
 func (s *Server) Lighting(ctx context.Context, req *dsv1.LightingRequest) (*dsv1.LightingResponse, error) {
 	if key := outputKey(req.GetDeviceId(), req.GetChannelId()); key != "" {
@@ -638,7 +638,7 @@ func (s *Server) lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 			return nil, fmt.Errorf("unknown Farbwerk channel %q", req.GetChannelId())
 		}
 		var c1, c2 *[3]byte
-		if cs := reqColours(st); len(cs) > 1 {
+		if cs := reqColors(st); len(cs) > 1 {
 			c1, c2 = &cs[0], &cs[1]
 		} else if len(cs) == 1 {
 			c1 = &cs[0]
@@ -657,7 +657,7 @@ func (s *Server) lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 			return &dsv1.LightingResponse{}, nil
 		}
 		if src, ok := aqua.BlendModeSource(st.GetMode()); ok {
-			s.startBlend("d5rgbpx", src, reqColours(st), func(r, g, b byte) error { return dev.SetColorLive(true, r, g, b) })
+			s.startBlend("d5rgbpx", src, reqColors(st), func(r, g, b byte) error { return dev.SetColorLive(true, r, g, b) })
 			return &dsv1.LightingResponse{}, nil
 		}
 		s.stopBlend("d5rgbpx")
@@ -678,9 +678,9 @@ func (s *Server) lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 		return &dsv1.LightingResponse{}, nil
 	}
 	if src, ok := aqua.BlendModeSource(st.GetMode()); ok && out != "hfn" {
-		set := s.statusSetter(out) // the same live (unsaved) solid-colour write
+		set := s.statusSetter(out) // the same live (unsaved) solid-color write
 		if set != nil {
-			s.startBlend(out, src, reqColours(st), set)
+			s.startBlend(out, src, reqColors(st), set)
 		}
 		return &dsv1.LightingResponse{}, nil
 	}
@@ -690,7 +690,7 @@ func (s *Server) lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 	switch out {
 	case "leakshield":
 		if l := s.getLS(); l != nil {
-			if err := l.ApplyLightingColors(st.GetMode(), reqColours(st)); err != nil {
+			if err := l.ApplyLightingColors(st.GetMode(), reqColors(st)); err != nil {
 				return nil, err
 			}
 			s.noteSensorSource(out, aqua.DataSourceOfMode(st.GetMode(), aqua.LeakshieldSources))
@@ -765,8 +765,8 @@ func (s *Server) Shutdown(_ context.Context, _ *dsv1.ShutdownRequest) (*dsv1.Shu
 	return &dsv1.ShutdownResponse{}, nil
 }
 
-// reqColours returns a lighting request's colours as RGB.
-func reqColours(st *dsv1.LightingSetting) [][3]byte {
+// reqColors returns a lighting request's colors as RGB.
+func reqColors(st *dsv1.LightingSetting) [][3]byte {
 	var cs [][3]byte
 	for _, c := range st.GetColors() {
 		cs = append(cs, [3]byte{byte(c.GetR()), byte(c.GetG()), byte(c.GetB())})

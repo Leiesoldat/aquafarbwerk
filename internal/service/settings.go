@@ -136,7 +136,7 @@ type settingsDeps struct {
 	windowCopies func() (string, []string)
 	// setPageOwned tells the plugin which outputs the settings page controls.
 	setPageOwned func(owned map[string]bool)
-	// applyLighting applies one output's page-set mode and colours.
+	// applyLighting applies one output's page-set mode and colors.
 	applyLighting func(key string, l aqua.OutputLighting) error
 	// releaseLighting puts an output the page stopped setting back on CoolerControl's lighting;
 	// nil in tests.
@@ -159,7 +159,7 @@ type brightnessTarget struct {
 }
 
 // optionsTarget reads and writes the Farbwerk outputs' options (strip type, fading with its
-// speed and curve, refresh speed, low-pass filter, optimised colours).
+// speed and curve, refresh speed, low-pass filter, optimized colors).
 type optionsTarget struct {
 	read func() (map[string]aqua.FarbwerkOutputOptions, error)
 	set  func(key string, o aqua.FarbwerkOutputOptions) error
@@ -563,8 +563,8 @@ func describeOptions(o aqua.FarbwerkOutputOptions) string {
 	if o.Filter != nil {
 		s += fmt.Sprintf(", low-pass filter %d", *o.Filter)
 	}
-	if o.Optimised != nil {
-		s += fmt.Sprintf(", optimised colours %v", *o.Optimised)
+	if o.Optimized != nil {
+		s += fmt.Sprintf(", optimized colors %v", *o.Optimized)
 	}
 	if o.FadeSpeed != nil {
 		s += fmt.Sprintf(", fading speed %d", *o.FadeSpeed)

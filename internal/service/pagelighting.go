@@ -57,7 +57,7 @@ func (s *Server) noteCCLighting(key string, req *dsv1.LightingRequest) {
 }
 
 // ccLightingSettings is CoolerControl's last lighting per output, as settings-file lighting
-// (mode and colours), for the settings window.
+// (mode and colors), for the settings window.
 func (s *Server) ccLightingSettings() map[string]aqua.OutputLighting {
 	s.pageMu.Lock()
 	defer s.pageMu.Unlock()
@@ -121,7 +121,7 @@ func (s *Server) applyPageLighting(key string, l aqua.OutputLighting) error {
 	device, channel, _ := outputRoute(key)
 	st := &dsv1.LightingSetting{Mode: l.Mode}
 	for _, c := range l.Colors {
-		rgb, err := aqua.ParseHexColour(c)
+		rgb, err := aqua.ParseHexColor(c)
 		if err != nil {
 			return err
 		}
@@ -130,7 +130,7 @@ func (s *Server) applyPageLighting(key string, l aqua.OutputLighting) error {
 	if _, err := s.lighting(context.Background(), &dsv1.LightingRequest{DeviceId: device, ChannelId: channel, Setting: st}); err != nil {
 		return err
 	}
-	// The effect's own settings (speed, colour range, ...) go in a second write: CoolerControl's
+	// The effect's own settings (speed, color range, ...) go in a second write: CoolerControl's
 	// lighting request has no room for them, and selecting the effect resets them.
 	if l.Effect != nil && aqua.EffectHasAttenuation(l.Mode) && (key == "d5pump" || key == "d5rgbpx") {
 		d := s.getDev()

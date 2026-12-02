@@ -92,8 +92,8 @@ func TestFarbwerkFadingBit(t *testing.T) {
 	}
 }
 
-// Colour encoding matches aquasuite: red/green/blue hue writes, 80FF00 and full sat/val.
-func TestFarbwerkColour(t *testing.T) {
+// Color encoding matches aquasuite: red/green/blue hue writes, 80FF00 and full sat/val.
+func TestFarbwerkColor(t *testing.T) {
 	fx, _ := loadFW(t)
 	o, _ := fwBlock(4)
 	for _, c := range []struct {
@@ -104,7 +104,7 @@ func TestFarbwerkColour(t *testing.T) {
 		fwPutColor(got, o+fwOffColor1, c.rgb[0], c.rgb[1], c.rgb[2])
 		fwFixCRC(got)
 		if string(got) != string(fx[c.want]) {
-			t.Errorf("%s: colour %v doesn't reproduce the capture", c.want, c.rgb)
+			t.Errorf("%s: color %v doesn't reproduce the capture", c.want, c.rgb)
 		}
 	}
 	buf := make([]byte, 6)
@@ -118,7 +118,7 @@ func TestFarbwerkColour(t *testing.T) {
 	}
 }
 
-// fwApply touches only the chosen output's mode and colours.
+// fwApply touches only the chosen output's mode and colors.
 func TestFarbwerkApply(t *testing.T) {
 	fx, _ := loadFW(t)
 	base := fx["options2-7"]
@@ -132,9 +132,9 @@ func TestFarbwerkApply(t *testing.T) {
 			}
 			for i := range got {
 				inMode := i == o+fwOffMode
-				inColours := i >= o+fwOffColor1 && i < o+fwOffColor2+6
+				inColors := i >= o+fwOffColor1 && i < o+fwOffColor2+6
 				inRange := i >= o+fwOffFromTemp && i < o+fwOffToTemp+2
-				if !inMode && !inColours && !inRange && got[i] != base[i] {
+				if !inMode && !inColors && !inRange && got[i] != base[i] {
 					t.Errorf("output %d %s: byte %d changed", n, m.Name, i)
 				}
 			}
@@ -143,7 +143,7 @@ func TestFarbwerkApply(t *testing.T) {
 			}
 			switch m.Name {
 			case "static", "off":
-				// Colour preset with colour 1 (black for off); colour 2 and the range untouched.
+				// Color preset with color 1 (black for off); color 2 and the range untouched.
 				want := fwCopy(base)
 				_ = fwSetMode(want, n, FwModePreset)
 				c := c1
@@ -152,14 +152,14 @@ func TestFarbwerkApply(t *testing.T) {
 				}
 				fwPutColor(want, o+fwOffColor1, c[0], c[1], c[2])
 				if string(got) != string(want) {
-					t.Errorf("output %d %s: not Colour preset with colour 1", n, m.Name)
+					t.Errorf("output %d %s: not Color preset with color 1", n, m.Name)
 				}
 			case "rotating":
 				if got[o]&^fwFadeBit != FwModeRotating {
 					t.Errorf("output %d rotating: mode 0x%02x", n, got[o])
 				}
 				if string(got[o+fwOffColor1:o+fwOffColor2+6]) != string(base[o+fwOffColor1:o+fwOffColor2+6]) {
-					t.Errorf("output %d rotating: colours changed", n)
+					t.Errorf("output %d rotating: colors changed", n)
 				}
 			}
 		}
@@ -214,7 +214,7 @@ func TestHwmonTemp(t *testing.T) {
 
 func itoa(i int) string { return string(rune('0' + i)) }
 
-// "All off" zeroes only the colour brightness of every output and "All on" restores it,
+// "All off" zeroes only the color brightness of every output and "All on" restores it,
 // through the saved snapshot file.
 func TestFarbwerkAllOffOn(t *testing.T) {
 	fx, _ := loadFW(t)
@@ -337,7 +337,7 @@ func TestFarbwerkStoredConfig(t *testing.T) {
 	}
 }
 
-// Leaving Rotating Colour Change (gradient "to" = 0) for a temperature mode gets a usable
+// Leaving Rotating Color Change (gradient "to" = 0) for a temperature mode gets a usable
 // range, as aquasuite writes one; a valid range is kept.
 func TestFarbwerkRangeAfterRotating(t *testing.T) {
 	fx, _ := loadFW(t)
@@ -366,11 +366,11 @@ func TestFarbwerkRangeAfterRotating(t *testing.T) {
 	}
 }
 
-// Temperature modes require two colours, so CoolerControl shows both pickers.
-func TestFarbwerkTempModesTwoColours(t *testing.T) {
+// Temperature modes require two colors, so CoolerControl shows both pickers.
+func TestFarbwerkTempModesTwoColors(t *testing.T) {
 	for _, m := range FarbwerkLightingModes() {
 		if _, temp := fwTempModes[m.Name]; temp && (m.MinColors != 2 || m.MaxColors != 2) {
-			t.Errorf("%s: colours %d-%d, want 2-2", m.Name, m.MinColors, m.MaxColors)
+			t.Errorf("%s: colors %d-%d, want 2-2", m.Name, m.MinColors, m.MaxColors)
 		}
 	}
 }
@@ -489,7 +489,7 @@ func TestFarbwerkWriteRetryAndPacing(t *testing.T) {
 	}
 }
 
-// Refresh speed, low-pass filter and optimised colours (captures of 2026-11-30, output 4):
+// Refresh speed, low-pass filter and optimized colors (captures of 2026-11-30, output 4):
 // SetOptions reproduces each of aquasuite's writes from the one before, and Read maps the
 // bytes back to aquasuite's settings.
 func TestFarbwerkOptionsCaptured(t *testing.T) {
@@ -500,22 +500,22 @@ func TestFarbwerkOptionsCaptured(t *testing.T) {
 		capture   string
 		refresh   *int
 		filter    *int
-		optimised *bool
+		optimized *bool
 	}{
 		{"refresh-2", ip(15), nil, nil},
 		{"refresh-3", ip(20), nil, nil},
 		{"lowpass-2", nil, ip(10), nil},
 		{"lowpass-3", nil, ip(16), nil},
-		{"optimised-2", nil, nil, bp(true)},
-		{"optimised-3", nil, nil, bp(false)},
-		{"optimised-4", nil, nil, bp(true)},
+		{"optimized-2", nil, nil, bp(true)},
+		{"optimized-3", nil, nil, bp(false)},
+		{"optimized-4", nil, nil, bp(true)},
 	}
 	for _, s := range steps {
 		tag, i, _ := strings.Cut(s.capture, "-")
 		prev := fx[tag+"-"+itoa(int(i[0]-'0')-1)]
 		got := fwCopy(prev)
 		opts := fwOutputOf(t, prev, 4).Options()
-		opts.Refresh, opts.Filter, opts.Optimised = s.refresh, s.filter, s.optimised
+		opts.Refresh, opts.Filter, opts.Optimized = s.refresh, s.filter, s.optimized
 		if err := fwSetOptions(got, 4, opts); err != nil {
 			t.Fatal(err)
 		}
@@ -532,12 +532,12 @@ func TestFarbwerkOptionsCaptured(t *testing.T) {
 	}{
 		{"refresh-1", 10, 16, true}, {"refresh-2", 15, 16, true}, {"refresh-3", 20, 16, true},
 		{"lowpass-1", 20, 5, true}, {"lowpass-2", 20, 10, true},
-		{"optimised-1", 20, 16, false}, {"optimised-2", 20, 16, true},
+		{"optimized-1", 20, 16, false}, {"optimized-2", 20, 16, true},
 	} {
 		o := fwOutputOf(t, fx[c.capture], 4)
-		on, known := o.Optimised()
+		on, known := o.Optimized()
 		if o.Refresh() != c.refresh || o.Filter != c.filter || !known || on != c.optim {
-			t.Errorf("%s: refresh %d filter %d optimised %v/%v, want %d %d %v",
+			t.Errorf("%s: refresh %d filter %d optimized %v/%v, want %d %d %v",
 				c.capture, o.Refresh(), o.Filter, on, known, c.refresh, c.filter, c.optim)
 		}
 	}
@@ -551,7 +551,7 @@ func TestFarbwerkOptionsUnknownKept(t *testing.T) {
 	cfg[o+fwOffRefresh], cfg[o+fwOffRefresh2] = 77, 1
 	cfg[o+fwOffOptim], cfg[o+fwOffOptim+1] = 0x12, 0x34
 	opts := fwOutputOf(t, cfg, 4).Options()
-	if opts.Refresh != nil || opts.Optimised != nil || opts.Filter == nil {
+	if opts.Refresh != nil || opts.Optimized != nil || opts.Filter == nil {
 		t.Fatalf("options %+v", opts)
 	}
 	got := fwCopy(cfg)
@@ -570,8 +570,8 @@ func TestFarbwerkOptionsUnknownKept(t *testing.T) {
 
 // aquasuite's mode list order gives the mode values after the software sensors.
 func TestFarbwerkModeNames(t *testing.T) {
-	for m, want := range map[byte]string{0x08: "colour preset", 0x09: "external controller source",
-		0x0a: "rotating colour change", 0x0b: "rotating colour change within sector",
+	for m, want := range map[byte]string{0x08: "color preset", 0x09: "external controller source",
+		0x0a: "rotating color change", 0x0b: "rotating color change within sector",
 		0x0c: "sound controlled", 0x0d: "AMBIENTpx", 0x0e: "unknown 0x0e"} {
 		if got := FarbwerkModeName(m); got != want {
 			t.Errorf("0x%02x: %q, want %q", m, got, want)
@@ -637,7 +637,7 @@ func TestFarbwerkStepsAndFading(t *testing.T) {
 	}
 }
 
-// Colour preset (0x08), rotating colour change (0x0a) and within sector (0x0b) (capture of
+// Color preset (0x08), rotating color change (0x0a) and within sector (0x0b) (capture of
 // 2026-11-30, output 4): only the mode byte changes, and the fading bit stays.
 func TestFarbwerkPresetAndSector(t *testing.T) {
 	fx, _ := loadFW(t)
@@ -657,16 +657,16 @@ func TestFarbwerkPresetAndSector(t *testing.T) {
 	if fx["modes-1"][o] != fwFadeBit|FwModePreset || fx["modes-3"][o] != fwFadeBit|FwModeSector {
 		t.Error("mode values don't match the decoded table")
 	}
-	// With colours: preset writes colour 1 only; sector writes both.
+	// With colors: preset writes color 1 only; sector writes both.
 	got := fwCopy(fx["modes-1"])
 	c2 := got[o+fwOffColor2 : o+fwOffColor2+6]
 	before := string(c2)
 	_ = fwApply(got, 4, "preset", &[3]byte{255, 0, 0}, &[3]byte{0, 0, 255})
 	if string(got[o+fwOffColor2:o+fwOffColor2+6]) != before || get16(got, o+fwOffColor1+4) != fwScale {
-		t.Error("preset: colour 2 changed or colour 1 not written")
+		t.Error("preset: color 2 changed or color 1 not written")
 	}
 	_ = fwApply(got, 4, "sector", &[3]byte{255, 0, 0}, &[3]byte{0, 0, 255})
 	if get16(got, o+fwOffColor2) != uint16(math.Round(240.0/360*fwScale)) {
-		t.Errorf("sector: colour 2 hue %d", get16(got, o+fwOffColor2))
+		t.Errorf("sector: color 2 hue %d", get16(got, o+fwOffColor2))
 	}
 }

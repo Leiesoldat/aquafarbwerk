@@ -1,6 +1,6 @@
 // The "Select LED mode" dialog, after aquasuite's: one card per mode with its name, a one-line
 // description and an animated LED row, so the modes can be told apart before choosing. Modes
-// aquapx can't offer (aquasuite streams their data from the PC) are listed greyed out at the end.
+// aquapx can't offer (aquasuite streams their data from the PC) are listed grayed out at the end.
 #pragma once
 
 #include "effects.h"
@@ -21,7 +21,7 @@
 struct PickerMode {
     QString name, label, desc;
     QString section;          // a heading above the first mode of a group ("" for none)
-    bool available = true;    // false: shown greyed out, can't be chosen
+    bool available = true;    // false: shown grayed out, can't be chosen
     QString unavailableWhy;   // shown instead of the description when unavailable
 };
 
@@ -43,7 +43,7 @@ public:
         desc->setForegroundRole(QPalette::PlaceholderText);
         desc->setWordWrap(true);
         auto *strip = new EffectStrip(24, 9);
-        strip->setEffect(m.name, fx::demoColour(m.name));
+        strip->setEffect(m.name, fx::demoColor(m.name));
         strip->setDimmed(!m.available);
         auto *top = new QHBoxLayout;
         top->addWidget(title, 1);

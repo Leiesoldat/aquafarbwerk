@@ -1,10 +1,10 @@
 package aqua
 
-// Blend modes: the plugin reads a sensor about once a second and sets the output to a colour
-// mixed from 2-4 colours spread evenly across a range, e.g. blue at 1500 rpm, green at 2667,
+// Blend modes: the plugin reads a sensor about once a second and sets the output to a color
+// mixed from 2-4 colors spread evenly across a range, e.g. blue at 1500 rpm, green at 2667,
 // orange at 3833 and red at 5000, so 2900 rpm shows a green-orange mix leaning green. The
-// on-device effects can't do this (Colour Switch steps between colours at its limits), so the
-// colour is computed here and written as a Single Colour without saving it to the device's
+// on-device effects can't do this (Color Switch steps between colors at its limits), so the
+// color is computed here and written as a Single Color without saving it to the device's
 // EEPROM, like the System Status mode. It runs only while the plugin does.
 
 import (
@@ -31,11 +31,11 @@ type BlendSource struct {
 var BlendSources = []BlendSource{
 	{"cputemp", "CPU Temp", "°C", 30, 80, CPUTemp},
 	{"gputemp", "GPU Temp", "°C", 30, 80, GPUTemp},
-	{"water", "Water Temp", "°C", 20, 40, func() float64 { return hwmonLabelled("d5next", "temp", "coolant", 1000) }},
-	{"pumpspeed", "Pump Speed", "rpm", 1500, 5000, func() float64 { return hwmonLabelled("d5next", "fan", "pump", 1) }},
+	{"water", "Water Temp", "°C", 20, 40, func() float64 { return hwmonLabeled("d5next", "temp", "coolant", 1000) }},
+	{"pumpspeed", "Pump Speed", "rpm", 1500, 5000, func() float64 { return hwmonLabeled("d5next", "fan", "pump", 1) }},
 	// The LEAKSHIELD driver reports pressure in thousandths of a mbar (raw 9500 = 9.5 mbar,
 	// checked against the user's loop).
-	{"pressure", "Pressure", "mbar", 0, 20, func() float64 { return hwmonLabelled("leakshield", "", "pressure", 1000) }},
+	{"pressure", "Pressure", "mbar", 0, 20, func() float64 { return hwmonLabeled("leakshield", "", "pressure", 1000) }},
 }
 
 // BlendSourceByName finds a source.
@@ -67,10 +67,10 @@ func hwmonPercent(chip, file string) float64 {
 	return math.NaN()
 }
 
-// hwmonLabelled reads the first <kind>*_input of the hwmon chip whose name contains chip and
+// hwmonLabeled reads the first <kind>*_input of the hwmon chip whose name contains chip and
 // whose label contains label (both case-insensitive), divided by div. kind "" matches any.
 // NaN if not found.
-func hwmonLabelled(chip, kind, label string, div float64) float64 {
+func hwmonLabeled(chip, kind, label string, div float64) float64 {
 	dirs, _ := filepath.Glob(filepath.Join(hwmonRoot, "hwmon*"))
 	for _, d := range dirs {
 		n, err := os.ReadFile(filepath.Join(d, "name"))
@@ -97,9 +97,9 @@ func hwmonLabelled(chip, kind, label string, div float64) float64 {
 	return math.NaN()
 }
 
-// BlendColour mixes cs (low end first) for value v in [from, to]: the colours sit evenly
-// across the range and v gets a linear mix of its two neighbours. Outside the range it clamps.
-func BlendColour(cs [][3]byte, from, to, v float64) [3]byte {
+// BlendColor mixes cs (low end first) for value v in [from, to]: the colors sit evenly
+// across the range and v gets a linear mix of its two neighbors. Outside the range it clamps.
+func BlendColor(cs [][3]byte, from, to, v float64) [3]byte {
 	if len(cs) == 0 {
 		return [3]byte{}
 	}
@@ -123,7 +123,7 @@ func BlendColour(cs [][3]byte, from, to, v float64) [3]byte {
 
 // Blend ranges per output ("leakshield", "d5pump", "d5rgbpx") are kept in the plugin's
 // settings file (see Settings), shared by CoolerControl's plugin page, the plugin and the CLI:
-// CoolerControl's lighting settings send only the mode and colours.
+// CoolerControl's lighting settings send only the mode and colors.
 
 // BlendStatePath is the settings file holding the Blend ranges.
 func BlendStatePath() string { return SettingsPath() }
@@ -154,7 +154,7 @@ func SetBlendRange(path, output string, from, to float64) error {
 var blendOutputs = map[string]bool{"leakshield": true, "d5pump": true, "d5rgbpx": true}
 
 // BlendLightingModes are the blend modes offered on each blend-capable output: one per
-// source, 2-4 colours (low end first).
+// source, 2-4 colors (low end first).
 func BlendLightingModes() []LightingMode {
 	var ms []LightingMode
 	for _, s := range BlendSources {
@@ -171,7 +171,7 @@ func BlendModeSource(mode string) (BlendSource, bool) {
 	return BlendSourceByName(strings.TrimPrefix(mode, "blend-"))
 }
 
-// blendChanged reports whether two colours differ enough to be worth a write.
+// blendChanged reports whether two colors differ enough to be worth a write.
 func blendChanged(a, b [3]byte) bool {
 	for k := 0; k < 3; k++ {
 		if d := int(a[k]) - int(b[k]); d > 2 || d < -2 {
@@ -183,7 +183,7 @@ func blendChanged(a, b [3]byte) bool {
 
 // RunBlend drives set from src until stop closes: every interval it reads the source,
 // smooths it, mixes cs across the output's range (re-read from rangesPath each time, so
-// `aquapx blend range` takes effect live) and writes the colour when it visibly changes.
+// `aquapx blend range` takes effect live) and writes the color when it visibly changes.
 func RunBlend(stop <-chan struct{}, output string, src BlendSource, cs [][3]byte, rangesPath string,
 	interval time.Duration, set func(r, g, b byte) error) {
 	var last [3]byte
@@ -202,7 +202,7 @@ func RunBlend(stop <-chan struct{}, output string, src BlendSource, cs [][3]byte
 			if r, ok := LoadBlendRanges(rangesPath)[output]; ok && r[1] > r[0] {
 				from, to = r[0], r[1]
 			}
-			c := BlendColour(cs, from, to, ema)
+			c := BlendColor(cs, from, to, ema)
 			if first || blendChanged(c, last) {
 				if err := set(c[0], c[1], c[2]); err != nil {
 					if !failing {

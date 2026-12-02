@@ -321,7 +321,7 @@ func TestRunSettingsPageLighting(t *testing.T) {
 		t.Fatalf("owned after handing d5pump back = %v", o)
 	}
 
-	// Invalid lighting (wrong colour count) is ignored as a whole: nothing owned or applied.
+	// Invalid lighting (wrong color count) is ignored as a whole: nothing owned or applied.
 	set(map[string]aqua.OutputLighting{"fw2": {Mode: "cputemp", Colors: []string{"#0000ff"}}})
 	waitFor(t, "nothing owned", func() bool { _, o := state(); return len(o) == 0 })
 	if a, _ := state(); len(a) != 3 {
@@ -372,7 +372,7 @@ func TestSyncFarbwerkOptions(t *testing.T) {
 	}
 }
 
-// Options a config.json from before refresh speed, low-pass filter and optimised colours lacks
+// Options a config.json from before refresh speed, low-pass filter and optimized colors lacks
 // are filled in from the device without a write; a later change is written.
 func TestSyncFarbwerkOptionsNewFields(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
@@ -381,7 +381,7 @@ func TestSyncFarbwerkOptionsNewFields(t *testing.T) {
 	}
 	ip := func(v int) *int { return &v }
 	on := true
-	dev := map[string]aqua.FarbwerkOutputOptions{"1": {Strip: "grb", Refresh: ip(10), Filter: ip(16), Optimised: &on}}
+	dev := map[string]aqua.FarbwerkOutputOptions{"1": {Strip: "grb", Refresh: ip(10), Filter: ip(16), Optimized: &on}}
 	var sets []aqua.FarbwerkOutputOptions
 	tgt := &optionsTarget{
 		read: func() (map[string]aqua.FarbwerkOutputOptions, error) { return dev, nil },
@@ -437,7 +437,7 @@ func TestApplyBrightness(t *testing.T) {
 	}
 }
 
-// Strips off: the output gets its "off" mode; on again restores the kept mode and colours.
+// Strips off: the output gets its "off" mode; on again restores the kept mode and colors.
 func TestPageLightingOff(t *testing.T) {
 	var got []string
 	d := testDeps(func() []rangeTarget { return nil }, nil)

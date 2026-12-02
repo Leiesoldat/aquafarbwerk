@@ -1,6 +1,6 @@
-# Pump ring effect block [663:730) of the aquasuite writes in a capture of Colour switch's bar
+# Pump ring effect block [663:730) of the aquasuite writes in a capture of Color switch's bar
 # ends (2026-11-30, data source Pump RPM): the bar starts at 50 (+21); its end moved 100 to 5000
 # (+33), and aquasuite moved the first limit, 25, up onto the bar's start (50).
-# See TestD5ColourSwitchBarEnds.
+# See TestD5ColorSwitchBarEnds.
 0 120000000c0a0f000009c400ff000009c400ff000200320019003e006400640064006400000000000000000000ffff04f4d3ff00bfffff0300ffff0400ffff0500ffff
 1 120000000c0a0f000009c400ff000009c400ff000200320032003e006400640064138800000000000000000000ffff04f4d3ff00bfffff0300ffff0400ffff0500ffff

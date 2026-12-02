@@ -4,12 +4,12 @@ package aqua
 // through every effect in the LEAKSHIELD's list (re/decode_leakshield.py).
 //
 // The effect selector is byte 577 and uses the SAME values as the D5 Next (rainbow 0x03,
-// static 0x01, ...); colour gradient 0x21 is LEAKSHIELD-only (colour switch 0x12 and bar
+// static 0x01, ...); color gradient 0x21 is LEAKSHIELD-only (color switch 0x12 and bar
 // graph 0x0d are on the D5 Next too). Each effect also carries its own parameter block (speed, timing etc.,
-// 579-619) and colour slots (4-byte HSV records [hue16 BE][sat][val] from 620), and only
+// 579-619) and color slots (4-byte HSV records [hue16 BE][sat][val] from 620), and only
 // [577:644] ever changed between effects. aquasuite rewrites that whole block when switching,
 // so selecting an effect copies aquasuite's exact block (lsEffectBlocks), then puts the chosen
-// colour into that effect's primary colour slot.
+// color into that effect's primary color slot.
 
 import (
 	"encoding/hex"
@@ -42,10 +42,10 @@ var lsEffectBlocks = map[string]string{
 	"colorgradient":  "210007ffff0a0f0000006400640000006400ff000003e80000000300fa01f402ee0000000000000000000000000000000000050000ffff0200ffff0400ffff008000ff",
 }
 
-// lsPrimarySlot is the colour slot (0-based, slot k at 620+4k) that takes CoolerControl's base
-// colour for single-colour effects: the slot aquasuite filled with the user's chosen colour (or
-// first foreground slot after a dim background record). Effects absent here are self-coloured
-// (rainbow, flame, multi-colour palettes) and ignore the base colour.
+// lsPrimarySlot is the color slot (0-based, slot k at 620+4k) that takes CoolerControl's base
+// color for single-color effects: the slot aquasuite filled with the user's chosen color (or
+// first foreground slot after a dim background record). Effects absent here are self-colored
+// (rainbow, flame, multi-color palettes) and ignore the base color.
 var lsPrimarySlot = map[string]int{
 	"static":        0,
 	"breathing":     0,
@@ -69,7 +69,7 @@ func LeakshieldEffects() []string {
 	return names
 }
 
-// LeakshieldLightingModes is the LEAKSHIELD's CoolerControl mode catalogue, in aquasuite's order.
+// LeakshieldLightingModes is the LEAKSHIELD's CoolerControl mode catalog, in aquasuite's order.
 // Sensor-controlled modes (datasource.go) follow the effects.
 func LeakshieldLightingModes() []LightingMode {
 	return append([]LightingMode{
@@ -77,30 +77,30 @@ func LeakshieldLightingModes() []LightingMode {
 		{"off", "Off", 0, 0},
 		{"rainbow", "Rotating Rainbow", 0, 0},
 		{"swipingrainbow", "Swiping Rainbow", 0, 0},
-		{"static", "Single Colour", 1, 1},
+		{"static", "Single Color", 1, 1},
 		{"breathing", "Breathing", 1, 1},
-		{"colorshift", "Colour Shift", 1, 1},
-		{"colorchange", "Colour Change", 1, 1},
+		{"colorshift", "Color Shift", 1, 1},
+		{"colorchange", "Color Change", 1, 1},
 		{"blinking", "Blinking", 1, 1},
-		{"colorsequence", "Colour Sequence", 1, 1},
+		{"colorsequence", "Color Sequence", 1, 1},
 		{"sequence", "Sequence", 1, 1},
 		{"scanner", "Scanner", 1, 1},
 		{"laser", "Laser", 1, 1},
 		{"wave", "Wave", 1, 1},
 		{"flame", "Flame", 0, 0},
-		{"colorswitch", "Colour Switch", 0, 0},
+		{"colorswitch", "Color Switch", 0, 0},
 		{"bargraph", "Bar Graph", 0, 0},
-		{"colorgradient", "Colour Gradient", 0, 0},
+		{"colorgradient", "Color Gradient", 0, 0},
 	}, append(dsLightingModes(LeakshieldSources, dsBright, dsSat, dsGrad, dsSwitch, dsBar), BlendLightingModes()...)...)
 }
 
-// lsApplyEffect writes effect name's captured block into cfg and, for single-colour effects,
-// the RGB colour into its primary slot. withColor=false leaves aquasuite's captured colours.
+// lsApplyEffect writes effect name's captured block into cfg and, for single-color effects,
+// the RGB color into its primary slot. withColor=false leaves aquasuite's captured colors.
 func lsApplyEffect(cfg []byte, name string, withColor bool, r, g, b byte) error {
 	if m, ok := lsDSModes[name]; ok {
 		blk := cfg[lsOffEffect:lsOffBlockEnd]
 		prev := append([]byte(nil), blk...)
-		if err := lsApplyEffect(cfg, m.kind.effect, withColor && m.kind.colour, r, g, b); err != nil {
+		if err := lsApplyEffect(cfg, m.kind.effect, withColor && m.kind.color, r, g, b); err != nil {
 			return err
 		}
 		dsApply(blk, prev, m)
@@ -121,7 +121,7 @@ func lsApplyEffect(cfg []byte, name string, withColor bool, r, g, b byte) error 
 	return nil
 }
 
-// SetEffect switches the LEAKSHIELD to an onboard effect, using r,g,b as its base colour where
+// SetEffect switches the LEAKSHIELD to an onboard effect, using r,g,b as its base color where
 // the effect takes one.
 func (l *Leakshield) SetEffect(name string, r, g, b byte) error {
 	l.mu.Lock()

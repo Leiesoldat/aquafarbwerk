@@ -1,7 +1,7 @@
 # Pump ring effect block [663:730) of each aquasuite write in a capture of Laser's settings
-# (2026-11-30): the data source removed (write 1), background, second and first colour changed,
-# Speed, Smoothness and Width moved, then Colour change, Random colour, Reverse direction,
-# Colour mode 2 and Circular on and off. See TestD5LaserParams.
+# (2026-11-30): the data source removed (write 1), background, second and first color changed,
+# Speed, Smoothness and Width moved, then Color change, Random color, Reverse direction,
+# Color mode 2 and Circular on and off. See TestD5LaserParams.
 0 09000000000a0f0014004600640014004600ff0019002800140000000000000000000000000000000000000000000f0200ffff0400ffff000000000000000000000000
 1 090000ffff0a0f000003e80064000003e800ff0019002800140000000000000000000000000000000000000000000f0200ffff0400ffff000000000000000000000000
 2 090000ffff0a0f000003e80064000003e800ff001900280014000000000000000000000000000000000000000000680200ffff0400ffff000000000000000000000000

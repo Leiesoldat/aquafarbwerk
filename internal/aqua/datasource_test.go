@@ -9,8 +9,8 @@ import (
 )
 
 // testdata/datasource_writes.txt: "<capture>-<n> <hex>" config writes from the 2026-11-28
-// aquasuite captures: D5 Next pump Single colour (pump-*), D5 Next RGBpx Single colour
-// (strip-*), LEAKSHIELD Colour switch / Bar graph / Colour gradient (lsswitch-*, lsbar-*,
+// aquasuite captures: D5 Next pump Single color (pump-*), D5 Next RGBpx Single color
+// (strip-*), LEAKSHIELD Color switch / Bar graph / Color gradient (lsswitch-*, lsbar-*,
 // lsgrad-*).
 func loadDS(t *testing.T) map[string][]byte {
 	t.Helper()
@@ -61,7 +61,7 @@ func TestD5SensorModesReproduceCaptures(t *testing.T) {
 		}
 	}
 	// Pump: source already water temperature (pump-1); turning brightness on keeps the range.
-	// The colour at the time was white (CoolerControl always sends the picked colour).
+	// The color at the time was white (CoolerControl always sends the picked color).
 	got := append([]byte(nil), fx["pump-1"]...)
 	if err := d5ApplyEffectOn(got, d5Pump, "water-bright", true, 255, 255, 255); err != nil {
 		t.Fatal(err)
@@ -73,7 +73,7 @@ func TestD5SensorModesReproduceCaptures(t *testing.T) {
 }
 
 // LEAKSHIELD: choosing pump speed or pressure sets the source and its default range, as
-// aquasuite does (Colour switch, Bar graph, Colour gradient).
+// aquasuite does (Color switch, Bar graph, Color gradient).
 func TestLeakshieldSensorModesReproduceCaptures(t *testing.T) {
 	fx := loadDS(t)
 	blk := func(b []byte) []byte { return b[lsOffEffect:lsOffBlockEnd] }
@@ -91,7 +91,7 @@ func TestLeakshieldSensorModesReproduceCaptures(t *testing.T) {
 			t.Errorf("%s from %s doesn't reproduce %s", c.mode, c.from, c.want)
 		}
 	}
-	// Source change on a customised block (limits edited): only source + range change.
+	// Source change on a customized block (limits edited): only source + range change.
 	for _, c := range []struct{ from, mode, want string }{
 		{"lsgrad-8", "pumpspeed-gradient", "lsgrad-9"},
 		{"lsswitch-15", "pressure-switch", "lsswitch-16"},
@@ -134,8 +134,8 @@ func TestDataSourceRangeKept(t *testing.T) {
 	}
 }
 
-// Every sensor mode in the CoolerControl lists resolves, and only Single colour ones take a
-// colour.
+// Every sensor mode in the CoolerControl lists resolves, and only Single color ones take a
+// color.
 func TestSensorModeLists(t *testing.T) {
 	check := func(name string, list []LightingMode, modes map[string]dsMode) {
 		n := 0
@@ -147,11 +147,11 @@ func TestSensorModeLists(t *testing.T) {
 			n++
 			switch {
 			case dm.kind.gradient:
-				if m.MinColors != 2 || m.MaxColors != dsGradMaxColours {
-					t.Errorf("%s %s: colours %d-%d, want 2-%d", name, m.Name, m.MinColors, m.MaxColors, dsGradMaxColours)
+				if m.MinColors != 2 || m.MaxColors != dsGradMaxColors {
+					t.Errorf("%s %s: colors %d-%d, want 2-%d", name, m.Name, m.MinColors, m.MaxColors, dsGradMaxColors)
 				}
-			case (m.MaxColors > 0) != dm.kind.colour:
-				t.Errorf("%s %s: colours %d, colour=%v", name, m.Name, m.MaxColors, dm.kind.colour)
+			case (m.MaxColors > 0) != dm.kind.color:
+				t.Errorf("%s %s: colors %d, color=%v", name, m.Name, m.MaxColors, dm.kind.color)
 			}
 		}
 		if n != len(modes) {
@@ -175,15 +175,15 @@ func TestSensorModeLists(t *testing.T) {
 	}
 }
 
-// Gradient colours land in the slots aquasuite uses (slot 2 = +51 onwards, one per range:
+// Gradient colors land in the slots aquasuite uses (slot 2 = +51 onwards, one per range:
 // limits + 1), cold end first, and nothing outside them changes.
-func TestGradientColours(t *testing.T) {
+func TestGradientColors(t *testing.T) {
 	fx := loadDS(t)
-	base := fx["lsgrad-11"][lsOffEffect:lsOffBlockEnd] // 3 limits, user's colour step next
+	base := fx["lsgrad-11"][lsOffEffect:lsOffBlockEnd] // 3 limits, user's color step next
 	if base[dsOffGradLimits] != 3 {
 		t.Fatalf("fixture limits = %d, want 3", base[dsOffGradLimits])
 	}
-	// The capture's colour change (lsgrad-11 -> 12) edited the second gradient colour, +55.
+	// The capture's color change (lsgrad-11 -> 12) edited the second gradient color, +55.
 	next := fx["lsgrad-12"][lsOffEffect:lsOffBlockEnd]
 	var diff []int
 	for i := range base {
@@ -192,17 +192,17 @@ func TestGradientColours(t *testing.T) {
 		}
 	}
 	if len(diff) == 0 || diff[0] != dsSlotBase+4*(dsGradFirstSlot+1) {
-		t.Fatalf("capture's colour change at %v, want +%d", diff, dsSlotBase+4*(dsGradFirstSlot+1))
+		t.Fatalf("capture's color change at %v, want +%d", diff, dsSlotBase+4*(dsGradFirstSlot+1))
 	}
 	red, green, blue, white := [3]byte{255, 0, 0}, [3]byte{0, 255, 0}, [3]byte{0, 0, 255}, [3]byte{255, 255, 255}
 	slot := func(b []byte, j int) []byte { o := dsSlotBase + 4*(dsGradFirstSlot+j); return b[o : o+4] }
 	want := func(c [3]byte) []byte { b := make([]byte, 4); lsApplyColorAt(b, 0, c[0], c[1], c[2]); return b }
 
 	b := append([]byte(nil), base...)
-	dsGradientColours(b, [][3]byte{red, green, blue, white})
+	dsGradientColors(b, [][3]byte{red, green, blue, white})
 	for j, c := range [][3]byte{red, green, blue, white} {
 		if string(slot(b, j)) != string(want(c)) {
-			t.Errorf("4 colours: slot %d = % x", j, slot(b, j))
+			t.Errorf("4 colors: slot %d = % x", j, slot(b, j))
 		}
 	}
 	for i := 0; i < dsSlotBase+4*dsGradFirstSlot; i++ {
@@ -211,17 +211,17 @@ func TestGradientColours(t *testing.T) {
 		}
 	}
 	b = append([]byte(nil), base...)
-	dsGradientColours(b, [][3]byte{blue, red})
+	dsGradientColors(b, [][3]byte{blue, red})
 	for j, c := range [][3]byte{blue, blue, red, red} {
 		if string(slot(b, j)) != string(want(c)) {
-			t.Errorf("2 colours: slot %d = % x, want %v", j, slot(b, j), c)
+			t.Errorf("2 colors: slot %d = % x, want %v", j, slot(b, j), c)
 		}
 	}
 	b = append([]byte(nil), base...)
-	dsGradientColours(b, [][3]byte{blue, green, red})
+	dsGradientColors(b, [][3]byte{blue, green, red})
 	for j, c := range [][3]byte{blue, green, green, red} {
 		if string(slot(b, j)) != string(want(c)) {
-			t.Errorf("3 colours: slot %d = % x, want %v", j, slot(b, j), c)
+			t.Errorf("3 colors: slot %d = % x, want %v", j, slot(b, j), c)
 		}
 	}
 }

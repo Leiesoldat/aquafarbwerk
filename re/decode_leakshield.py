@@ -2,7 +2,7 @@
 """pcapng + USBPcap decoder for the LEAKSHIELD (0c70:f014) RE.
 
 Extracts the HID SET_REPORT writes aquasuite sends (FEATURE report 0x03 = config, OUTPUT
-report 0x02 = save/commit), validates each one's CRC-16/USB, prints the decoded colour fields, and diffs each 0x03
+report 0x02 = save/commit), validates each one's CRC-16/USB, prints the decoded color fields, and diffs each 0x03
 write against the previous one so a capture that changes one setting shows exactly which bytes
 moved. Also prints any GET_REPORT(0x03) responses if the capture contains them.
 No external deps.
@@ -59,7 +59,7 @@ def crc16usb(data):
 def crc_ok(r):
     return len(r) >= 4 and crc16usb(r[1:-2]) == (r[-2] << 8 | r[-1])
 
-def colour(r):
+def color(r):
     hue = r[OFF_HUE] << 8 | r[OFF_HUE + 1]
     return f"hue=0x{hue:04x} ({hue / 1536 * 360:5.1f} deg) sat={r[OFF_SAT]:3d} bright={r[OFF_BRIGHT]:3d}"
 
@@ -91,7 +91,7 @@ if __name__ == '__main__':
             kind = f"{kind.upper()} {'OUT' if rtype == 2 else 'FEAT'}"
             ok = 'CRC OK' if crc_ok(r) else 'CRC MISMATCH'
             if rid == 0x03 and len(r) == LS_LEN:
-                print(f"  {kind} 0x03 {len(r)}B {ok}  {colour(r)}  [{tag}]")
+                print(f"  {kind} 0x03 {len(r)}B {ok}  {color(r)}  [{tag}]")
                 if kind.startswith('SET'):
                     if prev is not None:
                         diff = [i for i in range(LS_LEN) if r[i] != prev[i] and i < OFF_CRC]

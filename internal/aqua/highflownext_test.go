@@ -2,7 +2,7 @@ package aqua
 
 import "testing"
 
-// hfnTestConfig is a config whose colour records have the spinner's brightness contrast:
+// hfnTestConfig is a config whose color records have the spinner's brightness contrast:
 // alternating bright (200) and dim (50) records.
 func hfnTestConfig() []byte {
 	cfg := make([]byte, hfnLen)
@@ -24,7 +24,7 @@ func hfnVals(cfg []byte) []byte {
 	return out
 }
 
-// Repeated writes must not compound: a dim colour followed by white is full brightness again,
+// Repeated writes must not compound: a dim color followed by white is full brightness again,
 // with the records' contrast intact.
 func TestHFNColorDoesNotCompound(t *testing.T) {
 	cfg := hfnTestConfig()
@@ -44,7 +44,7 @@ func TestHFNColorDoesNotCompound(t *testing.T) {
 	}
 }
 
-// A half-brightness colour puts the brightest record at half and keeps the others' ratio.
+// A half-brightness color puts the brightest record at half and keeps the others' ratio.
 func TestHFNColorKeepsContrast(t *testing.T) {
 	cfg := hfnTestConfig()
 	if err := hfnApplyColor(cfg, 0, 0, 128); err != nil {
@@ -56,7 +56,7 @@ func TestHFNColorKeepsContrast(t *testing.T) {
 	}
 }
 
-// After black (no ratios left) the next colour is still visible.
+// After black (no ratios left) the next color is still visible.
 func TestHFNColorRecoversFromBlack(t *testing.T) {
 	cfg := hfnTestConfig()
 	_ = hfnApplyColor(cfg, 0, 0, 0)

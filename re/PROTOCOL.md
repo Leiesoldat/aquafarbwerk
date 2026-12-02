@@ -29,16 +29,16 @@ Aquacomputer RGB yet — this is new.**
 | 664 (+1) | control by data source | 0x40: first control (+7..10 range), 0x80: second (+13..16 range); see below |
 | 665 (+2) | direction flags | 0x02 = reverse direction (Rotating rainbow) |
 | 682–683 (+19..20) | effect speed | u16 BE, 0–100 (Rotating rainbow; aquasuite default 50) |
-| 684–685 (+21..22) | colour range | u16 BE, 0–100 (Rotating rainbow; default 100) |
+| 684–685 (+21..22) | color range | u16 BE, 0–100 (Rotating rainbow; default 100) |
 | **706–707** (0x2c2) | **hue** (uint16 BE) | scale ≈ 1536/360°: red=0x0000, green=0x01ff(≈120°), blue=0x03ff(≈240°) |
-| **708** (0x2c4) | **saturation** | 0xff=full colour, 0x00=white |
-| **709** (0x2c5) | **value** (brightness of this colour) | 0xff=full |
+| **708** (0x2c4) | **saturation** | 0xff=full color, 0x00=white |
+| **709** (0x2c5) | **value** (brightness of this color) | 0xff=full |
 | 807–808 (0x327) | CRC-16/USB | see above |
 
-Colour model = **HSV in one 4-byte record** `[hue16][sat][val]` at 706–709 (colour slot 0 of the
+Color model = **HSV in one 4-byte record** `[hue16][sat][val]` at 706–709 (color slot 0 of the
 effect block; same record shape as the LEAKSHIELD's). The master brightness at 237 is separate:
-it dims everything (pump ring and RGBpx LEDs) on top of each colour's own value. aquapx sets a
-colour by writing the record and leaves 237 to the brightness channel.
+it dims everything (pump ring and RGBpx LEDs) on top of each color's own value. aquapx sets a
+color by writing the record and leaves 237 to the brightness channel.
 
 ## Write procedure (as implemented and verified on hardware)
 1. hidraw `GET_FEATURE(0x03)` → 809 bytes (live baseline); refuse to continue unless its CRC
@@ -50,7 +50,7 @@ colour by writing the record and leaves 237 to the brightness channel.
    CRC-16/USB of [1:9]; the Farbwerk has its own, see its section). The D5 Next and High
    Flow Next take it as a **feature** report; the LEAKSHIELD and Farbwerk only as an **output**
    report (as aquasuite sends it to them). Each was verified on its own device. Leaving it out applies the change live without persisting it
-   (aquapx does that for the System Status and Blend recolours).
+   (aquapx does that for the System Status and Blend recolors).
 
 ## Open items
 - Per-LED direct addressing (64 LEDs): these effect captures store a single HSV, not a per-LED
@@ -73,7 +73,7 @@ probing candidate fields and observing the LEDs.
   at 680–681. Same read-modify-write + save-report(`0x02`) procedure as the D5 Next.
 - Layout = **eight ~70-byte LED-group blocks** at offsets
   **98, 168, 238, 308, 378, 448, 518, 588**.
-- Within each block, the **colour window starts at +40** and holds **six 4-byte records**
+- Within each block, the **color window starts at +40** and holds **six 4-byte records**
   (stride 4): **`[hue uint16 BE][saturation][value]`**. Hue is on the same **1536/360°** scale as
   the D5 Next. (Do NOT walk this window at stride 2 guessing hues by value — that writes hues
   into the sat/val bytes.)
@@ -82,14 +82,14 @@ probing candidate fields and observing the LEDs.
 - **Value (brightness) ratios must be kept**: the rotating spinner is rendered by brightness
   CONTRAST between records (dim background entries ~0x03-0x3c vs bright 0xff highlights).
   Flattening every record to one value makes the indicator a uniform block and the spinner
-  vanishes. aquapx gives the brightest record the colour's value and scales the others with it
+  vanishes. aquapx gives the brightest record the color's value and scales the others with it
   (scaling each record from its own current value compounded on every write).
-- **Two colour layers**: the six records of a block cover both the base/background colour and
+- **Two color layers**: the six records of a block cover both the base/background color and
   the spinner palette, so all 48 (8 blocks × 6) are written. Writing only some gives e.g. a
   blue spinner over red LEDs. (An earlier decode read the window as 2-byte hues terminated by
   0xffff "markers" and found 51 slots; that wrote hues into the saturation and value bytes.)
 - Hue, saturation and per-record brightness are decoded; effect-selection is not, so the device keeps
-  running its onboard flow-indicator effect (speed tracks flow) in the chosen colour.
+  running its onboard flow-indicator effect (speed tracks flow) in the chosen color.
 - **Sensors are unaffected** by these writes (verified: flow, water temp, quality all sane after).
 - Keep a baseline before experimenting: `aquapx hfn dump` (or the live read above with PID
   `0xf012`).
@@ -99,7 +99,7 @@ probing candidate fields and observing the LEDs.
 # LEAKSHIELD (`0c70:f014`) — RGB (reverse-engineered from captures, 2026-11-25)
 
 Decoded from aquasuite USBPcap captures (Windows 11, aquasuite → LEAKSHIELD) by diffing
-config writes that changed one colour setting at a time: red→blue, green (pure and 135°),
+config writes that changed one color setting at a time: red→blue, green (pure and 135°),
 brightness full→50%→full, pastel green (50% saturation).
 
 - Config = **HID feature report `0x03`, 750 bytes** (0x2ee), IF1, same **CRC-16/USB over [1:748]**,
@@ -114,53 +114,53 @@ brightness full→50%→full, pastel green (50% saturation).
 |---|---|---|
 | 0 | report ID | 0x03 |
 | **620–621** (0x26c) | **hue** (uint16 BE) | same **1536/360°** scale: red=0x0000, green=0x01ff (120°), blue=0x03ff (240°); 0x023f = 135° |
-| **622** (0x26e) | **saturation** | 0xff=full colour, 0x7f=pastel (50%); 0x00=white (inferred) |
+| **622** (0x26e) | **saturation** | 0xff=full color, 0x7f=pastel (50%); 0x00=white (inferred) |
 | **623** (0x26f) | **brightness** (value) | 0xff=full, 0x7f=50% |
 | 748–749 (0x2ec) | CRC-16/USB | over [1:748] |
 
-- Colour model = **HSV in one contiguous 4-byte record** `[hue16][sat][val]` — same record shape as
-  the High Flow Next colour window, but a single colour and brightness is per-colour (not a separate
+- Color model = **HSV in one contiguous 4-byte record** `[hue16][sat][val]` — same record shape as
+  the High Flow Next color window, but a single color and brightness is per-color (not a separate
   master byte like the D5 Next @237).
-- No other bytes changed across any colour/brightness/saturation capture.
+- No other bytes changed across any color/brightness/saturation capture.
 - Live `GET_FEATURE(0x03)` **verified on hardware** (2026-11-26): returns the same 750-byte layout
   with a valid CRC, so read-modify-write works as on the other devices.
 
 ## LEAKSHIELD effects (decoded 2026-11-26)
 
-From one aquasuite capture stepping through every effect in order (base colour red). Only
+From one aquasuite capture stepping through every effect in order (base color red). Only
 **[577:644]** changes between effects; every write's CRC validated.
 
-- **Effect selector = byte 577 (0x241)**, with the **same values as the D5 Next** (@663). Colour
-  gradient (0x21) is LEAKSHIELD-only; Colour switch and Bar graph exist on the D5 Next too.
-- 579 = effect sub-parameter (0x04 colour change, 0x06 blinking/bar graph, 0x07 colour gradient,
+- **Effect selector = byte 577 (0x241)**, with the **same values as the D5 Next** (@663). Color
+  gradient (0x21) is LEAKSHIELD-only; Color switch and Bar graph exist on the D5 Next too.
+- 579 = effect sub-parameter (0x04 color change, 0x06 blinking/bar graph, 0x07 color gradient,
   else 0x00). 586–619 = per-effect parameters (speed/timing; not individually decoded).
-- From **620**: a list of 4-byte HSV **colour slots** `[hue16 BE][sat][val]` (slot *k* at 620+4*k*).
-  Single colour uses slot 0 (= the static colour record above). Several effects start with a
-  dim background record (`00 00 00 0f`) in slot 0 and put the foreground colour in slot 1.
+- From **620**: a list of 4-byte HSV **color slots** `[hue16 BE][sat][val]` (slot *k* at 620+4*k*).
+  Single color uses slot 0 (= the static color record above). Several effects start with a
+  dim background record (`00 00 00 0f`) in slot 0 and put the foreground color in slot 1.
 - aquasuite rewrites the whole [577:644] block on every effect change, so aquapx replays each
-  effect's captured block and writes the base colour into its primary slot.
+  effect's captured block and writes the base color into its primary slot.
 
-| aquasuite name | aquapx mode | Selector @577 | Base-colour slot |
+| aquasuite name | aquapx mode | Selector @577 | Base-color slot |
 |---|---|---|---|
-| Rotating rainbow | `rainbow` | 0x03 | — (self-coloured) |
+| Rotating rainbow | `rainbow` | 0x03 | — (self-colored) |
 | Swiping rainbow | `swipingrainbow` | 0x13 | — |
 | Single color | `static` | 0x01 | 0 |
 | Breathing | `breathing` | 0x02 | 0 |
 | Color shift | `colorshift` | 0x0c | 0 |
-| Color change | `colorchange` | 0x05 | 0 (+ 2 more palette colours) |
+| Color change | `colorchange` | 0x05 | 0 (+ 2 more palette colors) |
 | Blinking | `blinking` | 0x04 | 1 |
 | Color sequence | `colorsequence` | 0x0b | 0 (+ 1 more) |
 | Sequence | `sequence` | 0x07 | 1 (+ 1 more) |
 | Scanner | `scanner` | 0x08 | 1 (+ 1 more) |
 | Laser | `laser` | 0x09 | 1 (+ 1 more) |
 | Wave | `wave` | 0x0a | 1 |
-| Flame | `flame` | 0x0e | — (3 flame colours) |
-| **Color switch** | `colorswitch` | **0x12** | — (6-colour palette) |
-| **Bar graph** | `bargraph` | **0x0d** | — (5-colour palette; source/range params at 579+) |
+| Flame | `flame` | 0x0e | — (3 flame colors) |
+| **Color switch** | `colorswitch` | **0x12** | — (6-color palette) |
+| **Bar graph** | `bargraph` | **0x0d** | — (5-color palette; source/range params at 579+) |
 | **Color gradient** | `colorgradient` | **0x21** | — (gradient stops) |
 
 - Not yet decoded: the individual parameter fields (speed, direction) and editing the extra
-  palette colours. The data source and range are decoded (next section).
+  palette colors. The data source and range are decoded (next section).
 
 ## Data-source (sensor-controlled) effects (decoded 2026-11-28)
 
@@ -174,8 +174,8 @@ relative to the block start:
 | +3..4 | data source ID, u16 BE (0xffff = none). D5 Next water temp 0x0000; LEAKSHIELD pressure 0x0000, pump speed 0x0004 |
 | +7..10 | range from / to, u16 BE, whole units of the source (°C, rpm, mbar) |
 | +13..16 | second copy of the range (aquasuite always writes both) |
-| +20 | Colour switch: number of limits L; its L+1 colours are slots 0..L |
-| +26 | Colour gradient: number of limits L (default 3); its L+1 colours are slots 2..2+L |
+| +20 | Color switch: number of limits L; its L+1 colors are slots 0..L |
+| +26 | Color gradient: number of limits L (default 3); its L+1 colors are slots 2..2+L |
 
 aquasuite writes the source's default range whenever a source is chosen: water 20–70 °C,
 pump speed 0–2500 rpm, pressure 0–1000 mbar. A LEAKSHIELD's pressure normally sits near
@@ -187,20 +187,20 @@ software-sensor values (CPU/GPU) in any capture, so only their own sensors are o
 hidapi handles are **not safe for concurrent feature-report access**. Two goroutines doing
 overlapping `GET_FEATURE` on one handle made both devices return `EPIPE` ("Broken pipe") and
 stay wedged (sensors kept working via the kernel driver, but every feature report failed) until
-a **USBDEVFS_RESET + ~25s settle** cleared it. aquapx serialises whole read-modify-write cycles
+a **USBDEVFS_RESET + ~25s settle** cleared it. aquapx serializes whole read-modify-write cycles
 behind a per-device mutex, and the plugin runs a single status loop for all its devices. The
 mutex only covers one process: the CLI and the plugin don't coordinate, so avoid running CLI
 commands that write to a device in rapid succession while the plugin is also writing to it.
 
 ## D5 Next effects (decoded 2026-11-27)
 
-One aquasuite capture stepping through all 23 D5 Next effects (base colour red, every CRC
+One aquasuite capture stepping through all 23 D5 Next effects (base color red, every CRC
 valid). Only **[663:730]** changes between effects. The block has the same layout as the
-LEAKSHIELD's [577:644]: selector, sub-parameter at +2, parameters, then 4-byte HSV colour slots
+LEAKSHIELD's [577:644]: selector, sub-parameter at +2, parameters, then 4-byte HSV color slots
 from +43 (= 706, the hue field). The 15 effects both devices share are byte-identical.
 
 D5 Next-only selectors: Rain `0x0f`, Snowfall `0x10`, Stardust `0x11` (dim background in slot 0,
-drop/flake colour in slot 1), Sound flash `0x14`, Sound bars `0x15`, Sound slider `0x16`,
+drop/flake color in slot 1), Sound flash `0x14`, Sound bars `0x15`, Sound slider `0x16`,
 Sound shift `0x17`, AMBIENTpx `0x18`. The sound effects and AMBIENTpx animate from data
 aquasuite streams from the PC, which isn't decoded yet.
 
@@ -218,15 +218,15 @@ RGBpx LEDs is untested.
 ## Farbwerk (original, 0c70:f00a) (decoded 2026-11-27)
 
 Five aquasuite captures, all changes on RGB output 4, 28 config writes, every CRC valid.
-Four more on 2026-11-30 (refresh speed 10/15/20, low-pass filter 5/10/16, optimised colours
-on/off, brightness) confirm +2/+41, +3, +21..22 and the colour value below: 14 writes, every
+Four more on 2026-11-30 (refresh speed 10/15/20, low-pass filter 5/10/16, optimized colors
+on/off, brightness) confirm +2/+41, +3, +21..22 and the color value below: 14 writes, every
 CRC valid. The mode names come from aquasuite's mode list, whose order matches the values.
 Two more: refresh speed stepped 1→20 (20 writes) and the fading curve's six points then
-effect speed 1→20 (27 writes), every CRC valid. And Colour preset → Rotating colour change →
+effect speed 1→20 (27 writes), every CRC valid. And Color preset → Rotating color change →
 within sector: only the mode byte changes (0x88 → 0x8a → 0x8b, fading bit kept). In aquasuite,
-Colour preset uses colour 1 (pulsed by the fading effect, with its speed and curve); within
-sector rotates through the hues from colour 1 to colour 2; both rotating modes show refresh
-speed and optimised colours, not the fading options.
+Color preset uses color 1 (pulsed by the fading effect, with its speed and curve); within
+sector rotates through the hues from color 1 to color 2; both rotating modes show refresh
+speed and optimized colors, not the fading options.
 
 - Config: feature report `0x03`, 237 bytes, CRC-16/USB over [1:235] big-endian at 235. Save:
   output report `02 00 00 00 03 00 00 00 00 f4 fb`.
@@ -234,12 +234,12 @@ speed and optimised colours, not the fading options.
 
 | Offset | Field |
 |---|---|
-| +0 | mode (low 7 bits), in aquasuite's list order: 0x00–0x03 sensor 1–4, 0x04–0x07 software sensor 1–4, 0x08 colour preset, 0x09 external controller source (aquabus, Bluetooth, USB), 0x0a rotating colour change, 0x0b rotating colour change within sector, 0x0c sound controlled, 0x0d AMBIENTpx; bit 7 = fading effect |
+| +0 | mode (low 7 bits), in aquasuite's list order: 0x00–0x03 sensor 1–4, 0x04–0x07 software sensor 1–4, 0x08 color preset, 0x09 external controller source (aquabus, Bluetooth, USB), 0x0a rotating color change, 0x0b rotating color change within sector, 0x0c sound controlled, 0x0d AMBIENTpx; bit 7 = fading effect |
 | +1 | fading effect speed: 176 − 8 × UI step (1–20 = 168…16, step 8); aquasuite's default 0x32 (50) isn't a step |
 | +2 | refresh speed, with +41. UI 1–20 = +2 100 80 60 50 40 35 30 25 20 14 12 10 8 6 5 4 3 2 1 0, +41 8 (steps 1–11) 7 6 4 3 3 2 0 0 0 |
 | +3 | controller source low-pass filter, the value aquasuite shows (5, 10, 16 captured) |
 | +4..5 / +6..7 | gradient from / to, °C × 100, u16 BE |
-| +8..13 / +14..19 | colour 1 / colour 2: hue, sat, val, each u16 BE on 0–4095 (val = the brightness slider, for the selected colour only) |
+| +8..13 / +14..19 | color 1 / color 2: hue, sat, val, each u16 BE on 0–4095 (val = the brightness slider, for the selected color only) |
 | +21..22 | "optimized colors": 0x6487 on, 0xffff off |
 | +23 | strip type: 0 = 12V Green/Red/Blue, 1 = 12V Blue/Red/Green |
 | +24..25 | 0x0000 in earlier captures, 0x01f0 in the fading capture (changed before it; unknown) |
@@ -263,10 +263,10 @@ valid, only the effect block [663:730) changing; `internal/aqua/testdata/d5_rain
 | +7..10 | speed-by-source range: from / to, u16 BE, °C (0 % / 100 % speed) |
 | +13..16 | brightness-by-source range, same format |
 | +19..20 | speed, u16 BE 0–100 (shown in aquasuite only while not by data source) |
-| +21..22 | colour range, u16 BE 0–100 |
+| +21..22 | color range, u16 BE 0–100 |
 
 The capture showed the two ranges are separate: each belongs to one of the two switches. For
-Single colour the switches are brightness and saturation, for Bar graph the first is rotation.
+Single color the switches are brightness and saturation, for Bar graph the first is rotation.
 Attenuation came from a second capture stepping its two sliders (20 writes, every CRC valid,
 `internal/aqua/testdata/d5_attenuation.txt`). The RGBpx LED's block has the same layout; its
 settings are untested.
@@ -299,15 +299,15 @@ from +19 on in aquasuite's order, as for Rotating rainbow, but the reverse flag 
 | +19..20 | point speed, 1–100 | 35 |
 | +21..22 | point smoothness, 1–100 | 10 |
 | +23..24 | point size, 1–100 | 5 |
-| +25..26 | colour change speed, 1–100 | 90 |
-| +27..28 | colour range, 1–100 | 25 |
-| +43..46 | point colour (colour slot 0, HSV) | white |
-| +47..50 | strip colour (colour slot 1, HSV) | yellow |
+| +25..26 | color change speed, 1–100 | 90 |
+| +27..28 | color range, 1–100 | 25 |
+| +43..46 | point color (color slot 0, HSV) | white |
+| +47..50 | strip color (color slot 1, HSV) | yellow |
 
 So the sliders' meaning is per effect; `EffectDefs` in `internal/aqua/d5next_effects.go` holds
 each decoded effect's.
 
-Single colour has the same two data-source switches (aquasuite: "Control brightness by data
+Single color has the same two data-source switches (aquasuite: "Control brightness by data
 source" and "Control saturation by data source", independent, each with its own range) and
 Attenuation, and no sliders. aquapx's sensor modes ("Water Temp: Brightness", ...) set one
 switch each; the effect settings can set both.
@@ -316,22 +316,22 @@ Breathing (from a screenshot, not a capture): Speed, Intensity, Delay max. brigh
 min. brightness are the u16 slots at +19, +21, +23 and +25; the screenshot's slider positions
 match the captured block's values there (60, 80, 5, 20).
 
-Colour shift (from a screenshot): Speed, Colour range and Total area at +19, +21 and +23 (the
+Color shift (from a screenshot): Speed, Color range and Total area at +19, +21 and +23 (the
 captured block has 30, 50, 25, matching the screenshot); data-source switches speed and
 brightness. Reverse direction is +2 0x02 (a capture switching it on, then off), as Rotating
 rainbow's; Swiping rainbow's is 0x01, so each effect's needs a capture.
 
-### Colour change settings (decoded 2026-11-30)
+### Color change settings (decoded 2026-11-30)
 
-A capture of Colour change on the pump ring (14 writes, every CRC valid,
+A capture of Color change on the pump ring (14 writes, every CRC valid,
 `internal/aqua/testdata/d5_colorchange_params.txt`):
 
 | Block offset | Field | Default |
 |---|---|---|
-| +2 | 0x04 = Fade, 0x08 = Random colour, 0x10 = Slide colours | Fade on |
+| +2 | 0x04 = Fade, 0x08 = Random color, 0x10 = Slide colors | Fade on |
 | +19..20 | speed, 1–100 | 40 |
-| +21..22 | number of colours in the list (slots 0..n−1; later slots keep old colours) | 2 |
-| +43.. | the colour list, one HSV slot each (room for 6) | red, yellow |
+| +21..22 | number of colors in the list (slots 0..n−1; later slots keep old colors) | 2 |
+| +43.. | the color list, one HSV slot each (room for 6) | red, yellow |
 
 Choosing a data source without switching a control on still stores the source (+3..4) and its
 default range in both ranges.
@@ -344,31 +344,31 @@ A capture of Blinking on the pump ring (28 writes, every CRC valid,
 | Block offset | Field | Default |
 |---|---|---|
 | +1 | 0x40 / 0x80: speed / brightness by data source | off |
-| +2 | 0x02 Fade in, 0x04 Fade out, 0x08 Random colour, 0x10 Slide colours | Fade in, Fade out |
+| +2 | 0x02 Fade in, 0x04 Fade out, 0x08 Random color, 0x10 Slide colors | Fade in, Fade out |
 | +19..20 | speed, 1–100 | 40 |
-| +21..22 | number of colours in the list | 1 |
-| +43..46 | background colour (slot 0) | #0f0f0f |
-| +47.. | the colour list from slot 1 (room for 5) | red |
+| +21..22 | number of colors in the list | 1 |
+| +43..46 | background color (slot 0) | #0f0f0f |
+| +47.. | the color list from slot 1 (room for 5) | red |
 
 Removing the data source sets +3..4 to 0xffff and both ranges to 0–1000.
 
-### Colour sequence settings (decoded 2026-11-30)
+### Color sequence settings (decoded 2026-11-30)
 
-A capture of Colour sequence on the pump ring (21 writes, every CRC valid,
+A capture of Color sequence on the pump ring (21 writes, every CRC valid,
 `internal/aqua/testdata/d5_colorsequence_params.txt`):
 
 | Block offset | Field | Default |
 |---|---|---|
 | +1 | 0x40 / 0x80: speed / brightness by data source | off |
-| +2 | 0x02 reverse direction, 0x08 Random colour | off |
+| +2 | 0x02 reverse direction, 0x08 Random color | off |
 | +19..20 | speed, 1–100 | 30 |
 | +21..22 | smoothness, 0–100 | 40 |
 | +23..24 | unknown, always 1 | 1 |
-| +25..26 | number of colours in the list | 2 |
-| +27..28 | colour change speed, 1–100 | 80 |
-| +43.. | the colour list from slot 0 (room for 6) | red, yellow |
+| +25..26 | number of colors in the list | 2 |
+| +27..28 | color change speed, 1–100 | 80 |
+| +43.. | the color list from slot 0 (room for 6) | red, yellow |
 
-Removing a colour only lowers the count; the dropped slot keeps its colour.
+Removing a color only lowers the count; the dropped slot keeps its color.
 
 ### Sequence settings (decoded 2026-11-30)
 
@@ -378,35 +378,35 @@ A capture of Sequence on the pump ring (29 writes, every CRC valid,
 | Block offset | Field | Default |
 |---|---|---|
 | +1 | 0x40 / 0x80: speed / brightness by data source | off |
-| +2 | 0x02 reverse direction, 0x04 Fade, 0x08 Random colour | off |
+| +2 | 0x02 reverse direction, 0x04 Fade, 0x08 Random color | off |
 | +19..20 | speed, 1–100 | 25 |
 | +21..22 | smoothness, 0–100 | 30 |
-| +23..24 | number of colours in the list | 2 |
+| +23..24 | number of colors in the list | 2 |
 | +25..26 | delay after sequence, 1–100 | 10 |
 | +27..28 | delay before sequence, 1–100 | 5 |
-| +43..46 | background colour (slot 0) | #0f0f0f |
-| +47.. | the colour list from slot 1 (room for 5) | red, blue |
+| +43..46 | background color (slot 0) | #0f0f0f |
+| +47.. | the color list from slot 1 (room for 5) | red, blue |
 
 ### Scanner settings (decoded 2026-11-30)
 
 A capture of Scanner on the pump ring (26 writes, every CRC valid,
-`internal/aqua/testdata/d5_scanner_params.txt`). Scanner has two fixed colours, not a list:
+`internal/aqua/testdata/d5_scanner_params.txt`). Scanner has two fixed colors, not a list:
 
 | Block offset | Field | Default |
 |---|---|---|
 | +1 | 0x40 / 0x80: speed / brightness by data source | off |
-| +2 | 0x02 reverse direction, 0x08 Random colour, 0x20 Colour mode 2, 0x40 Colour change, 0x80 Circular | off |
+| +2 | 0x02 reverse direction, 0x08 Random color, 0x20 Color mode 2, 0x40 Color change, 0x80 Circular | off |
 | +3..4 | data source; 0xffff with ranges 0–1000 when aquasuite removes it | water |
 | +19..20 | speed, 0–100 | 25 |
 | +21..22 | smoothness, 0–100 | 40 |
 | +23..24 | width, 1–100 | 20 |
-| +43..46 | background colour (slot 0) | #0f0f0f |
-| +47..50, +51..54 | colours 1 and 2 (slots 1, 2) | red, green |
+| +43..46 | background color (slot 0) | #0f0f0f |
+| +47..50, +51..54 | colors 1 and 2 (slots 1, 2) | red, green |
 
 ### Laser settings (decoded 2026-11-30)
 
 A capture of Laser on the pump ring (27 writes, `internal/aqua/testdata/d5_laser_params.txt`)
-shows the same fields as Scanner at the same offsets; only the default colours differ (green
+shows the same fields as Scanner at the same offsets; only the default colors differ (green
 and blue).
 
 ### Wave settings (decoded 2026-11-30)
@@ -417,13 +417,13 @@ A capture of Wave on the pump ring (28 writes, every CRC valid,
 | Block offset | Field | Default |
 |---|---|---|
 | +1 | 0x40 / 0x80: speed / brightness by data source | off |
-| +2 | 0x02 reverse direction, 0x08 Random colour, 0x80 Circular | off |
+| +2 | 0x02 reverse direction, 0x08 Random color, 0x80 Circular | off |
 | +19..20 | speed, 0–100 | 25 |
 | +21..22 | smoothness, 0–100 | 40 |
 | +23..24 | width, 1–100 | 20 |
-| +25..26 | number of colours in the list | 1 |
-| +43..46 | background colour (slot 0) | #0f0f0f |
-| +47.. | the colour list from slot 1 (room for 5) | red |
+| +25..26 | number of colors in the list | 1 |
+| +43..46 | background color (slot 0) | #0f0f0f |
+| +47.. | the color list from slot 1 (room for 5) | red |
 
 ### Flame settings (decoded 2026-11-30)
 
@@ -435,10 +435,10 @@ control (intensity):
 |---|---|---|
 | +1 | 0x40: intensity by data source, range at +7..10 (confirmed by a second capture) | off |
 | +19..20 | intensity, 1–100 | 50 |
-| +43..46 | background colour (slot 0) | hue 200, sat 200, value 25 |
-| +47..50, +51..54 | colours 1 and 2 (slots 1, 2) | #967500, #ff7800 |
+| +43..46 | background color (slot 0) | hue 200, sat 200, value 25 |
+| +47..50, +51..54 | colors 1 and 2 (slots 1, 2) | #967500, #ff7800 |
 
-aquasuite picks colours in HSV; some (its default background, and both colours in the
+aquasuite picks colors in HSV; some (its default background, and both colors in the
 capture) have no exact RGB equivalent, so aquapx writes the nearest.
 
 ### Rain settings (decoded 2026-11-30)
@@ -449,13 +449,13 @@ A capture of Rain on the pump ring (35 writes, every CRC valid,
 | Block offset | Field | Default |
 |---|---|---|
 | +1 | 0x40 / 0x80: speed / brightness by data source | off |
-| +2 | 0x02 reverse direction, 0x08 Random colour, 0x10 Snow | off |
+| +2 | 0x02 reverse direction, 0x08 Random color, 0x10 Snow | off |
 | +19..20 | drop speed, 1–100 | 40 |
 | +21..22 | drop items, 1–4 | 4 |
 | +23..24 | drop size, 1–100 | 25 |
 | +25..26 | drop smoothness, 1–100 | 30 |
-| +43..46 | background colour (slot 0) | value 1 (#010101) |
-| +47..50 | drop colour (slot 1) | white (stored with hue 120) |
+| +43..46 | background color (slot 0) | value 1 (#010101) |
+| +47..50 | drop color (slot 1) | white (stored with hue 120) |
 
 ### Snowfall settings (decoded 2026-11-30)
 
@@ -469,16 +469,16 @@ A capture of Stardust on the pump ring (27 writes, `internal/aqua/testdata/d5_st
 shows Rain's fields at the same offsets, with defaults drop speed 25, 3 items, size 60,
 smoothness 15 and Snow off.
 
-aquasuite's colour picker keeps its own hue/saturation and shows a rounded hex: the pink it
+aquasuite's color picker keeps its own hue/saturation and shows a rounded hex: the pink it
 displayed as #EF93FF was written as hue 1240, saturation 107, where #EF93FF converts to hue 1242,
-saturation 108. A colour copied from aquasuite's hex field therefore lands within a couple of
+saturation 108. A color copied from aquasuite's hex field therefore lands within a couple of
 steps of what aquasuite wrote, which isn't visible.
 
-### Colour switch settings (decoded 2026-11-30)
+### Color switch settings (decoded 2026-11-30)
 
-A capture of Colour switch on the pump ring (30 writes, every CRC valid,
+A capture of Color switch on the pump ring (30 writes, every CRC valid,
 `internal/aqua/testdata/d5_colorswitch_params.txt`). The data source's value picks one of up to
-six colours, separated by up to five limits:
+six colors, separated by up to five limits:
 
 | Block offset | Field | Default |
 |---|---|---|
@@ -486,15 +486,15 @@ six colours, separated by up to five limits:
 | +2 | 0x40 Blink, 0x01 Fade | off |
 | +3..4 | data source | water |
 | +5 / +6 | Attenuation rising / falling (1–100) | 10 / 15 |
-| +19..20 | number of limits, 1–5 (the colours are one more) | 1 |
+| +19..20 | number of limits, 1–5 (the colors are one more) | 1 |
 | +21..22 | the bar's start (editable in aquasuite) | 0 |
 | +23.. | the limits, u16, ascending | 25 |
 | +33..34 | the bar's end (editable in aquasuite) | 100 |
-| +43.. | the colours from slot 0 | red, yellow (hue 255) |
+| +43.. | the colors from slot 0 | red, yellow (hue 255) |
 
 Adding a limit in aquasuite splits the first segment: the limits shift up a slot (the new first
-one is half the old first) and the first colour is duplicated. Removing one only lowers the
-count. aquapx writes the whole list of colours and limits, so it doesn't copy that behaviour.
+one is half the old first) and the first color is duplicated. Removing one only lowers the
+count. aquapx writes the whole list of colors and limits, so it doesn't copy that behavior.
 The limits and the bar's ends are in the data source's units (confirmed in aquasuite, which
 shows them with the source's unit). A second capture (`d5_colorswitch_range.txt`, Pump RPM) moved
 the bar's end from 100 to 5000 at +33; its start was 50 at +21, and aquasuite moved the first
@@ -503,7 +503,7 @@ limit (25) up onto it, as limits can't lie off the bar.
 ### Bar graph settings (decoded 2026-11-30)
 
 A capture of Bar graph on the pump ring (39 writes, every CRC valid,
-`internal/aqua/testdata/d5_bargraph_params.txt`). Like Colour switch, the colours are chosen by
+`internal/aqua/testdata/d5_bargraph_params.txt`). Like Color switch, the colors are chosen by
 range, here along a bar the source's value fills:
 
 | Block offset | Field | Default |
@@ -517,19 +517,19 @@ range, here along a bar the source's value fills:
 | +27.. | the limits, ascending | 50 |
 | +33..34 | peak hold time, 0–100 (shown under Show peak value) | 0 |
 | +43..46 | background (slot 0) | #050505 |
-| +47..50 | peak colour (slot 1) | white |
-| +51.. | the range colours from slot 2 (2–4) | red, yellow (hue 255) |
+| +47..50 | peak color (slot 1) | white |
+| +51.. | the range colors from slot 2 (2–4) | red, yellow (hue 255) |
 
 Adding a limit in aquasuite puts it halfway between the last limit and the bar's end, with the
-last colour copied; removing one drops that limit and its colour, shifting the rest down.
+last color copied; removing one drops that limit and its color, shifting the rest down.
 
 ### Sound bars settings (decoded 2026-11-30)
 
 A capture of Sound bars on the pump ring (29 writes, every CRC valid,
 `internal/aqua/testdata/d5_soundbars_params.txt`) shows Bar graph's layout without rotation,
 data-source switches or per-range Blink: the bar at +19 / +21, the number of limits at +25 and
-the limits from +27, Peak hold time at +33 (default 5), the background, peak colour and range
-colours in slots 0, 1 and 2.., Attenuation at +5 / +6, and the same +2 switches (0x08 reverse
+the limits from +27, Peak hold time at +33 (default 5), the background, peak color and range
+colors in slots 0, 1 and 2.., Attenuation at +5 / +6, and the same +2 switches (0x08 reverse
 direction, 0x04 Show bar, 0x02 Show ranges, 0x01 Fade ranges, 0x20 Show peak value).
 
 +3..4 is the source, "Volume L+R": 0x0014 on the pump ring and 0x000e on the RGBpx header
@@ -543,14 +543,14 @@ aquasuite's Strips switch, under the effect panel on the RGBpx page, is config b
 off, 0x00 on (`D5_RGBpx_Strips_On-Off` capture: the only change besides the CRC). It's the
 flag aquapx already used for the pump ring's "off", but it isn't the ring's alone: per the
 user, it turns off both the pump ring and the RGBpx header, and the RGBpx header then shows a
-fallback colour (grey on the user's system, after a long session without a power cycle; not
+fallback color (gray on the user's system, after a long session without a power cycle; not
 in the config captures, so possibly the header's own default; to recheck after a power cycle). Not yet wired to the settings window's Strips switch (which shows black on
 the RGBpx header).
 
-### Farbwerk solid colours (2026-12-01)
+### Farbwerk solid colors (2026-12-01)
 
-aquapx's "static" and "off" for a Farbwerk output now use aquasuite's Colour preset mode (0x08)
-with colour 1 (black for off), keeping the output's fading bit: with the fading effect on,
-Colour preset pulses its brightness along the fading curve, as in aquasuite. Before, a solid
-colour was software sensor 4's temperature mode with both gradient colours equal, which only
+aquapx's "static" and "off" for a Farbwerk output now use aquasuite's Color preset mode (0x08)
+with color 1 (black for off), keeping the output's fading bit: with the fading effect on,
+Color preset pulses its brightness along the fading curve, as in aquasuite. Before, a solid
+color was software sensor 4's temperature mode with both gradient colors equal, which only
 worked while aquapx kept feeding sensor 4.

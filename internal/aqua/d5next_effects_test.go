@@ -9,7 +9,7 @@ import (
 )
 
 // testdata/d5next_effects.txt: "<effect> <hex>" for each aquasuite config write (report 0x03,
-// 809 bytes), in the order the effects were selected (base colour red).
+// 809 bytes), in the order the effects were selected (base color red).
 func loadD5Effects(t *testing.T) ([]string, [][]byte) {
 	return loadD5Fixture(t, "testdata/d5next_effects.txt")
 }
@@ -77,27 +77,27 @@ func TestD5EffectBlocksReproduceCaptures(t *testing.T) {
 	}
 }
 
-// With the capture's red base colour, every effect whose primary slot held red (and every
-// self-coloured effect) must reproduce the capture exactly; a blue base colour must only land
+// With the capture's red base color, every effect whose primary slot held red (and every
+// self-colored effect) must reproduce the capture exactly; a blue base color must only land
 // in the primary slot, never in the master brightness.
-func TestD5EffectColour(t *testing.T) {
+func TestD5EffectColor(t *testing.T) {
 	names, cfgs := loadD5Effects(t)
 	for i, name := range names {
 		prev := cfgs[0]
 		if i > 0 {
 			prev = cfgs[i-1]
 		}
-		slot, coloured := d5Primary(name)
+		slot, colored := d5Primary(name)
 		off := offEffect + d5SlotBase + 4*slot
-		if !coloured || string(cfgs[i][off:off+3]) == "\x00\x00\xff" {
+		if !colored || string(cfgs[i][off:off+3]) == "\x00\x00\xff" {
 			red := append([]byte(nil), prev...)
 			_ = d5ApplyEffect(red, name, true, 255, 0, 0)
 			d5FixCRC(red)
 			if string(red) != string(cfgs[i]) {
-				t.Errorf("%s: red base colour doesn't reproduce the capture", name)
+				t.Errorf("%s: red base color doesn't reproduce the capture", name)
 			}
 		}
-		if !coloured {
+		if !colored {
 			continue
 		}
 		got := append([]byte(nil), prev...)
@@ -116,7 +116,7 @@ func TestD5EffectColour(t *testing.T) {
 }
 
 // Every advertised CoolerControl mode has a block, none of them is host-driven, and modes that
-// take a colour have a primary slot.
+// take a color have a primary slot.
 func TestD5LightingModes(t *testing.T) {
 	for _, m := range LightingModes() {
 		if m.Name == "off" || m.Name == "status" {
@@ -156,9 +156,9 @@ func TestD5StripReproducesCaptures(t *testing.T) {
 				t.Fatal(err)
 			}
 			d5FixCRC(got)
-			slot, coloured := d5Primary(name)
+			slot, colored := d5Primary(name)
 			off := offStripEffect + d5SlotBase + 4*slot
-			if !withColor || !coloured || string(cfgs[i][off:off+4]) == "\x00\x00\xff\xff" {
+			if !withColor || !colored || string(cfgs[i][off:off+4]) == "\x00\x00\xff\xff" {
 				if string(got) != string(cfgs[i]) {
 					t.Errorf("%s (withColor=%v): patched config != captured write", name, withColor)
 				}
@@ -174,14 +174,14 @@ func TestD5StripReproducesCaptures(t *testing.T) {
 	}
 }
 
-// A strip colour lands entirely (hue, sat and value) in the effect's primary slot, and pump
+// A strip color lands entirely (hue, sat and value) in the effect's primary slot, and pump
 // writes never touch the strip block.
-func TestD5StripColourAndIsolation(t *testing.T) {
+func TestD5StripColorAndIsolation(t *testing.T) {
 	_, cfgs := loadD5Fixture(t, "testdata/d5strip_effects.txt")
 	base := cfgs[len(cfgs)-1]
 	for _, name := range D5NextEffects() {
-		slot, coloured := d5Primary(name)
-		if coloured {
+		slot, colored := d5Primary(name)
+		if colored {
 			got := append([]byte(nil), base...)
 			_ = d5ApplyEffectOn(got, d5Strip, name, true, 0, 0, 128) // dim blue
 			want := append([]byte(nil), base...)
@@ -210,7 +210,7 @@ func TestD5StripColourAndIsolation(t *testing.T) {
 }
 
 // Effects never touch the pump's master brightness (it belongs to the brightness slider), even
-// for a dark colour or the black CoolerControl sends self-coloured effects.
+// for a dark color or the black CoolerControl sends self-colored effects.
 func TestD5EffectsLeaveBrightness(t *testing.T) {
 	_, cfgs := loadD5Effects(t)
 	for _, name := range D5NextEffects() {
@@ -238,7 +238,7 @@ func TestD5EffectsLeaveBrightness(t *testing.T) {
 // Rotating rainbow's settings (capture of 2026-11-30, pump ring): each of aquasuite's writes
 // is reproduced from the one before by d5ApplyParams. The steps: speed-by-source range from
 // 20 to 0 and 70 to 100, speed-by-source off, speed 0/20/40/60/81/80/100/51/50, brightness-
-// by-source on (20-70), its range to 0-70 and 0-100, off, colour range
+// by-source on (20-70), its range to 0-70 and 0-100, off, color range
 // 80/59/60/40/20/0/100, reverse on and off.
 func TestD5RainbowParams(t *testing.T) {
 	f, err := os.Open("testdata/d5_rainbow_params.txt")
@@ -268,7 +268,7 @@ func TestD5RainbowParams(t *testing.T) {
 	steps = append(steps, EffectParams{Control2By: rp(20, 70)}, EffectParams{Control2By: rp(0, 70)},
 		EffectParams{Control2By: rp(0, 100)}, EffectParams{})
 	for _, v := range []int{80, 59, 60, 40, 20, 0, 100} {
-		steps = append(steps, EffectParams{Values: map[string]int{"colour_range": v}})
+		steps = append(steps, EffectParams{Values: map[string]int{"color_range": v}})
 	}
 	steps = append(steps, EffectParams{Reverse: true}, EffectParams{})
 	if len(blocks) != len(steps)+1 {
@@ -390,15 +390,15 @@ func loadBlocks(t *testing.T, name string) [][]byte {
 	return blocks
 }
 
-// Swiping rainbow's settings (capture of 2026-11-30, pump ring): point colour, strip colour,
+// Swiping rainbow's settings (capture of 2026-11-30, pump ring): point color, strip color,
 // each of the five sliders stepped, reverse on and off; each write reproduced from the one
 // before.
 func TestD5SwipingParams(t *testing.T) {
 	blocks := loadBlocks(t, "d5_swiping_params.txt")
 	def := EffectDefs["swipingrainbow"]
 	steps := []EffectParams{
-		{Colours: map[string]string{"point": "#ff0081"}},
-		{Colours: map[string]string{"strip": "#ff6b16"}},
+		{Colors: map[string]string{"point": "#ff0081"}},
+		{Colors: map[string]string{"strip": "#ff6b16"}},
 	}
 	for _, s := range []struct {
 		key  string
@@ -407,8 +407,8 @@ func TestD5SwipingParams(t *testing.T) {
 		{"point_speed", []int{1, 20, 41, 40, 60, 80, 100, 50, 21, 20}},
 		{"point_smoothness", []int{1, 21, 20, 40, 60, 80, 100, 50, 20}},
 		{"point_size", []int{1, 20, 40, 59, 60, 80, 100, 50, 20}},
-		{"colour_change_speed", []int{1, 20, 40, 60, 80, 100, 50, 20}},
-		{"colour_range", []int{1, 21, 20, 41, 40, 60, 80, 100, 50, 20}},
+		{"color_change_speed", []int{1, 20, 40, 60, 80, 100, 50, 20}},
+		{"color_range", []int{1, 21, 20, 41, 40, 60, 80, 100, 50, 20}},
 	} {
 		for _, v := range s.vals {
 			steps = append(steps, EffectParams{Values: map[string]int{s.key: v}})
@@ -440,7 +440,7 @@ func TestD5SwipingParams(t *testing.T) {
 	}
 }
 
-// Single colour with both data-source controls on at once (aquasuite shows two independent
+// Single color with both data-source controls on at once (aquasuite shows two independent
 // switches: brightness 0x40 with the range at +7..10, saturation 0x80 with +13..16).
 func TestD5StaticControls(t *testing.T) {
 	blk, _ := hex.DecodeString(lsEffectBlocks["static"])
@@ -455,7 +455,7 @@ func TestD5StaticControls(t *testing.T) {
 		t.Errorf("block % x", blk[:17])
 	}
 	if EffectDefs["static"].Controls != [2]string{"brightness", "saturation"} {
-		t.Error("Single colour's controls")
+		t.Error("Single color's controls")
 	}
 }
 
@@ -479,7 +479,7 @@ func TestEffectDefDefaults(t *testing.T) {
 // Every effect's settings apply to the RGBpx header as they do to the pump ring: in aquasuite's
 // capture of all effects on the header (d5strip_effects.txt), each effect's block is the pump
 // ring's default block (except Sound bars' source, +4), so every decoded offset, default,
-// switch, colour count and limit holds there too.
+// switch, color count and limit holds there too.
 func TestEffectDefsOnStrip(t *testing.T) {
 	names, cfgs := loadD5Fixture(t, "testdata/d5strip_effects.txt")
 	strip := map[string][]byte{}
@@ -513,8 +513,8 @@ func TestEffectDefsOnStrip(t *testing.T) {
 				t.Errorf("%s %s on RGBpx: default %v", name, sw.Key, sw.Default)
 			}
 		}
-		if l := def.ColourList; l != nil && int(get16(b, l.CountOff))+l.CountLess != len(l.Default) {
-			t.Errorf("%s on RGBpx: %d colours by default, block has %d", name, len(l.Default), int(get16(b, l.CountOff))+l.CountLess)
+		if l := def.ColorList; l != nil && int(get16(b, l.CountOff))+l.CountLess != len(l.Default) {
+			t.Errorf("%s on RGBpx: %d colors by default, block has %d", name, len(l.Default), int(get16(b, l.CountOff))+l.CountLess)
 		}
 		if l := def.Limits; l != nil {
 			for i, v := range l.Default {
@@ -539,8 +539,8 @@ func TestEffectReverseKnown(t *testing.T) {
 	}
 }
 
-// Colour shift's reverse direction (capture of 2026-11-30: on, then off) is +2 0x02.
-func TestD5ColourShiftReverse(t *testing.T) {
+// Color shift's reverse direction (capture of 2026-11-30: on, then off) is +2 0x02.
+func TestD5ColorShiftReverse(t *testing.T) {
 	blocks := loadBlocks(t, "d5_colorshift_reverse.txt")
 	if len(blocks) != 2 || d5EffectName(blocks[0][0]) != "colorshift" {
 		t.Fatalf("fixture: %d blocks", len(blocks))
@@ -555,11 +555,11 @@ func TestD5ColourShiftReverse(t *testing.T) {
 	}
 }
 
-// Colour change's settings (capture of 2026-11-30, pump ring): speed and the Fade, Random colour
-// and Slide colours switches, each write reproduced from the one before. The last write only
+// Color change's settings (capture of 2026-11-30, pump ring): speed and the Fade, Random color
+// and Slide colors switches, each write reproduced from the one before. The last write only
 // chooses a data source without switching a control on (aquasuite then stores the source and
 // its default range anyway; aquapx does that once a control is on), so it isn't compared.
-func TestD5ColourChangeParams(t *testing.T) {
+func TestD5ColorChangeParams(t *testing.T) {
 	blocks := loadBlocks(t, "d5_colorchange_params.txt")
 	def := EffectDefs["colorchange"]
 	sp := func(v int) EffectParams { return EffectParams{Values: map[string]int{"speed": v}} }
@@ -580,20 +580,20 @@ func TestD5ColourChangeParams(t *testing.T) {
 			t.Errorf("step %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
 		}
 	}
-	// A colour list fills the first slots and sets the count.
+	// A color list fills the first slots and sets the count.
 	blk := append([]byte(nil), blocks[0]...)
-	d5ApplyParams(blk, def, EffectParams{ColourList: []string{"#0000ff", "#00ff00", "#ff0000"}}, D5NextSources[0])
+	d5ApplyParams(blk, def, EffectParams{ColorList: []string{"#0000ff", "#00ff00", "#ff0000"}}, D5NextSources[0])
 	if get16(blk, 21) != 3 || blk[d5SlotBase+3] != 0xff || get16(blk, d5SlotBase) != 1024 || get16(blk, d5SlotBase+8) != 0 {
-		t.Errorf("colour list block % x", blk[19:59])
+		t.Errorf("color list block % x", blk[19:59])
 	}
-	if (EffectParams{ColourList: make([]string, 7)}).ProblemFor("colorchange") == "" ||
+	if (EffectParams{ColorList: make([]string, 7)}).ProblemFor("colorchange") == "" ||
 		(EffectParams{Switches: map[string]bool{"reverse": true}}).ProblemFor("colorchange") == "" {
-		t.Error("7 colours or an unknown switch accepted")
+		t.Error("7 colors or an unknown switch accepted")
 	}
-	// aquasuite's defaults: 2 colours (red, yellow), Fade on.
+	// aquasuite's defaults: 2 colors (red, yellow), Fade on.
 	b, _ := hex.DecodeString(lsEffectBlocks["colorchange"])
-	if int(get16(b, def.ColourList.CountOff)) != len(def.ColourList.Default) {
-		t.Error("default colour count")
+	if int(get16(b, def.ColorList.CountOff)) != len(def.ColorList.Default) {
+		t.Error("default color count")
 	}
 	for _, s := range def.Switches {
 		if (b[fxOffDir]&s.Bit != 0) != s.Default {
@@ -602,15 +602,15 @@ func TestD5ColourChangeParams(t *testing.T) {
 	}
 }
 
-// Colour sequence's settings (capture of 2026-11-30, pump ring), each write reproduced from the
-// one before: a colour removed (6 to 5), Speed, Smoothness (which goes to 0) and Colour change
-// speed, then Reverse direction and Random colour on and off.
+// Color sequence's settings (capture of 2026-11-30, pump ring), each write reproduced from the
+// one before: a color removed (6 to 5), Speed, Smoothness (which goes to 0) and Color change
+// speed, then Reverse direction and Random color on and off.
 func TestD5ColorSequenceParams(t *testing.T) {
 	blocks := loadBlocks(t, "d5_colorsequence_params.txt")
 	def := EffectDefs["colorsequence"]
 	const r, y = "#ff0000", "#ffff00"
 	v := func(k string, n int) EffectParams { return EffectParams{Values: map[string]int{k: n}} }
-	steps := []EffectParams{{ColourList: []string{r, y, r, r, r}}}
+	steps := []EffectParams{{ColorList: []string{r, y, r, r, r}}}
 	for _, n := range []int{1, 23, 77, 100, 44} {
 		steps = append(steps, v("speed", n))
 	}
@@ -618,7 +618,7 @@ func TestD5ColorSequenceParams(t *testing.T) {
 		steps = append(steps, v("smoothness", n))
 	}
 	for _, n := range []int{1, 33, 85, 100, 42} {
-		steps = append(steps, v("colour_change_speed", n))
+		steps = append(steps, v("color_change_speed", n))
 	}
 	steps = append(steps, EffectParams{Reverse: true}, EffectParams{},
 		EffectParams{Switches: map[string]bool{"random": true}}, EffectParams{Switches: map[string]bool{"random": false}})
@@ -635,10 +635,10 @@ func TestD5ColorSequenceParams(t *testing.T) {
 			t.Errorf("write %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
 		}
 	}
-	// aquasuite's defaults: 2 colours (red, yellow), switches off.
+	// aquasuite's defaults: 2 colors (red, yellow), switches off.
 	b, _ := hex.DecodeString(lsEffectBlocks["colorsequence"])
-	if int(get16(b, def.ColourList.CountOff)) != len(def.ColourList.Default) || b[fxOffDir] != 0 {
-		t.Error("default colours or switches")
+	if int(get16(b, def.ColorList.CountOff)) != len(def.ColorList.Default) || b[fxOffDir] != 0 {
+		t.Error("default colors or switches")
 	}
 	if (EffectParams{Values: map[string]int{"speed": 0}}).ProblemFor("colorsequence") == "" ||
 		(EffectParams{Values: map[string]int{"smoothness": 0}}).ProblemFor("colorsequence") != "" {
@@ -647,7 +647,7 @@ func TestD5ColorSequenceParams(t *testing.T) {
 }
 
 // Sequence's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
-// before: the second colour changed, a red colour added and removed, Fade, Random colour and
+// before: the second color changed, a red color added and removed, Fade, Random color and
 // Reverse direction on and off, then Speed, Smoothness, Delay after and Delay before sequence.
 func TestD5SequenceParams(t *testing.T) {
 	blocks := loadBlocks(t, "d5_sequence_params.txt")
@@ -655,7 +655,7 @@ func TestD5SequenceParams(t *testing.T) {
 	const r, v2 = "#ff0000", "#8c12ff"
 	v := func(k string, n int) EffectParams { return EffectParams{Values: map[string]int{k: n}} }
 	sw := func(k string, on bool) EffectParams { return EffectParams{Switches: map[string]bool{k: on}} }
-	steps := []EffectParams{{ColourList: []string{r, v2}}, {ColourList: []string{r, v2, r}}, {ColourList: []string{r, v2}},
+	steps := []EffectParams{{ColorList: []string{r, v2}}, {ColorList: []string{r, v2, r}}, {ColorList: []string{r, v2}},
 		sw("fade", true), sw("fade", false), sw("random", true), sw("random", false), {Reverse: true}, {}}
 	for _, s := range []struct {
 		k  string
@@ -681,29 +681,29 @@ func TestD5SequenceParams(t *testing.T) {
 	}
 	// aquasuite's defaults: background #0f0f0f, red and blue, switches off.
 	b, _ := hex.DecodeString(lsEffectBlocks["sequence"])
-	if int(get16(b, def.ColourList.CountOff)) != len(def.ColourList.Default) || b[fxOffDir] != 0 {
-		t.Error("default colours or switches")
+	if int(get16(b, def.ColorList.CountOff)) != len(def.ColorList.Default) || b[fxOffDir] != 0 {
+		t.Error("default colors or switches")
 	}
-	if (EffectParams{ColourList: make([]string, 6)}).ProblemFor("sequence") == "" {
-		t.Error("6 colours accepted (5 fit after the background)")
+	if (EffectParams{ColorList: make([]string, 6)}).ProblemFor("sequence") == "" {
+		t.Error("6 colors accepted (5 fit after the background)")
 	}
 }
 
 // Scanner's and Laser's settings (captures of 2026-11-30, pump ring), each write reproduced from
-// the one before: (after write 1, the data source removed, which aquapx doesn't do) colour
+// the one before: (after write 1, the data source removed, which aquapx doesn't do) color
 // changes, Speed and Smoothness (both go to 0), Width, then each switch on and off.
 func TestD5ScannerParams(t *testing.T) {
 	testScannerLike(t, "scanner", []EffectParams{
-		{Colours: map[string]string{"background": "#6b6b6b"}},
-		{Colours: map[string]string{"colour2": "#1aff8b"}},
+		{Colors: map[string]string{"background": "#6b6b6b"}},
+		{Colors: map[string]string{"color2": "#1aff8b"}},
 	}, [][]int{{0, 52, 100, 25}, {0, 52, 100, 40}, {1, 59, 100, 20}})
 }
 
 func TestD5LaserParams(t *testing.T) {
 	testScannerLike(t, "laser", []EffectParams{
-		{Colours: map[string]string{"background": "#686868"}},
-		{Colours: map[string]string{"colour2": "#f71bff"}},
-		{Colours: map[string]string{"colour1": "#fff11b"}},
+		{Colors: map[string]string{"background": "#686868"}},
+		{Colors: map[string]string{"color2": "#f71bff"}},
+		{Colors: map[string]string{"color1": "#fff11b"}},
 	}, [][]int{{0, 66, 100, 25}, {0, 63, 100, 40}, {1, 65, 100, 20}})
 }
 
@@ -718,8 +718,8 @@ func testScannerLike(t *testing.T, name string, steps []EffectParams, sliders []
 			steps = append(steps, v(k, n))
 		}
 	}
-	steps = append(steps, sw("colour_change", true), sw("colour_change", false), sw("random", true), sw("random", false),
-		EffectParams{Reverse: true}, EffectParams{}, sw("colour_mode2", true), sw("colour_mode2", false),
+	steps = append(steps, sw("color_change", true), sw("color_change", false), sw("random", true), sw("random", false),
+		EffectParams{Reverse: true}, EffectParams{}, sw("color_mode2", true), sw("color_mode2", false),
 		sw("circular", true), sw("circular", false))
 	if len(blocks) != len(steps)+2 {
 		t.Fatalf("%s: %d blocks for %d steps", name, len(blocks), len(steps))
@@ -734,14 +734,14 @@ func testScannerLike(t *testing.T, name string, steps []EffectParams, sliders []
 			t.Errorf("%s write %d (%+v):\n got %x\nwant %x", name, i+2, p, got, blocks[i+2])
 		}
 	}
-	// aquasuite's defaults: switches off; the colours match the defaults' slots.
+	// aquasuite's defaults: switches off; the colors match the defaults' slots.
 	b, _ := hex.DecodeString(lsEffectBlocks[name])
 	if b[fxOffDir] != 0 {
 		t.Errorf("%s default switches", name)
 	}
-	for _, c := range def.Colours {
+	for _, c := range def.Colors {
 		blk := append([]byte(nil), b...)
-		rgb, _ := ParseHexColour(c.Default)
+		rgb, _ := ParseHexColor(c.Default)
 		d5PutSlot(blk, c.Slot, rgb[0], rgb[1], rgb[2])
 		if string(blk) != string(b) {
 			t.Errorf("%s %s default %s", name, c.Key, c.Default)
@@ -750,8 +750,8 @@ func testScannerLike(t *testing.T, name string, steps []EffectParams, sliders []
 }
 
 // Wave's settings (capture of 2026-11-30, pump ring), each write reproduced from the one before:
-// the first colour changed, red colours added up to 5 and removed down to 1 (dropped slots keep
-// their colours), Speed, Smoothness and Width, then Reverse direction, Random colour and Circular.
+// the first color changed, red colors added up to 5 and removed down to 1 (dropped slots keep
+// their colors), Speed, Smoothness and Width, then Reverse direction, Random color and Circular.
 func TestD5WaveParams(t *testing.T) {
 	blocks := loadBlocks(t, "d5_wave_params.txt")
 	def := EffectDefs["wave"]
@@ -761,7 +761,7 @@ func TestD5WaveParams(t *testing.T) {
 		for len(l) < n {
 			l = append(l, r)
 		}
-		return EffectParams{ColourList: l}
+		return EffectParams{ColorList: l}
 	}
 	steps := []EffectParams{cl(1), cl(2), cl(3), cl(4), cl(5), cl(4), cl(3), cl(2), cl(1)}
 	v := func(k string, n int) EffectParams { return EffectParams{Values: map[string]int{k: n}} }
@@ -786,26 +786,26 @@ func TestD5WaveParams(t *testing.T) {
 			t.Errorf("write %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
 		}
 	}
-	// aquasuite's defaults: background #0f0f0f, one red colour, switches off.
+	// aquasuite's defaults: background #0f0f0f, one red color, switches off.
 	b, _ := hex.DecodeString(lsEffectBlocks["wave"])
-	if int(get16(b, def.ColourList.CountOff)) != len(def.ColourList.Default) || b[fxOffDir] != 0 {
-		t.Error("default colours or switches")
+	if int(get16(b, def.ColorList.CountOff)) != len(def.ColorList.Default) || b[fxOffDir] != 0 {
+		t.Error("default colors or switches")
 	}
-	if (EffectParams{ColourList: make([]string, 6)}).ProblemFor("wave") == "" {
-		t.Error("6 colours accepted (5 fit after the background)")
+	if (EffectParams{ColorList: make([]string, 6)}).ProblemFor("wave") == "" {
+		t.Error("6 colors accepted (5 fit after the background)")
 	}
 }
 
 // Flame's settings (capture of 2026-11-30, pump ring), each write reproduced from the one before:
-// colour 1 and colour 2, then Intensity. aquasuite picks colours in HSV, and the two it wrote
+// color 1 and color 2, then Intensity. aquasuite picks colors in HSV, and the two it wrote
 // have no exact RGB equivalent, so their slots may differ by one step per byte.
 func TestD5FlameParams(t *testing.T) {
 	blocks := loadBlocks(t, "d5_flame_params.txt")
 	def := EffectDefs["flame"]
 	v := func(n int) EffectParams { return EffectParams{Values: map[string]int{"intensity": n}} }
 	steps := []EffectParams{
-		{Colours: map[string]string{"colour1": "#be771a"}},
-		{Colours: map[string]string{"colour2": "#ff232c"}},
+		{Colors: map[string]string{"color1": "#be771a"}},
+		{Colors: map[string]string{"color2": "#ff232c"}},
 		v(1), v(74), v(100), v(50),
 	}
 	if len(blocks) != len(steps)+1 {
@@ -827,7 +827,7 @@ func TestD5FlameParams(t *testing.T) {
 		got := append([]byte(nil), blocks[i]...)
 		d5ApplyParams(got, def, p, D5NextSources[0])
 		ok := string(got) == string(blocks[i+1])
-		if !ok && len(p.Colours) > 0 {
+		if !ok && len(p.Colors) > 0 {
 			ok = near(got, blocks[i+1])
 		}
 		if !ok {
@@ -841,12 +841,12 @@ func TestD5FlameParams(t *testing.T) {
 	if pr := (EffectParams{Control1By: &[2]int{20, 70}}).ProblemFor("flame"); pr != "" {
 		t.Error(pr)
 	}
-	// aquasuite's default colours 1 and 2 are exact; its background (hue 200, saturation 200,
-	// value 25) has no RGB colour within a step, so the default is the nearest one.
+	// aquasuite's default colors 1 and 2 are exact; its background (hue 200, saturation 200,
+	// value 25) has no RGB color within a step, so the default is the nearest one.
 	b, _ := hex.DecodeString(lsEffectBlocks["flame"])
-	for _, c := range def.Colours[1:] {
+	for _, c := range def.Colors[1:] {
 		blk := append([]byte(nil), b...)
-		rgb, _ := ParseHexColour(c.Default)
+		rgb, _ := ParseHexColor(c.Default)
 		d5PutSlot(blk, c.Slot, rgb[0], rgb[1], rgb[2])
 		if string(blk) != string(b) {
 			t.Errorf("%s default %s", c.Key, c.Default)
@@ -881,7 +881,7 @@ func TestD5FlameIntensityBySource(t *testing.T) {
 // Rain's settings (capture of 2026-11-30, pump ring), each write reproduced from the one before:
 // speed and brightness by data source each on, their ranges moved and off; (write 9, the source
 // removed, which aquapx doesn't do); the four Drop sliders; the three switches; the background
-// and drop colours.
+// and drop colors.
 func TestD5RainParams(t *testing.T) {
 	blocks := loadBlocks(t, "d5_rain_params.txt")
 	def := EffectDefs["rain"]
@@ -903,7 +903,7 @@ func TestD5RainParams(t *testing.T) {
 		}
 	}
 	for _, p := range []EffectParams{{Reverse: true}, {}, sw("random", true), sw("random", false), sw("snow", true), sw("snow", false),
-		{Colours: map[string]string{"background": "#515151"}}, {Colours: map[string]string{"colour": "#b5b5b5"}}} {
+		{Colors: map[string]string{"background": "#515151"}}, {Colors: map[string]string{"color": "#b5b5b5"}}} {
 		steps[i] = p
 		i++
 	}
@@ -930,7 +930,7 @@ func TestD5RainParams(t *testing.T) {
 }
 
 // Snowfall's settings (capture of 2026-11-30, pump ring): Rain's layout with Snow on. The
-// flake colour aquasuite wrote (hue 1001, saturation 107) has no exact RGB colour, so that slot
+// flake color aquasuite wrote (hue 1001, saturation 107) has no exact RGB color, so that slot
 // may differ by one step.
 func TestD5SnowfallParams(t *testing.T) {
 	blocks := loadBlocks(t, "d5_snowfall_params.txt")
@@ -939,7 +939,7 @@ func TestD5SnowfallParams(t *testing.T) {
 	steps := map[int]EffectParams{
 		1: {Control1By: &[2]int{20, 70}}, 2: {Control1By: &[2]int{10, 70}}, 3: {Control1By: &[2]int{10, 50}}, 4: {},
 		5: {Control2By: &[2]int{20, 70}}, 6: {Control2By: &[2]int{10, 70}}, 7: {Control2By: &[2]int{10, 50}}, 8: {},
-		10: {Colours: map[string]string{"background": "#121212"}}, 11: {Colours: map[string]string{"colour": "#949eff"}},
+		10: {Colors: map[string]string{"background": "#121212"}}, 11: {Colors: map[string]string{"color": "#949eff"}},
 	}
 	i := 12
 	for _, s := range []struct {
@@ -1000,7 +1000,7 @@ func TestD5StardustParams(t *testing.T) {
 	v := func(k string, n int) EffectParams { return EffectParams{Values: map[string]int{k: n}} }
 	sw := func(k string, on bool) EffectParams { return EffectParams{Switches: map[string]bool{k: on}} }
 	steps := map[int]EffectParams{
-		2: {Colours: map[string]string{"background": "#121212"}}, 3: {Colours: map[string]string{"colour": "#ef93ff"}},
+		2: {Colors: map[string]string{"background": "#121212"}}, 3: {Colors: map[string]string{"color": "#ef93ff"}},
 	}
 	i := 4
 	for _, s := range []struct {
@@ -1045,14 +1045,14 @@ func TestD5StardustParams(t *testing.T) {
 	}
 }
 
-// Colour switch's settings (capture of 2026-11-30, pump ring), each write reproduced from the
-// one before by sending the whole colour list and limits, as the window and page do.
-func TestD5ColourSwitchParams(t *testing.T) {
+// Color switch's settings (capture of 2026-11-30, pump ring), each write reproduced from the
+// one before by sending the whole color list and limits, as the window and page do.
+func TestD5ColorSwitchParams(t *testing.T) {
 	blocks := loadBlocks(t, "d5_colorswitch_params.txt")
 	def := EffectDefs["colorswitch"]
 	n := func(v int) *int { return &v }
 	const r, y = "#ff0000", "#fffe00"
-	ls := func(cols []string, lim ...int) EffectParams { return EffectParams{ColourList: cols, Limits: lim} }
+	ls := func(cols []string, lim ...int) EffectParams { return EffectParams{ColorList: cols, Limits: lim} }
 	steps := []EffectParams{
 		{Rising: n(1)}, {Rising: n(100)}, {Rising: n(10)}, {Falling: n(1)}, {Falling: n(100)}, {Falling: n(15)},
 		ls([]string{r, r, y}, 12, 25),
@@ -1077,7 +1077,7 @@ func TestD5ColourSwitchParams(t *testing.T) {
 	sw := func(k string, on bool) EffectParams { return EffectParams{Switches: map[string]bool{k: on}} }
 	steps = append(steps, sw("blink", true), sw("blink", false), sw("fade", true), sw("fade", false),
 		EffectParams{Control1By: &[2]int{20, 70}}, EffectParams{Control1By: &[2]int{10, 70}}, EffectParams{Control1By: &[2]int{10, 50}},
-		EffectParams{ColourList: cols[:5], Limits: lim[:4], Control1By: &[2]int{10, 50}})
+		EffectParams{ColorList: cols[:5], Limits: lim[:4], Control1By: &[2]int{10, 50}})
 	if len(blocks) != len(steps)+1 {
 		t.Fatalf("%d blocks for %d steps", len(blocks), len(steps))
 	}
@@ -1103,35 +1103,35 @@ func TestD5ColourSwitchParams(t *testing.T) {
 	if get16(got, 21) != 5 || get16(got, 33) != 80 {
 		t.Errorf("limit range: %x", got)
 	}
-	if (EffectParams{ColourList: []string{r, y}, Limits: []int{90}, LimitRange: &[2]int{0, 80}}).ProblemFor("colorswitch") == "" {
+	if (EffectParams{ColorList: []string{r, y}, Limits: []int{90}, LimitRange: &[2]int{0, 80}}).ProblemFor("colorswitch") == "" {
 		t.Error("a limit outside the bar accepted")
 	}
 	for _, bad := range []EffectParams{
-		{ColourList: []string{r}},                          // at least two colours
-		{ColourList: []string{r, y}},                       // no limits
-		{ColourList: []string{r, y, r}, Limits: []int{30, 20}}, // not ascending
-		{Limits: []int{5}},                                 // limits without colours
+		{ColorList: []string{r}},                          // at least two colors
+		{ColorList: []string{r, y}},                       // no limits
+		{ColorList: []string{r, y, r}, Limits: []int{30, 20}}, // not ascending
+		{Limits: []int{5}},                                 // limits without colors
 	} {
 		if bad.ProblemFor("colorswitch") == "" {
 			t.Errorf("%+v accepted", bad)
 		}
 	}
-	if (EffectParams{ColourList: []string{r, y}, Limits: []int{5}}).ProblemFor("colorchange") == "" {
+	if (EffectParams{ColorList: []string{r, y}, Limits: []int{5}}).ProblemFor("colorchange") == "" {
 		t.Error("limits accepted for an effect without them")
 	}
 }
 
-// Colour switch's bar ends (capture of 2026-11-30, data source Pump RPM, two limits): the bar
+// Color switch's bar ends (capture of 2026-11-30, data source Pump RPM, two limits): the bar
 // started at 50 (+21) and its end was moved from 100 to 5000 (+33); aquasuite then moved the
 // first limit (25, below the bar) onto the start, as the window and page do.
-func TestD5ColourSwitchBarEnds(t *testing.T) {
+func TestD5ColorSwitchBarEnds(t *testing.T) {
 	blocks := loadBlocks(t, "d5_colorswitch_range.txt")
 	def := EffectDefs["colorswitch"]
 	if len(blocks) != 2 || get16(blocks[0], 21) != 50 || get16(blocks[0], 3) != 0x000c {
 		t.Fatalf("fixture: %d blocks", len(blocks))
 	}
 	pump, _ := D5SourceByName("pumpspeed")
-	p := EffectParams{ColourList: []string{"#ff0000", "#f52cff", "#ffbe00"}, Limits: []int{50, 62},
+	p := EffectParams{ColorList: []string{"#ff0000", "#f52cff", "#ffbe00"}, Limits: []int{50, 62},
 		LimitRange: &[2]int{50, 5000}, Source: "pumpspeed"}
 	if pr := p.ProblemFor("colorswitch"); pr != "" {
 		t.Fatal(pr)
@@ -1152,26 +1152,26 @@ func TestD5BarGraphParams(t *testing.T) {
 	const r, y, c3, c4, c5 = "#ff0000", "#fffe00", "#ff9c14", "#fe00ff", "#3528ff"
 	rng := &[2]int{10, 5000}
 	ls := func(cols []string, lim ...int) EffectParams {
-		return EffectParams{ColourList: cols, Limits: lim, LimitRange: rng}
+		return EffectParams{ColorList: cols, Limits: lim, LimitRange: rng}
 	}
 	sw := func(k string, on bool) EffectParams { return EffectParams{Switches: map[string]bool{k: on}} }
 	steps := map[int]EffectParams{
 		1: {Rising: n(100)}, 2: {Rising: n(10)}, 3: {Falling: n(1)}, 4: {Falling: n(100)}, 5: {Falling: n(13)}, 6: {Falling: n(15)},
-		7:  {ColourList: []string{r, y}, Limits: []int{50}, LimitRange: &[2]int{10, 100}},
+		7:  {ColorList: []string{r, y}, Limits: []int{50}, LimitRange: &[2]int{10, 100}},
 		8:  ls([]string{r, y}, 50),
 		9:  ls([]string{r, y, y}, 50, 2525),
 		10: ls([]string{r, y, y, y}, 50, 2525, 3762),
 		11: ls([]string{r, c3, y, y}, 50, 2525, 3762),
 		12: ls([]string{r, c3, c4, y}, 50, 2525, 3762),
 		13: ls([]string{r, c3, c4, c5}, 50, 2525, 3762),
-		14: {Colours: map[string]string{"background": "#2e2e2e"}},
+		14: {Colors: map[string]string{"background": "#2e2e2e"}},
 		15: ls([]string{r, c4, c5}, 50, 3762),
 		16: {Reverse: true}, 17: {},
 		18: sw("fade_ranges", true), 19: sw("fade_ranges", false),
 		20: sw("show_bar", false), 21: sw("show_bar", true),
 		22: sw("show_ranges", false), 23: sw("show_ranges", true),
 		24: sw("show_peak", true),
-		25: {Colours: map[string]string{"peak": "#d2d2d2"}},
+		25: {Colors: map[string]string{"peak": "#d2d2d2"}},
 		28: sw("blink1", true), 29: sw("blink1", false),
 		26: {Values: map[string]int{"peak_hold": 100}}, 27: {Values: map[string]int{"peak_hold": 0}},
 		30: {Control1By: &[2]int{20, 70}}, 31: {Control1By: &[2]int{10, 70}}, 32: {Control1By: &[2]int{10, 50}}, 33: {},
@@ -1211,13 +1211,13 @@ func TestD5BarGraphParams(t *testing.T) {
 			t.Errorf("%s default", s.Key)
 		}
 	}
-	if (EffectParams{ColourList: []string{r, y, r, y, r}, Limits: []int{1, 2, 3, 4}}).ProblemFor("bargraph") == "" {
-		t.Error("5 colours accepted (4 fit)")
+	if (EffectParams{ColorList: []string{r, y, r, y, r}, Limits: []int{1, 2, 3, 4}}).ProblemFor("bargraph") == "" {
+		t.Error("5 colors accepted (4 fit)")
 	}
 }
 
 // Bar graph's switches, one at a time (capture of 2026-11-30): Reverse direction off, the first
-// range's Blink on/off, Reverse rotation on/off, Show peak value on, its colour, Peak hold time
+// range's Blink on/off, Reverse rotation on/off, Show peak value on, its color, Peak hold time
 // 64 / 100 / 0, Show peak value off.
 func TestD5BarGraphSwitches(t *testing.T) {
 	blocks := loadBlocks(t, "d5_bargraph_switches.txt")
@@ -1225,7 +1225,7 @@ func TestD5BarGraphSwitches(t *testing.T) {
 	sw := func(k string, on bool) EffectParams { return EffectParams{Switches: map[string]bool{k: on}} }
 	hold := func(v int) EffectParams { return EffectParams{Values: map[string]int{"peak_hold": v}} }
 	steps := []EffectParams{{}, sw("blink1", true), sw("blink1", false), sw("reverse_rotation", true), sw("reverse_rotation", false),
-		sw("show_peak", true), {Colours: map[string]string{"peak": "#dfdfdf"}}, hold(64), hold(100), hold(0), sw("show_peak", false)}
+		sw("show_peak", true), {Colors: map[string]string{"peak": "#dfdfdf"}}, hold(64), hold(100), hold(0), sw("show_peak", false)}
 	if len(blocks) != len(steps)+1 || blocks[0][fxOffDir]&def.ReverseBit == 0 {
 		t.Fatalf("fixture: %d blocks", len(blocks))
 	}
@@ -1250,7 +1250,7 @@ func TestD5BarGraphBlink(t *testing.T) {
 	const r, y = "#ff0000", "#fffe00"
 	sw := func(k string) EffectParams { return EffectParams{Switches: map[string]bool{k: true}} }
 	steps := []EffectParams{
-		{ColourList: []string{r, y, y, y}, Limits: []int{50, 62, 75}, LimitRange: &[2]int{0, 100}},
+		{ColorList: []string{r, y, y, y}, Limits: []int{50, 62, 75}, LimitRange: &[2]int{0, 100}},
 		sw("blink1"), sw("blink2"), sw("blink3"), sw("blink4"),
 	}
 	if len(blocks) != len(steps)+1 {
@@ -1276,7 +1276,7 @@ func TestD5BarGraphBlink(t *testing.T) {
 }
 
 // Sound bars' settings (capture of 2026-11-30, pump ring), each write reproduced from the one
-// before. Two of the range colours aquasuite picked have no exact RGB colour (one saturation
+// before. Two of the range colors aquasuite picked have no exact RGB color (one saturation
 // step off).
 func TestD5SoundBarsParams(t *testing.T) {
 	blocks := loadBlocks(t, "d5_soundbars_params.txt")
@@ -1285,7 +1285,7 @@ func TestD5SoundBarsParams(t *testing.T) {
 	const r, y = "#ff0000", "#fffe00"
 	rng := &[2]int{0, 100}
 	ls := func(cols []string, lim ...int) EffectParams {
-		return EffectParams{ColourList: cols, Limits: lim, LimitRange: rng}
+		return EffectParams{ColorList: cols, Limits: lim, LimitRange: rng}
 	}
 	sw := func(k string, on bool) EffectParams { return EffectParams{Switches: map[string]bool{k: on}} }
 	hold := func(v int) EffectParams { return EffectParams{Values: map[string]int{"peak_hold": v}} }
@@ -1301,7 +1301,7 @@ func TestD5SoundBarsParams(t *testing.T) {
 		{Reverse: true}, {},
 		sw("fade_ranges", true), sw("show_bar", false), sw("fade_ranges", false), sw("show_bar", true),
 		sw("show_ranges", false), sw("show_ranges", true), sw("show_peak", true),
-		{Colours: map[string]string{"peak": "#bdbdbd"}},
+		{Colors: map[string]string{"peak": "#bdbdbd"}},
 		hold(0), hold(100), hold(67), hold(36), hold(4), hold(6),
 	}
 	if len(blocks) != len(steps)+1 {
@@ -1321,7 +1321,7 @@ func TestD5SoundBarsParams(t *testing.T) {
 		}
 		got := append([]byte(nil), blocks[i]...)
 		d5ApplyParams(got, def, p, D5NextSources[0])
-		if string(got) != string(blocks[i+1]) && !(len(p.ColourList) > 0 && near(got, blocks[i+1])) {
+		if string(got) != string(blocks[i+1]) && !(len(p.ColorList) > 0 && near(got, blocks[i+1])) {
 			t.Errorf("write %d (%+v):\n got %x\nwant %x", i+1, p, got, blocks[i+1])
 		}
 	}
@@ -1329,17 +1329,17 @@ func TestD5SoundBarsParams(t *testing.T) {
 
 // Blinking's settings (capture of 2026-11-30, pump ring), each write reproduced from the one
 // before: the two data-source switches on and off, then (after the source was removed, write
-// 5, which aquapx doesn't do) the background colour, the colour list grown to 4 and shrunk to 2
-// (the list starts at slot 1; dropped slots keep their colours), speed, and the four switches.
+// 5, which aquapx doesn't do) the background color, the color list grown to 4 and shrunk to 2
+// (the list starts at slot 1; dropped slots keep their colors), speed, and the four switches.
 func TestD5BlinkingParams(t *testing.T) {
 	blocks := loadBlocks(t, "d5_blinking_params.txt")
 	def := EffectDefs["blinking"]
 	r := &[2]int{20, 70}
-	cl := func(c ...string) EffectParams { return EffectParams{ColourList: c} }
+	cl := func(c ...string) EffectParams { return EffectParams{ColorList: c} }
 	const c1, c2, c4, red = "#ff2ccf", "#8fff2c", "#2559ff", "#ff0000"
 	steps := map[int]EffectParams{
 		1: {Control1By: r}, 2: {}, 3: {Control2By: r}, 4: {},
-		6: {Colours: map[string]string{"background": "#5d5d5d"}},
+		6: {Colors: map[string]string{"background": "#5d5d5d"}},
 		7: cl(c1), 8: cl(c1, red), 9: cl(c1, c2), 10: cl(c1, c2, red), 11: cl(c1, c2, red, red),
 		12: cl(c1, c2, red, c4), 13: cl(c1, c2, red), 14: cl(c1, c2),
 	}
@@ -1372,17 +1372,17 @@ func TestD5BlinkingParams(t *testing.T) {
 			t.Errorf("write %d (%+v):\n got %x\nwant %x", i, p, got, blocks[i])
 		}
 	}
-	// aquasuite's defaults: one colour (red, slot 1), background at slot 0, Fade in and out on.
+	// aquasuite's defaults: one color (red, slot 1), background at slot 0, Fade in and out on.
 	b, _ := hex.DecodeString(lsEffectBlocks["blinking"])
-	if int(get16(b, def.ColourList.CountOff)) != len(def.ColourList.Default) {
-		t.Error("default colour count")
+	if int(get16(b, def.ColorList.CountOff)) != len(def.ColorList.Default) {
+		t.Error("default color count")
 	}
 	for _, s := range def.Switches {
 		if (b[fxOffDir]&s.Bit != 0) != s.Default {
 			t.Errorf("%s default", s.Key)
 		}
 	}
-	if (EffectParams{ColourList: make([]string, 6)}).ProblemFor("blinking") == "" {
-		t.Error("6 colours accepted (5 fit after the background)")
+	if (EffectParams{ColorList: make([]string, 6)}).ProblemFor("blinking") == "" {
+		t.Error("6 colors accepted (5 fit after the background)")
 	}
 }

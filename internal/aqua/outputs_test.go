@@ -29,7 +29,7 @@ func TestModeDescriptions(t *testing.T) {
 	}
 }
 
-// Effect settings (Rotating / Swiping rainbow, Single colour) are offered on the D5 Next outputs only.
+// Effect settings (Rotating / Swiping rainbow, Single color) are offered on the D5 Next outputs only.
 func TestModeParams(t *testing.T) {
 	for _, o := range Outputs() {
 		for _, m := range o.Modes {

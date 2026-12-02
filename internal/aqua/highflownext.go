@@ -10,9 +10,9 @@ import (
 
 // High Flow Next: same config-report protocol as the D5 Next (report 0x03, CRC-16/USB over
 // [1:len-2] big-endian in the last two bytes), but a different, larger layout: 682 bytes made
-// of eight ~70-byte LED-group blocks. Each block carries a palette of colour slots at a 4-byte
+// of eight ~70-byte LED-group blocks. Each block carries a palette of color slots at a 4-byte
 // stride, each slot being [hue uint16 BE][0xffff marker]. Setting every slot to one hue turns
-// the whole indicator that colour while leaving its onboard effect (the rotating flow
+// the whole indicator that color while leaving its onboard effect (the rotating flow
 // indicator, whose speed tracks flow rate) running.
 //
 // Reverse-engineered live on hardware 2026-08-11 (no captures exist for this device — the
@@ -39,7 +39,7 @@ const (
 // HighFlowNext is an open connection to the flow meter's HID interface.
 type HighFlowNext struct {
 	dev *ghid.Device
-	// mu serialises read-modify-write cycles — see D5Next.mu (concurrent feature reports on
+	// mu serializes read-modify-write cycles — see D5Next.mu (concurrent feature reports on
 	// one hidapi handle EPIPE and wedge the device).
 	mu sync.Mutex
 }
@@ -104,7 +104,7 @@ func (f *HighFlowNext) readConfig() ([]byte, error) {
 func (f *HighFlowNext) writeConfig(cfg []byte) error { return f.writeConfigSave(cfg, true) }
 
 // writeConfigSave is writeConfig with the save report optional: without it the change applies
-// live but isn't persisted (for the status loop's frequent recolours).
+// live but isn't persisted (for the status loop's frequent recolors).
 func (f *HighFlowNext) writeConfigSave(cfg []byte, save bool) error {
 	if len(cfg) != hfnLen {
 		return fmt.Errorf("bad config length %d", len(cfg))
@@ -124,10 +124,10 @@ func (f *HighFlowNext) writeConfigSave(cfg []byte, save bool) error {
 	return nil
 }
 
-// colorEntries returns the offset of every colour record in every block. A record is FOUR
+// colorEntries returns the offset of every color record in every block. A record is FOUR
 // bytes — [hue uint16 BE][saturation][value] — laid out at a stride of 4 from hfnColorLo, so a
 // block holds six of them. Together they cover both rendered layers (the base/background
-// colour and the effect/spinner palette), which is why all of them must be written: setting
+// color and the effect/spinner palette), which is why all of them must be written: setting
 // only some gives e.g. a white spinner on a red background.
 //
 // NOTE: an earlier version walked this window at stride 2 treating any small value as a hue,
@@ -145,10 +145,10 @@ func colorEntries() []int {
 	return out
 }
 
-// SetColor writes one colour into every colour record — hue, saturation AND value — so both
+// SetColor writes one color into every color record — hue, saturation AND value — so both
 // rendered layers match, and saves it. Saturation is what makes white possible (white is
 // hue-less: sat 0); writing hue alone renders hue 0 as RED, not white. The device keeps running
-// its own flow-indicator effect (speed tracks flow) in the chosen colour.
+// its own flow-indicator effect (speed tracks flow) in the chosen color.
 func (f *HighFlowNext) SetColor(r, g, b byte) error { return f.setColor(r, g, b, true) }
 
 // SetColorLive is SetColor without the save report (applies live, not persisted).
@@ -167,21 +167,21 @@ func (f *HighFlowNext) setColor(r, g, b byte, save bool) error {
 	return f.writeConfigSave(cfg, save)
 }
 
-// hfnApplyColor writes an RGB colour into every colour record of cfg.
+// hfnApplyColor writes an RGB color into every color record of cfg.
 //
 // The spinner is rendered by brightness CONTRAST between records (dim background entries vs
 // bright highlight entries), so the records keep their brightness ratios: the brightest record
-// gets the colour's value and the others are scaled with it. Scaling from the brightest record
+// gets the color's value and the others are scaled with it. Scaling from the brightest record
 // rather than from each record's current value keeps repeated writes from compounding (a 50%
-// colour followed by white is full brightness again). After black (every record 0) there are
-// no ratios left, so the next colour sets every record to the same value.
+// color followed by white is full brightness again). After black (every record 0) there are
+// no ratios left, so the next color sets every record to the same value.
 func hfnApplyColor(cfg []byte, r, g, b byte) error {
 	h, s, v := rgbToHSV(r, g, b)
 	hue := uint16(math.Round(h/360*hueFull)) % hueFull
 	sat := byte(math.Round(s * 255))
 	entries := colorEntries()
 	if len(entries) == 0 {
-		return fmt.Errorf("no colour records found (unexpected layout)")
+		return fmt.Errorf("no color records found (unexpected layout)")
 	}
 	var peak byte
 	for _, i := range entries {
@@ -202,7 +202,7 @@ func hfnApplyColor(cfg []byte, r, g, b byte) error {
 	return nil
 }
 
-// Records returns the current colour records as (hue, sat, val) triples, for dump/status.
+// Records returns the current color records as (hue, sat, val) triples, for dump/status.
 func (f *HighFlowNext) Records() ([][3]int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

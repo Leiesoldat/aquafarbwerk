@@ -1,6 +1,7 @@
 package aqua
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -33,7 +34,7 @@ type Settings struct {
 	// FarbwerkOptions: per Farbwerk output ("1".."4"), its strip type and fading effect. Like
 	// the ranges, the plugin fills in the device's current values and writes changes.
 	FarbwerkOptions map[string]FarbwerkOutputOptions `json:"farbwerk_options,omitempty"`
-	// Lighting holds the outputs whose mode and colours are set on aquapx's settings page
+	// Lighting holds the outputs whose mode and colors are set on aquapx's settings page
 	// (see OutputLighting and Outputs). The plugin applies them and ignores CoolerControl's
 	// lighting setting for those outputs; outputs not listed follow CoolerControl as usual.
 	Lighting map[string]OutputLighting `json:"lighting,omitempty"`
@@ -42,7 +43,7 @@ type Settings struct {
 	// "D5 Next Brightness" channel.
 	D5Brightness *int `json:"d5_brightness,omitempty"`
 	// D5StripsOff is aquasuite's Strips switch, off: the D5 Next's LEDs off (the pump ring dark,
-	// the RGBpx header on its fallback colour), the effects and colours kept. Set in the
+	// the RGBpx header on its fallback color), the effects and colors kept. Set in the
 	// settings window, under the RGBpx LED tab with the brightness.
 	D5StripsOff bool `json:"d5_strips_off,omitempty"`
 	// OpenWindow is set (to the time, in ms since 1970) by the plugin page's "Open settings
@@ -91,8 +92,8 @@ type USBResetResult struct {
 	Error  string `json:"error,omitempty"`
 }
 
-// FarbwerkOutputOptions are a Farbwerk output's options besides mode, colours and range.
-// Refresh, Filter and Optimised are nil when unknown: a file written before they existed, or
+// FarbwerkOutputOptions are a Farbwerk output's options besides mode, colors and range.
+// Refresh, Filter and Optimized are nil when unknown: a file written before they existed, or
 // a device value aquapx can't map. A nil field is left as the device has it.
 type FarbwerkOutputOptions struct {
 	Strip  string `json:"strip"`  // a FarbwerkStripTypes name: "grb" or "brg"
@@ -101,8 +102,8 @@ type FarbwerkOutputOptions struct {
 	Refresh *int `json:"refresh,omitempty"`
 	// Filter is aquasuite's "Controller source low-pass filter", 0-255 as aquasuite shows it.
 	Filter *int `json:"filter,omitempty"`
-	// Optimised is aquasuite's "Optimized colors for Aqua Computer LED strip".
-	Optimised *bool `json:"optimised,omitempty"`
+	// Optimized is aquasuite's "Optimized colors for Aqua Computer LED strip".
+	Optimized *bool `json:"optimized,omitempty"`
 	// FadeSpeed is the fading effect's "Effect speed", 1-20 as aquasuite shows it.
 	FadeSpeed *int `json:"fade_speed,omitempty"`
 	// FadeCurve is the fading effect's brightness curve: the six points between its fixed 0 %
@@ -113,7 +114,7 @@ type FarbwerkOutputOptions struct {
 // Equal reports whether o and p hold the same options.
 func (o FarbwerkOutputOptions) Equal(p FarbwerkOutputOptions) bool {
 	return o.Strip == p.Strip && o.Fading == p.Fading &&
-		eqPtr(o.Refresh, p.Refresh) && eqPtr(o.Filter, p.Filter) && eqPtr(o.Optimised, p.Optimised) &&
+		eqPtr(o.Refresh, p.Refresh) && eqPtr(o.Filter, p.Filter) && eqPtr(o.Optimized, p.Optimized) &&
 		eqPtr(o.FadeSpeed, p.FadeSpeed) && eqPtr(o.FadeCurve, p.FadeCurve)
 }
 
@@ -128,9 +129,9 @@ func (o FarbwerkOutputOptions) FillFrom(p FarbwerkOutputOptions) (FarbwerkOutput
 		v := *p.Filter
 		o.Filter, filled = &v, true
 	}
-	if o.Optimised == nil && p.Optimised != nil {
-		v := *p.Optimised
-		o.Optimised, filled = &v, true
+	if o.Optimized == nil && p.Optimized != nil {
+		v := *p.Optimized
+		o.Optimized, filled = &v, true
 	}
 	if o.FadeSpeed == nil && p.FadeSpeed != nil {
 		v := *p.FadeSpeed
@@ -199,7 +200,7 @@ func loadSettings(path string) (Settings, error) {
 	b, err := os.ReadFile(path)
 	switch {
 	case err == nil:
-		if err := json.Unmarshal(b, &s); err != nil {
+		if err := json.Unmarshal(americanKeys(b), &s); err != nil {
 			return Settings{}, fmt.Errorf("%s: %w", path, err)
 		}
 	case !os.IsNotExist(err):
@@ -273,4 +274,13 @@ func RecordFarbwerkRange(path string, n int, from, to float64) error {
 		s.Farbwerk = setRange(s.Farbwerk, strconv.Itoa(n), from, to)
 		return nil
 	})
+}
+
+// americanKeys renames the British-spelled keys of settings saved before 2026-12-02 to the
+// American ones used since: "colours", "colour_list", effect setting and switch names such as
+// "colour_change_speed" (every key starting "colour"), and "optimised". Values are numbers,
+// hex colors and mode names, which never start with them. The settings page does the same.
+func americanKeys(b []byte) []byte {
+	b = bytes.ReplaceAll(b, []byte(`"colour`), []byte(`"color`))
+	return bytes.ReplaceAll(b, []byte(`"optimised"`), []byte(`"optimized"`))
 }

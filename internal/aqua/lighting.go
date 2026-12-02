@@ -1,7 +1,7 @@
 package aqua
 
-// LightingMode describes a lighting mode for CoolerControl's UI: how many base colours it
-// takes (0 for self-coloured effects like rainbow, 1 for a fixed/base colour).
+// LightingMode describes a lighting mode for CoolerControl's UI: how many base colors it
+// takes (0 for self-colored effects like rainbow, 1 for a fixed/base color).
 type LightingMode struct {
 	Name      string `json:"name"`
 	Label     string `json:"label"`
@@ -9,9 +9,9 @@ type LightingMode struct {
 	MaxColors uint32 `json:"max"`
 }
 
-// LightingModes is the D5 Next's CoolerControl mode catalogue, in aquasuite's order. Effects
-// that take a base colour show a colour picker; self-coloured ones (rainbows, flame, the
-// sensor-driven Colour Switch / Bar Graph) use aquasuite's captured palette. The sound effects
+// LightingModes is the D5 Next's CoolerControl mode catalog, in aquasuite's order. Effects
+// that take a base color show a color picker; self-colored ones (rainbows, flame, the
+// sensor-driven Color Switch / Bar Graph) use aquasuite's captured palette. The sound effects
 // and AMBIENTpx need audio/screen data streamed from the PC, so they're CLI-only (see
 // d5HostDriven).
 func LightingModes() []LightingMode {
@@ -20,12 +20,12 @@ func LightingModes() []LightingMode {
 		{"off", "Off", 0, 0},
 		{"rainbow", "Rotating Rainbow", 0, 0},
 		{"swipingrainbow", "Swiping Rainbow", 0, 0},
-		{"static", "Single Colour", 1, 1},
+		{"static", "Single Color", 1, 1},
 		{"breathing", "Breathing", 1, 1},
-		{"colorshift", "Colour Shift", 1, 1},
-		{"colorchange", "Colour Change", 1, 1},
+		{"colorshift", "Color Shift", 1, 1},
+		{"colorchange", "Color Change", 1, 1},
 		{"blinking", "Blinking", 1, 1},
-		{"colorsequence", "Colour Sequence", 1, 1},
+		{"colorsequence", "Color Sequence", 1, 1},
 		{"sequence", "Sequence", 1, 1},
 		{"scanner", "Scanner", 1, 1},
 		{"laser", "Laser", 1, 1},
@@ -34,7 +34,7 @@ func LightingModes() []LightingMode {
 		{"rain", "Rain", 1, 1},
 		{"snowfall", "Snowfall", 1, 1},
 		{"stardust", "Stardust", 1, 1},
-		{"colorswitch", "Colour Switch", 0, 0},
+		{"colorswitch", "Color Switch", 0, 0},
 		{"bargraph", "Bar Graph", 0, 0},
 	}
 }
@@ -56,7 +56,7 @@ func D5RetiredMode(mode string) bool {
 	return DataSourceOfMode(mode, D5NextSources) != ""
 }
 
-// ApplyLighting applies a CoolerControl lighting selection (mode + base colour) to the pump.
+// ApplyLighting applies a CoolerControl lighting selection (mode + base color) to the pump.
 func (d *D5Next) ApplyLighting(mode string, r, g, b byte) error {
 	switch mode {
 	case "off":
@@ -68,7 +68,7 @@ func (d *D5Next) ApplyLighting(mode string, r, g, b byte) error {
 	}
 }
 
-// StripLightingModes is the CoolerControl mode catalogue for the D5 Next's RGB output strip:
+// StripLightingModes is the CoolerControl mode catalog for the D5 Next's RGB output strip:
 // the pump's list without System Status, which only drives the devices' main LEDs.
 func StripLightingModes() []LightingMode {
 	var ms []LightingMode

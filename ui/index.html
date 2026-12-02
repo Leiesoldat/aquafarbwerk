@@ -34,7 +34,7 @@
   details.card:not([open]) { padding-top: .75rem; padding-bottom: .75rem; }
   details.sub summary { color: rgb(var(--muted)); }
   .bar.top { margin: .25rem 0 .5rem; }
-  /* Pill toggle for on/off options (Fading, Optimised colours). */
+  /* Pill toggle for on/off options (Fading, Optimized colors). */
   input.pill { appearance: none; width: 2.4rem; height: 1.3rem; border-radius: 1rem; position: relative;
                background: rgb(var(--border)); cursor: pointer; transition: background .15s; vertical-align: middle; }
   input.pill::after { content: ""; position: absolute; top: .15rem; left: .15rem; width: 1rem; height: 1rem;
@@ -112,7 +112,7 @@
   .mcard.na { cursor: not-allowed; opacity: .5; }
   .mcard b { font-weight: 600; }
   .mcard .desc { color: rgb(var(--muted)); font-size: .85rem; grid-column: 1 / -1; }
-  /* Effect settings (speed, colour range, ...) under a lighting row. */
+  /* Effect settings (speed, color range, ...) under a lighting row. */
   .fxrow { grid-column: 1 / -1; display: grid; grid-template-columns: max-content 1fr; gap: .35rem .75rem;
            align-items: center; padding: .25rem 0 .25rem 11.5rem; font-size: .9rem; }
   .fxrow .line { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
@@ -123,7 +123,7 @@
 </head>
 <body>
 <h1>aquapx settings</h1>
-<p class="lead">Lighting colours, ranges and options CoolerControl's lighting settings can't
+<p class="lead">Lighting colors, ranges and options CoolerControl's lighting settings can't
 send. The settings window has them all in one place; "All Settings" below lists the same
 settings here.</p>
 
@@ -157,16 +157,16 @@ settings here.</p>
 
   <details class="card" id="lighting-card">
     <summary><h3>Lighting</h3></summary>
-    <p class="note">Set an output's mode and colours here instead of in CoolerControl's lighting
+    <p class="note">Set an output's mode and colors here instead of in CoolerControl's lighting
     panel. While "Set here" is on, the plugin ignores CoolerControl's lighting setting for that
     output (CoolerControl's panel keeps showing its own setting). Switch it off to hand the output
-    back; it keeps these colours until you change it in CoolerControl.</p>
+    back; it keeps these colors until you change it in CoolerControl.</p>
     <div id="lighting"></div>
   </details>
 
   <details class="card">
     <summary><h3>Blend modes</h3></summary>
-    <p class="note">The range a Blend mode spreads its colours across: the first colour at "From", the
+    <p class="note">The range a Blend mode spreads its colors across: the first color at "From", the
     last at "To". It's in the unit of the Blend's sensor. Leave both empty to use that sensor's
     default.</p>
     <table>
@@ -187,8 +187,8 @@ settings here.</p>
 
   <details class="card">
     <summary><h3>Sensor modes (on the device)</h3></summary>
-    <p class="note">The range of the devices' own sensor modes (Brightness, Saturation, Colour
-    Gradient, Colour Switch, Bar Graph), stored on the device. Whole numbers.</p>
+    <p class="note">The range of the devices' own sensor modes (Brightness, Saturation, Color
+    Gradient, Color Switch, Bar Graph), stored on the device. Whole numbers.</p>
     <table>
       <thead><tr><th>Output</th><th>From</th><th>To</th><th>Unit</th></tr></thead>
       <tbody id="sensor"></tbody>
@@ -198,16 +198,16 @@ settings here.</p>
   <details class="card">
     <summary><h3>Farbwerk outputs</h3></summary>
     <p class="note">Each output's temperature range (for the CPU, GPU and sensor temperature modes:
-    the first colour at "From", the second at "To"), strip type and fading effect.</p>
+    the first color at "From", the second at "To"), strip type and fading effect.</p>
     <table>
       <thead><tr><th>Output</th><th>From</th><th>To</th><th>Unit</th><th>Strip type</th><th>Fading</th></tr></thead>
       <tbody id="farbwerk"></tbody>
     </table>
     <p class="note" style="margin-top: .75rem">aquasuite's refresh speed, controller source low-pass
-    filter, optimised colours (for Aqua Computer LED strips) and fading effect speed. "Unknown" is
+    filter, optimized colors (for Aqua Computer LED strips) and fading effect speed. "Unknown" is
     a value aquasuite set that aquapx can't show; it's kept unless you change it.</p>
     <table>
-      <thead><tr><th>Output</th><th>Refresh speed</th><th>Low-pass filter</th><th>Optimised colours</th><th>Fading speed</th></tr></thead>
+      <thead><tr><th>Output</th><th>Refresh speed</th><th>Low-pass filter</th><th>Optimized colors</th><th>Fading speed</th></tr></thead>
       <tbody id="farbwerk-more"></tbody>
     </table>
     <p class="note" style="margin-top: .75rem">Fading effect curve: the brightness (%) of the six
@@ -253,7 +253,7 @@ let config = {};
 
 // The outputs and their modes; install.sh fills this in from the plugin's code.
 const OUTPUTS = /*AQUAPX_OUTPUTS*/null;
-const DEFAULT_COLOURS = ['#ffffff', '#0000ff', '#ff0000', '#00ff00'];
+const DEFAULT_COLORS = ['#ffffff', '#0000ff', '#ff0000', '#00ff00'];
 
 // --- CoolerControl plugin API (cc-plugin-lib.js), with the message fallback older
 // CoolerControl versions use.
@@ -276,21 +276,30 @@ function ask(request, responseType, timeoutMs) {
   });
 }
 
-function normalise(raw) {
+function normalize(raw) {
   if (typeof raw === 'string') {
     try { raw = JSON.parse(raw); } catch (e) { return {}; }
   }
   if (!raw || typeof raw !== 'object') return {};
-  if (raw.config && typeof raw.config === 'object') return raw.config;
-  if (raw.body && typeof raw.body === 'object') return raw.body;
-  return raw;
+  if (raw.config && typeof raw.config === 'object') raw = raw.config;
+  else if (raw.body && typeof raw.body === 'object') raw = raw.body;
+  return americanKeys(raw);
+}
+
+// americanKeys renames the British-spelled keys of settings saved before 2026-12-02
+// ("colours", "colour_list", effect settings like "colour_change_speed", "optimised") to the
+// American ones used since; the plugin does the same (aqua.americanKeys).
+function americanKeys(cfg) {
+  const s = JSON.stringify(cfg);
+  const t = s.replace(/"colour/g, '"color').replace(/"optimised"/g, '"optimized"');
+  return t === s ? cfg : JSON.parse(t);
 }
 
 async function loadConfig() {
   // force: the plugin itself adds the devices' current ranges to config.json, so the
   // library's cached copy can be out of date.
-  if (typeof getPluginConfig === 'function') return normalise(await getPluginConfig(true));
-  if (inCC) return normalise(await ask({ type: 'loadConfig' }, 'config', 3000));
+  if (typeof getPluginConfig === 'function') return normalize(await getPluginConfig(true));
+  if (inCC) return normalize(await ask({ type: 'loadConfig' }, 'config', 3000));
   throw new Error('open this page from CoolerControl');
 }
 
@@ -324,7 +333,7 @@ function input(section, key, end, value) {
   return el;
 }
 
-// renderLighting builds one row per output: "Set here", the mode, and its colours.
+// renderLighting builds one row per output: "Set here", the mode, and its colors.
 function renderLighting() {
   const card = document.getElementById('lighting-card');
   const box = document.getElementById('lighting');
@@ -361,7 +370,7 @@ function renderLighting() {
 
     const swatches = document.createElement('div');
     swatches.className = 'swatches';
-    let colours = cur && Array.isArray(cur.colors) ? cur.colors.slice() : [];
+    let colors = cur && Array.isArray(cur.colors) ? cur.colors.slice() : [];
 
     const draw = () => {
       const m = out.modes.find(x => x.name === mode.value);
@@ -369,22 +378,22 @@ function renderLighting() {
       if (!m || m.max === 0) {
         const h = document.createElement('span');
         h.className = 'hint';
-        h.textContent = 'no colours';
+        h.textContent = 'no colors';
         swatches.appendChild(h);
-        colours = [];
+        colors = [];
         return;
       }
-      let n = Math.min(Math.max(colours.length, m.min), m.max);
-      if (n === 0) n = m.max === 1 ? 1 : m.min; // a colour picker for optional single-colour modes
-      while (colours.length < n) colours.push(DEFAULT_COLOURS[colours.length % DEFAULT_COLOURS.length]);
-      colours = colours.slice(0, n);
-      colours.forEach((c, i) => {
+      let n = Math.min(Math.max(colors.length, m.min), m.max);
+      if (n === 0) n = m.max === 1 ? 1 : m.min; // a color picker for optional single-color modes
+      while (colors.length < n) colors.push(DEFAULT_COLORS[colors.length % DEFAULT_COLORS.length]);
+      colors = colors.slice(0, n);
+      colors.forEach((c, i) => {
         const pick = document.createElement('input');
         pick.type = 'color';
         pick.value = c;
         pick.disabled = !check.checked;
-        pick.title = m.max > 1 ? `Colour ${i + 1}${i === 0 ? ' (low end)' : i === n - 1 ? ' (high end)' : ''}` : 'Colour';
-        pick.addEventListener('input', () => { colours[i] = pick.value; status('Unsaved changes'); });
+        pick.title = m.max > 1 ? `Color ${i + 1}${i === 0 ? ' (low end)' : i === n - 1 ? ' (high end)' : ''}` : 'Color';
+        pick.addEventListener('input', () => { colors[i] = pick.value; status('Unsaved changes'); });
         swatches.appendChild(pick);
       });
       if (m.max > m.min) {
@@ -393,14 +402,14 @@ function renderLighting() {
         for (let k = Math.max(m.min, 1); k <= m.max; k++) {
           const o = document.createElement('option');
           o.value = String(k);
-          o.textContent = `${k} colour${k > 1 ? 's' : ''}`;
+          o.textContent = `${k} color${k > 1 ? 's' : ''}`;
           count.appendChild(o);
         }
         count.value = String(n);
         count.addEventListener('change', () => {
           const k = Number(count.value);
-          while (colours.length < k) colours.push(DEFAULT_COLOURS[colours.length % DEFAULT_COLOURS.length]);
-          colours = colours.slice(0, k);
+          while (colors.length < k) colors.push(DEFAULT_COLORS[colors.length % DEFAULT_COLORS.length]);
+          colors = colors.slice(0, k);
           draw();
           status('Unsaved changes');
         });
@@ -422,7 +431,7 @@ function renderLighting() {
     check.addEventListener('change', fitFx);
     row.collect = () => {
       if (!check.checked) return null;
-      const l = { mode: mode.value, colors: colours.slice() };
+      const l = { mode: mode.value, colors: colors.slice() };
       const m = out.modes.find(x => x.name === mode.value);
       if (m && (m.params || m.attenuation) && fx.touched()) l.effect = fx.value(!!m.params);
       return l;
@@ -453,8 +462,8 @@ function renderLighting() {
       const strip = ledCanvas(30, 6);
       animate(strip, () => {
         const m = out.modes.find(x => x.name === mode.value);
-        if (m && m.max > 1 && colours.length > 1) return { name: '', leds: spread(colours, 30) };
-        return { name: mode.value, colour: colours.length ? colours[0] : demoColour(mode.value) };
+        if (m && m.max > 1 && colors.length > 1) return { name: '', leds: spread(colors, 30) };
+        return { name: mode.value, color: colors.length ? colors[0] : demoColor(mode.value) };
       });
       modeCell.append(line, strip);
     }
@@ -466,16 +475,16 @@ function renderLighting() {
 
 // effectSettings builds an effect's settings like aquasuite's from saved settings e: the data
 // source and its controls (speed / brightness by data source, Attenuation) for effects that
-// have one, then the effect's colours and sliders (rebuilt for each effect from its "effect"
+// have one, then the effect's colors and sliders (rebuilt for each effect from its "effect"
 // definition) and direction. value() is the "effect" to save; touched() is whether there's
 // anything to save (loaded or edited), so aquasuite's own settings are kept until changed here.
 function effectSettings(e, onEdit, sources) {
   e = e || {};
   sources = sources && sources.length ? sources : [{ name: 'water', label: 'Water Temp', unit: '°C', from: 20, to: 70 }];
   let touched = Object.keys(e).length > 0;
-  const vals = Object.assign({}, e.values), cols = Object.assign({}, e.colours), sws = Object.assign({}, e.switches);
-  let list = Array.isArray(e.colour_list) && e.colour_list.length ? e.colour_list.slice() : null; // null: default
-  // Colour switch's limits between the list's colours (null: default).
+  const vals = Object.assign({}, e.values), cols = Object.assign({}, e.colors), sws = Object.assign({}, e.switches);
+  let list = Array.isArray(e.color_list) && e.color_list.length ? e.color_list.slice() : null; // null: default
+  // Color switch's limits between the list's colors (null: default).
   let lims = Array.isArray(e.limits) && e.limits.length ? e.limits.slice() : null;
   // and the bar they lie on, [low, high] (aquasuite's editable ends; null: default).
   let lrange = Array.isArray(e.limit_range) && e.limit_range.length === 2 ? e.limit_range.slice() : null;
@@ -566,7 +575,7 @@ function effectSettings(e, onEdit, sources) {
     builtFor = null; // the limits show the new source's unit
     edited();
   });
-  // The effect's own colours and sliders, rebuilt for each effect.
+  // The effect's own colors and sliders, rebuilt for each effect.
   const dyn = document.createElement('div');
   dyn.className = 'fxrow';
   dyn.style.gridColumn = '1 / -1';
@@ -593,8 +602,8 @@ function effectSettings(e, onEdit, sources) {
     dyn.textContent = '';
     rows = {};
     if (!d) return;
-    if (d.colour_list) {
-      const cl = d.colour_list;
+    if (d.color_list) {
+      const cl = d.color_list;
       const cur = () => (list || cl.default).slice(0, cl.max);
       const add = Object.assign(document.createElement('button'), { className: 'small', textContent: '+' });
       const drop = Object.assign(document.createElement('button'), { className: 'small', textContent: '−' });
@@ -603,7 +612,7 @@ function effectSettings(e, onEdit, sources) {
       add.onclick = () => { list = cur(); list.push(list[list.length - 1]); lims = limitsFor(d, list.length - 1); builtFor = null; edited(); };
       drop.onclick = () => { list = cur(); list.pop(); lims = limitsFor(d, list.length - 1); builtFor = null; edited(); };
       inputs.push(add, drop);
-      const colourPick = (c, i) => {
+      const colorPick = (c, i) => {
         const pick = document.createElement('input');
         pick.type = 'color';
         pick.value = c;
@@ -612,17 +621,17 @@ function effectSettings(e, onEdit, sources) {
         return pick;
       };
       if (!d.limits) {
-        // The colour list: a colour per entry, + to add one, − to drop the last.
-        add.title = 'Add a colour';
-        drop.title = 'Remove the last colour';
+        // The color list: a color per entry, + to add one, − to drop the last.
+        add.title = 'Add a color';
+        drop.title = 'Remove the last color';
         const line = document.createElement('div');
         line.className = 'line';
-        cur().forEach((c, i) => line.appendChild(colourPick(c, i)));
+        cur().forEach((c, i) => line.appendChild(colorPick(c, i)));
         line.append(add, drop);
         dyn.append(text(cl.label), line);
       } else {
-        // Colour switch / Bar graph, laid out as aquasuite does: the bar's ends (in the source's
-        // units) with + / − for ranges, then a row per range: its colour, the limit it runs up
+        // Color switch / Bar graph, laid out as aquasuite does: the bar's ends (in the source's
+        // units) with + / − for ranges, then a row per range: its color, the limit it runs up
         // to (the last runs to the bar's end) and, for Bar graph, its Blink. Limits stay
         // ascending and on the bar.
         add.title = 'Add a range (a limit above the last one)';
@@ -657,7 +666,7 @@ function effectSettings(e, onEdit, sources) {
         cur().forEach((c, i) => {
           const line = document.createElement('div');
           line.className = 'line';
-          line.append(colourPick(c, i), text(' up to '));
+          line.append(colorPick(c, i), text(' up to '));
           if (i < lim.length) {
             line.appendChild(num(lim[i], `Limit: where range ${i + 1} ends and ${i + 2} begins`, x => {
               const [a, b] = rangeFor(d);
@@ -685,7 +694,7 @@ function effectSettings(e, onEdit, sources) {
         });
       }
     }
-    for (const c of d.colours || []) {
+    for (const c of d.colors || []) {
       const pick = document.createElement('input');
       pick.type = 'color';
       pick.value = cols[c.key] || c.default;
@@ -739,7 +748,7 @@ function effectSettings(e, onEdit, sources) {
     const ctl = (d && d.controls) || [];
     for (const [key, els] of Object.entries(rows)) {
       const taken = ds && ((ctl[0] === key && speedBy.on.checked) || (ds2 && ctl[1] === key && brightBy.on.checked));
-      // ... and one that needs a switch (Bar graph's peak colour and hold time) while it's off.
+      // ... and one that needs a switch (Bar graph's peak color and hold time) while it's off.
       const need = d && d.needs && d.needs[key];
       const sw = need && (d.switches || []).find(w => w.key === need);
       const needOn = !sw || (need in sws ? !!sws[need] : !!sw.default);
@@ -766,17 +775,17 @@ function effectSettings(e, onEdit, sources) {
       const v = { rising: Number(rising.r.value), falling: Number(falling.r.value) };
       const d = def();
       if (!all || !d) return v;
-      const values = {}, colours = {};
+      const values = {}, colors = {};
       for (const st of d.settings || []) values[st.key] = Number.isInteger(vals[st.key]) ? vals[st.key] : st.default;
-      for (const c of d.colours || []) colours[c.key] = cols[c.key] || c.default;
+      for (const c of d.colors || []) colors[c.key] = cols[c.key] || c.default;
       if (Object.keys(values).length) v.values = values;
-      if (Object.keys(colours).length) v.colours = colours;
+      if (Object.keys(colors).length) v.colors = colors;
       const switches = {};
       for (const sw of d.switches || []) switches[sw.key] = sw.key in sws ? !!sws[sw.key] : !!sw.default;
       if (Object.keys(switches).length) v.switches = switches;
-      if (d.colour_list) v.colour_list = (list || d.colour_list.default).slice(0, d.colour_list.max);
-      if (d.colour_list && d.limits) {
-        v.limits = limitsFor(d, v.colour_list.length - 1);
+      if (d.color_list) v.color_list = (list || d.color_list.default).slice(0, d.color_list.max);
+      if (d.color_list && d.limits) {
+        v.limits = limitsFor(d, v.color_list.length - 1);
         v.limit_range = rangeFor(d).slice();
       }
       if (rev.checked && d.reverse) v.reverse = true;
@@ -793,7 +802,7 @@ function effectSettings(e, onEdit, sources) {
 // Outputs whose modes get the "Select LED mode" list (the D5 Next and LEAKSHIELD effects).
 const PICKER_OUTPUTS = ['d5pump', 'd5rgbpx', 'leakshield'];
 
-// Colours are [r, g, b] in 0..1.
+// Colors are [r, g, b] in 0..1.
 const DARK = [0.18, 0.18, 0.18];
 const hsv = (h, s, v) => {
   h = ((h % 1) + 1) % 1 * 6;
@@ -818,9 +827,9 @@ const rnd = (a, b) => {
 const DEMO = { static: '#ffaa00', breathing: '#e6e600', colorshift: '#ff00c8', colorchange: '#00dce6',
   blinking: '#00dc3c', sequence: '#00c8c8', scanner: '#ff1e1e', laser: '#2828ff', wave: '#ff1414',
   rain: '#e6e6e6', snowfall: '#ffffff', stardust: '#ffffff' };
-const demoColour = name => DEMO[name] || '#2878ff';
+const demoColor = name => DEMO[name] || '#2878ff';
 
-// effectFrame approximates mode name on n LEDs at time t (s) with base colour c (the same
+// effectFrame approximates mode name on n LEDs at time t (s) with base color c (the same
 // approximations as the settings window's; the real effects run on the device).
 function effectFrame(name, t, n, c) {
   const out = Array.from({ length: n }, () => DARK);
@@ -897,9 +906,9 @@ function effectFrame(name, t, n, c) {
   return fill(c);
 }
 
-// spread lays colours (hex) out along n LEDs, blending between them.
-function spread(colours, n) {
-  const cs = colours.map(rgb);
+// spread lays colors (hex) out along n LEDs, blending between them.
+function spread(colors, n) {
+  const cs = colors.map(rgb);
   return Array.from({ length: n }, (_, i) => {
     const t = i / (n - 1) * (cs.length - 1), k = Math.min(Math.floor(t), cs.length - 2);
     return mix(cs[k], cs[k + 1], t - k);
@@ -919,8 +928,8 @@ function ledCanvas(n, cell) {
   return cv;
 }
 
-// animate redraws canvas on every frame while it's on the page. get() returns { name, colour }
-// (an effect) or { leds } (fixed colours); dim greys it out.
+// animate redraws canvas on every frame while it's on the page. get() returns { name, color }
+// (an effect) or { leds } (fixed colors); dim grays it out.
 const animated = new Set();
 function animate(canvas, get, dim = false) {
   animated.add({ canvas, get, dim });
@@ -932,7 +941,7 @@ function tick(ms) {
     if (!a.canvas.isConnected) { animated.delete(a); continue; }
     const n = Number(a.canvas.dataset.n), cell = Number(a.canvas.dataset.cell), dpr = window.devicePixelRatio || 1;
     const g = a.get();
-    const leds = g.leds || effectFrame(g.name, t, n, rgb(g.colour));
+    const leds = g.leds || effectFrame(g.name, t, n, rgb(g.color));
     const ctx = a.canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, a.canvas.width, a.canvas.height);
@@ -946,7 +955,7 @@ function tick(ms) {
 }
 
 // openPicker shows aquasuite's "Select LED mode" list for output out; pick(name) gets the
-// chosen mode. Modes aquapx can't offer are listed greyed out at the end.
+// chosen mode. Modes aquapx can't offer are listed grayed out at the end.
 function openPicker(out, current, pick) {
   const overlay = document.createElement('div');
   overlay.className = 'picker';
@@ -979,7 +988,7 @@ function openPicker(out, current, pick) {
     const b = document.createElement('b');
     b.textContent = m.label;
     const strip = ledCanvas(24, 7);
-    animate(strip, () => ({ name: m.name, colour: demoColour(m.name) }), !available);
+    animate(strip, () => ({ name: m.name, color: demoColor(m.name) }), !available);
     card.append(b, strip);
     const text = available ? m.desc : `${m.desc} – needs sound or screen data from aquasuite`;
     if (text) {
@@ -1120,8 +1129,8 @@ function farbwerkCurveRow(key, label, o) {
   return tr;
 }
 
-// farbwerkMoreRow is a Farbwerk output's row of refresh speed, low-pass filter, optimised
-// colours and fading speed. A value the plugin couldn't read is shown as unknown and not sent
+// farbwerkMoreRow is a Farbwerk output's row of refresh speed, low-pass filter, optimized
+// colors and fading speed. A value the plugin couldn't read is shown as unknown and not sent
 // unless changed.
 function farbwerkMoreRow(key, label, o) {
   const tr = document.createElement('tr');
@@ -1140,12 +1149,12 @@ function farbwerkMoreRow(key, label, o) {
   const optim = document.createElement('input');
   optim.type = 'checkbox';
   optim.className = 'pill';
-  optim.dataset.opt = 'optimised';
+  optim.dataset.opt = 'optimized';
   optim.dataset.key = key;
-  optim.checked = o.optimised === true;
-  optim.dataset.known = typeof o.optimised === 'boolean' ? '1' : '';
-  optim.title = typeof o.optimised === 'boolean' ? 'Optimised colours' : 'Unknown: kept unless you switch it';
-  optim.addEventListener('change', () => { optim.dataset.known = '1'; optim.title = 'Optimised colours'; });
+  optim.checked = o.optimized === true;
+  optim.dataset.known = typeof o.optimized === 'boolean' ? '1' : '';
+  optim.title = typeof o.optimized === 'boolean' ? 'Optimized colors' : 'Unknown: kept unless you switch it';
+  optim.addEventListener('change', () => { optim.dataset.known = '1'; optim.title = 'Optimized colors'; });
   const fadeSpeed = stepSelect('fade_speed', key, o.fade_speed);
   const cells = [name, refresh, filter, optim, fadeSpeed].map((el, i) => {
     if (i === 0) return el;
@@ -1186,8 +1195,8 @@ function collect() {
       const o = { strip: sel.value, fading: !!(fade && fade.checked) };
       const refresh = document.querySelector(`select[data-opt="refresh"][data-key="${key}"]`);
       if (refresh && refresh.value !== '') o.refresh = Number(refresh.value);
-      const optim = document.querySelector(`input[data-opt="optimised"][data-key="${key}"]`);
-      if (optim && optim.dataset.known) o.optimised = optim.checked;
+      const optim = document.querySelector(`input[data-opt="optimized"][data-key="${key}"]`);
+      if (optim && optim.dataset.known) o.optimized = optim.checked;
       const fadeSpeed = document.querySelector(`select[data-opt="fade_speed"][data-key="${key}"]`);
       if (fadeSpeed && fadeSpeed.value !== '') o.fade_speed = Number(fadeSpeed.value);
       out.farbwerk_options[key] = o;

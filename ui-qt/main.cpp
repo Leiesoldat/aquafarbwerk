@@ -1,6 +1,6 @@
 // aquapx-settings-qt: a standalone Qt6 window for aquapx's settings, a tab per device (D5 Next:
 // pump ring and RGBpx LED; LEAKSHIELD; Farbwerk: RGB outputs 1-4), each output a lighting
-// panel (lighting.h): mode and colours, the mode's range with its live reading, and for the
+// panel (lighting.h): mode and colors, the mode's range with its live reading, and for the
 // Farbwerk strip type and fading.
 // It talks to the plugin over its settings socket (/run/aquapx-ui.sock; see
 // internal/service/uisock.go): one JSON object per line each way.
@@ -225,9 +225,9 @@ private:
             // An effect's settings ("effect" of a mode: aqua.EffectDef).
             auto parseFx = [](const QJsonObject &e) {
                 FxDef fx;
-                for (const QJsonValue &cv : e.value(QStringLiteral("colours")).toArray()) {
+                for (const QJsonValue &cv : e.value(QStringLiteral("colors")).toArray()) {
                     const QJsonObject c = cv.toObject();
-                    fx.colours.push_back({c.value(QStringLiteral("key")).toString(), c.value(QStringLiteral("label")).toString(),
+                    fx.colors.push_back({c.value(QStringLiteral("key")).toString(), c.value(QStringLiteral("label")).toString(),
                                           c.value(QStringLiteral("default")).toString()});
                 }
                 for (const QJsonValue &sv : e.value(QStringLiteral("settings")).toArray()) {
@@ -241,7 +241,7 @@ private:
                     fx.switches.push_back({w.value(QStringLiteral("key")).toString(), w.value(QStringLiteral("label")).toString(),
                                            w.value(QStringLiteral("default")).toBool()});
                 }
-                const QJsonObject cl = e.value(QStringLiteral("colour_list")).toObject();
+                const QJsonObject cl = e.value(QStringLiteral("color_list")).toObject();
                 fx.listLabel = cl.value(QStringLiteral("label")).toString();
                 fx.listMin = cl.value(QStringLiteral("min")).toInt(1);
                 fx.listMax = cl.value(QStringLiteral("max")).toInt();
@@ -321,7 +321,7 @@ private:
         status(QStringLiteral("Loaded."));
     }
 
-    // setDevices lists the devices in the Reset USB menu (the ones not connected greyed out).
+    // setDevices lists the devices in the Reset USB menu (the ones not connected grayed out).
     void setDevices(const QJsonArray &devices)
     {
         QMenu *menu = resetUSB_->menu();
@@ -394,7 +394,7 @@ private:
             status(err, true);
             return false;
         }
-        // Not reloaded: that would reset what's being edited (the selected colour). The panels
+        // Not reloaded: that would reset what's being edited (the selected color). The panels
         // keep their state; this is what the plugin now has.
         settings_ = out;
         status(QStringLiteral("Applied %1.").arg(QTime::currentTime().toString(QStringLiteral("HH:mm:ss"))));

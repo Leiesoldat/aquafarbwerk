@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""D5 Next fixed-colour write via read-modify-write of HID feature report 0x03.
+"""D5 Next fixed-color write via read-modify-write of HID feature report 0x03.
 Safety: aborts unless the LIVE config's CRC self-validates (confirms framing/offsets).
-Only touches decoded colour fields; pump/fan config preserved. Dry-run unless --write."""
+Only touches decoded color fields; pump/fan config preserved. Dry-run unless --write."""
 import sys, hid
 
 VID, PID, RID, CFG_LEN = 0x0c70, 0xf00e, 0x03, 809

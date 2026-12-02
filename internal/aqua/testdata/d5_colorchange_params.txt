@@ -1,6 +1,6 @@
-# Pump ring effect block [663:730) of each aquasuite write in a capture of Colour change's
-# settings (2026-11-30): speed, Fade off/on, Random colour on/off, Slide colours on/off, speed,
-# then Water Temp. chosen as the data source. See TestD5ColourChangeParams.
+# Pump ring effect block [663:730) of each aquasuite write in a capture of Color change's
+# settings (2026-11-30): speed, Fade off/on, Random color on/off, Slide colors on/off, speed,
+# then Water Temp. chosen as the data source. See TestD5ColorChangeParams.
 0 050004ffff0a0f0000006401640000006400ff0001000200000000000000000000000000000000000000000000ffff0100ffff0200ffff000000000000000000000000
 1 050004ffff0a0f0000006401640000006400ff001c000200000000000000000000000000000000000000000000ffff0100ffff0200ffff000000000000000000000000
 2 050004ffff0a0f0000006401640000006400ff0035000200000000000000000000000000000000000000000000ffff0100ffff0200ffff000000000000000000000000

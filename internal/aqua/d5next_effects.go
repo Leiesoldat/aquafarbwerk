@@ -6,10 +6,10 @@ package aqua
 //
 // The D5 Next's per-effect block is bytes [663:730) of report 0x03 and has exactly the same
 // 67-byte layout as the LEAKSHIELD's [577:644): selector, sub-parameter, speed/timing params,
-// then 4-byte HSV colour slots [hue16 BE][sat][val] from block offset 43 (= 706, the pump's
+// then 4-byte HSV color slots [hue16 BE][sat][val] from block offset 43 (= 706, the pump's
 // hue field). The 15 effects both devices offer are byte-identical in the captures, so the
 // D5 Next reuses lsEffectBlocks for those and adds its own below. Like the LEAKSHIELD,
-// selecting an effect copies aquasuite's whole block, then puts the chosen colour into the
+// selecting an effect copies aquasuite's whole block, then puts the chosen color into the
 // effect's primary slot; writing only the selector byte (what aquapx did before) leaves the
 // previous effect's sub-parameter and palette behind.
 
@@ -22,7 +22,7 @@ import (
 
 const (
 	d5BlockLen     = 67  // per-effect block length (pump [663:730), strip [243:310))
-	d5SlotBase     = 43  // first colour slot, relative to the block start (pump: = offHue)
+	d5SlotBase     = 43  // first color slot, relative to the block start (pump: = offHue)
 	offStripEffect = 243 // RGB output (strip) effect block start
 )
 
@@ -39,7 +39,7 @@ var d5OnlyEffectBlocks = map[string]string{
 }
 
 // d5SharedEffects are the LEAKSHIELD effects the D5 Next also has (everything except
-// Colour Gradient, which is LEAKSHIELD-only).
+// Color Gradient, which is LEAKSHIELD-only).
 var d5SharedEffects = []string{
 	"rainbow", "swipingrainbow", "static", "breathing", "colorshift", "colorchange",
 	"blinking", "colorsequence", "sequence", "scanner", "laser", "wave", "flame",
@@ -53,9 +53,9 @@ var d5HostDriven = map[string]bool{
 	"soundbars": true, "soundflash": true, "soundslider": true, "soundshift": true, "ambientpx": true,
 }
 
-// d5PrimarySlot: the colour slot (0-based) that takes the base colour. Rain, Snowfall and
-// Stardust have a dim background in slot 0 and the drop/flake colour in slot 1. Effects not
-// listed are self-coloured (rainbow, flame, palettes, sound/ambient).
+// d5PrimarySlot: the color slot (0-based) that takes the base color. Rain, Snowfall and
+// Stardust have a dim background in slot 0 and the drop/flake color in slot 1. Effects not
+// listed are self-colored (rainbow, flame, palettes, sound/ambient).
 var d5PrimarySlot = map[string]int{
 	"rain": 1, "snowfall": 1, "stardust": 1,
 }
@@ -73,7 +73,7 @@ func d5EffectBlock(name string) (string, bool) {
 	return "", false
 }
 
-// d5Primary returns the primary colour slot for an effect (ok=false if self-coloured).
+// d5Primary returns the primary color slot for an effect (ok=false if self-colored).
 func d5Primary(name string) (int, bool) {
 	if s, ok := d5PrimarySlot[name]; ok {
 		return s, true
@@ -132,10 +132,10 @@ var (
 
 // Effect settings in the effect block (decoded 2026-11-30 from aquasuite captures of Rotating
 // and Swiping rainbow on the pump ring). +1 holds two "control by data source" switches,
-// each with its own range: 0x40 uses +7..10 (Rotating rainbow: speed; Single colour:
+// each with its own range: 0x40 uses +7..10 (Rotating rainbow: speed; Single color:
 // brightness; Bar graph: rotation) and 0x80 uses +13..16 (Rotating rainbow: brightness;
-// Single colour: saturation). The source is +3..4. The sliders are u16 BE from +19 on, in
-// the order aquasuite shows them; colours are the HSV slots from +43 (d5SlotBase).
+// Single color: saturation). The source is +3..4. The sliders are u16 BE from +19 on, in
+// the order aquasuite shows them; colors are the HSV slots from +43 (d5SlotBase).
 const (
 	fxOffRising    = 5 // attenuation of rising source values, 1-100
 	fxOffFalling   = 6 // attenuation of falling source values, 1-100
@@ -153,8 +153,8 @@ type EffectSetting struct {
 	Default int    `json:"default"` // aquasuite's
 }
 
-// EffectColour is one of an effect's colours (an HSV slot of the block).
-type EffectColour struct {
+// EffectColor is one of an effect's colors (an HSV slot of the block).
+type EffectColor struct {
 	Key     string `json:"key"`
 	Label   string `json:"label"`
 	Slot    int    `json:"-"`
@@ -169,22 +169,22 @@ type EffectSwitch struct {
 	Default bool   `json:"default"`
 }
 
-// EffectColourList is an effect's list of colours (aquasuite's "Colors" with a + button): n
-// colour slots from Slot, with n at CountOff (u16 BE). Slots past them keep what they had.
-type EffectColourList struct {
+// EffectColorList is an effect's list of colors (aquasuite's "Colors" with a + button): n
+// color slots from Slot, with n at CountOff (u16 BE). Slots past them keep what they had.
+type EffectColorList struct {
 	Label    string   `json:"label"`
-	Min      int      `json:"min"` // fewest colours (1, or 2 for Colour switch)
+	Min      int      `json:"min"` // fewest colors (1, or 2 for Color switch)
 	Max      int      `json:"max"` // the block has room for 6 slots, Slot..5
 	Slot     int      `json:"-"`
 	CountOff int      `json:"-"`
-	// CountLess: the count stored is the number of colours less this (Colour switch stores its
-	// number of limits, one less than its colours).
+	// CountLess: the count stored is the number of colors less this (Color switch stores its
+	// number of limits, one less than its colors).
 	CountLess int      `json:"-"`
 	Default   []string `json:"default"`
 }
 
-// EffectLimits are Colour switch's limits: the data-source values between consecutive colours
-// of its colour list (one fewer than the colours), u16 BE from Off, ascending, within the bar
+// EffectLimits are Color switch's limits: the data-source values between consecutive colors
+// of its color list (one fewer than the colors), u16 BE from Off, ascending, within the bar
 // that runs from the value at LowOff to the one at HighOff (both editable in aquasuite, in the
 // data source's units).
 type EffectLimits struct {
@@ -198,26 +198,26 @@ type EffectLimits struct {
 
 // EffectDef is what's decoded of an effect's settings, in aquasuite's order.
 type EffectDef struct {
-	ColourList *EffectColourList `json:"colour_list,omitempty"`
-	Limits     *EffectLimits     `json:"limits,omitempty"` // between the colour list's colours
-	Colours    []EffectColour    `json:"colours,omitempty"`
+	ColorList *EffectColorList `json:"color_list,omitempty"`
+	Limits     *EffectLimits     `json:"limits,omitempty"` // between the color list's colors
+	Colors    []EffectColor    `json:"colors,omitempty"`
 	Settings   []EffectSetting   `json:"settings,omitempty"`
 	Switches   []EffectSwitch    `json:"switches,omitempty"`
 	ReverseBit byte              `json:"-"`          // its reverse direction flag at +2 (0: not known yet)
 	Reverse    bool              `json:"reverse"`    // it has a known ReverseBit (set in init)
 	DataSource bool              `json:"datasource"` // its two controls (Controls) can follow a data source
-	// SourceDriven: the data source is the effect itself (Colour switch, Bar graph), so it is
+	// SourceDriven: the data source is the effect itself (Color switch, Bar graph), so it is
 	// written whether or not a control is on; choosing another one resets the controls' ranges
 	// to its default, as aquasuite does.
 	SourceDriven bool `json:"source_driven,omitempty"`
-	// Needs: colours or sliders (by key) that aquasuite shows only while a switch (by key) is
-	// on, as Bar graph's peak colour and hold time under Show peak value. The UIs hide them
+	// Needs: colors or sliders (by key) that aquasuite shows only while a switch (by key) is
+	// on, as Bar graph's peak color and hold time under Show peak value. The UIs hide them
 	// otherwise; they're still written.
 	Needs map[string]string `json:"needs,omitempty"`
 	// SwitchOff: switches (by key) whose bit isn't at +2 but at this block offset (Bar graph's
 	// Blink for ranges 2-4, in +1 beside the data-source control bits).
 	SwitchOff map[string]int `json:"-"`
-	// RangeSwitches: a switch per range of the colour list (Bar graph's Blink), in range order;
+	// RangeSwitches: a switch per range of the color list (Bar graph's Blink), in range order;
 	// the UIs show each on its range's row rather than in the switch list.
 	RangeSwitches []string `json:"range_switches,omitempty"`
 	// Attenuation: Rising / Falling apply although the effect has no data-source choice here
@@ -234,8 +234,8 @@ type EffectDef struct {
 func init() {
 	for name, d := range EffectDefs {
 		d.Reverse = d.ReverseBit != 0
-		if d.ColourList != nil && d.ColourList.Min == 0 {
-			d.ColourList.Min = 1
+		if d.ColorList != nil && d.ColorList.Min == 0 {
+			d.ColorList.Min = 1
 		}
 		EffectDefs[name] = d
 	}
@@ -259,13 +259,13 @@ func (d EffectDef) switchBit(key string) (EffectSwitch, bool) {
 	return EffectSwitch{}, false
 }
 
-func (d EffectDef) colour(key string) (EffectColour, bool) {
-	for _, c := range d.Colours {
+func (d EffectDef) color(key string) (EffectColor, bool) {
+	for _, c := range d.Colors {
 		if c.Key == key {
 			return c, true
 		}
 	}
-	return EffectColour{}, false
+	return EffectColor{}, false
 }
 
 // EffectDefs are the D5 Next effects whose settings are decoded, from aquasuite captures
@@ -274,20 +274,20 @@ var EffectDefs = map[string]EffectDef{
 	"rainbow": {
 		Settings: []EffectSetting{
 			{"speed", "Speed", 19, 0, 100, 50},
-			{"colour_range", "Colour range", 21, 0, 100, 100},
+			{"color_range", "Color range", 21, 0, 100, 100},
 		},
 		ReverseBit: 0x02,
 		DataSource: true,
 		Controls:   [2]string{"speed", "brightness"},
 	},
-	// Single colour: its colour is the mode's; the settings are its data-source controls.
+	// Single color: its color is the mode's; the settings are its data-source controls.
 	"static": {
 		DataSource: true,
 		Controls:   [2]string{"brightness", "saturation"},
 	},
 	// Breathing: from screenshots of its settings, whose slider positions match the captured
 	// block's slots (60, 80, 5, 20); its sliders start at 1 and its data-source switches are
-	// speed and intensity. Its colour is the mode's.
+	// speed and intensity. Its color is the mode's.
 	"breathing": {
 		Settings: []EffectSetting{
 			{"speed", "Speed", 19, 1, 100, 60},
@@ -298,23 +298,23 @@ var EffectDefs = map[string]EffectDef{
 		DataSource: true,
 		Controls:   [2]string{"speed", "intensity"},
 	},
-	// Colour shift: from a screenshot, whose slider positions match the captured block's slots
-	// (30, 50, 25); speed and colour range go from 0, total area from 1. Reverse direction is
-	// +2 0x02, as Rotating rainbow's (captured). Its colour is the mode's.
+	// Color shift: from a screenshot, whose slider positions match the captured block's slots
+	// (30, 50, 25); speed and color range go from 0, total area from 1. Reverse direction is
+	// +2 0x02, as Rotating rainbow's (captured). Its color is the mode's.
 	"colorshift": {
 		Settings: []EffectSetting{
 			{"speed", "Speed", 19, 0, 100, 30},
-			{"colour_range", "Colour range", 21, 0, 100, 50},
+			{"color_range", "Color range", 21, 0, 100, 50},
 			{"total_area", "Total area", 23, 1, 100, 25},
 		},
 		DataSource: true,
 		Controls:   [2]string{"speed", "brightness"},
 		ReverseBit: 0x02,
 	},
-	// Colour change (captured 2026-11-30): speed, the Fade / Random colour / Slide colours
-	// switches (+2 0x04 / 0x08 / 0x10), and a list of colours whose count is at +21.
+	// Color change (captured 2026-11-30): speed, the Fade / Random color / Slide colors
+	// switches (+2 0x04 / 0x08 / 0x10), and a list of colors whose count is at +21.
 	"colorchange": {
-		ColourList: &EffectColourList{Label: "Colours", Max: 6, CountOff: 21, Default: []string{"#ff0000", "#ffff00"}},
+		ColorList: &EffectColorList{Label: "Colors", Max: 6, CountOff: 21, Default: []string{"#ff0000", "#ffff00"}},
 		Settings: []EffectSetting{
 			{"speed", "Speed", 19, 1, 100, 40},
 		},
@@ -326,14 +326,14 @@ var EffectDefs = map[string]EffectDef{
 		DataSource: true,
 		Controls:   [2]string{"speed", "brightness"},
 	},
-	// Blinking (captured 2026-11-30): a background colour (slot 0), a colour list from slot 1
-	// with its count at +21, speed, and the Fade in / Fade out / Random colour / Slide colours
+	// Blinking (captured 2026-11-30): a background color (slot 0), a color list from slot 1
+	// with its count at +21, speed, and the Fade in / Fade out / Random color / Slide colors
 	// switches (+2 0x02 / 0x04 / 0x08 / 0x10; Fade in and out on by default).
 	"blinking": {
-		Colours: []EffectColour{
+		Colors: []EffectColor{
 			{"background", "Background", 0, "#0f0f0f"},
 		},
-		ColourList: &EffectColourList{Label: "Colours", Max: 5, Slot: 1, CountOff: 21, Default: []string{"#ff0000"}},
+		ColorList: &EffectColorList{Label: "Colors", Max: 5, Slot: 1, CountOff: 21, Default: []string{"#ff0000"}},
 		Settings: []EffectSetting{
 			{"speed", "Speed", 19, 1, 100, 40},
 		},
@@ -346,15 +346,15 @@ var EffectDefs = map[string]EffectDef{
 		DataSource: true,
 		Controls:   [2]string{"speed", "brightness"},
 	},
-	// Colour sequence (captured 2026-11-30): a colour list from slot 0 with its count at +25,
-	// Speed (+19, 1–100), Smoothness (+21, 0–100), Colour change speed (+27, 1–100), reverse
-	// (+2 0x02) and Random colour (+2 0x08). The u16 at +23 (1) is left alone.
+	// Color sequence (captured 2026-11-30): a color list from slot 0 with its count at +25,
+	// Speed (+19, 1–100), Smoothness (+21, 0–100), Color change speed (+27, 1–100), reverse
+	// (+2 0x02) and Random color (+2 0x08). The u16 at +23 (1) is left alone.
 	"colorsequence": {
-		ColourList: &EffectColourList{Label: "Colours", Max: 6, CountOff: 25, Default: []string{"#ff0000", "#ffff00"}},
+		ColorList: &EffectColorList{Label: "Colors", Max: 6, CountOff: 25, Default: []string{"#ff0000", "#ffff00"}},
 		Settings: []EffectSetting{
 			{"speed", "Speed", 19, 1, 100, 30},
 			{"smoothness", "Smoothness", 21, 0, 100, 40},
-			{"colour_change_speed", "Colour change speed", 27, 1, 100, 80},
+			{"color_change_speed", "Color change speed", 27, 1, 100, 80},
 		},
 		Switches: []EffectSwitch{
 			{"random", "Random color", 0x08, false},
@@ -363,14 +363,14 @@ var EffectDefs = map[string]EffectDef{
 		DataSource: true,
 		Controls:   [2]string{"speed", "brightness"},
 	},
-	// Sequence (captured 2026-11-30): a background colour (slot 0), a colour list from slot 1
+	// Sequence (captured 2026-11-30): a background color (slot 0), a color list from slot 1
 	// with its count at +23, Speed (+19, 1–100), Smoothness (+21, 0–100), Delay after (+25) and
-	// before (+27) sequence (1–100), and Fade / Random colour / reverse (+2 0x04 / 0x08 / 0x02).
+	// before (+27) sequence (1–100), and Fade / Random color / reverse (+2 0x04 / 0x08 / 0x02).
 	"sequence": {
-		Colours: []EffectColour{
+		Colors: []EffectColor{
 			{"background", "Background", 0, "#0f0f0f"},
 		},
-		ColourList: &EffectColourList{Label: "Colours", Max: 5, Slot: 1, CountOff: 23, Default: []string{"#ff0000", "#0000ff"}},
+		ColorList: &EffectColorList{Label: "Colors", Max: 5, Slot: 1, CountOff: 23, Default: []string{"#ff0000", "#0000ff"}},
 		Settings: []EffectSetting{
 			{"speed", "Speed", 19, 1, 100, 25},
 			{"smoothness", "Smoothness", 21, 0, 100, 30},
@@ -385,22 +385,22 @@ var EffectDefs = map[string]EffectDef{
 		DataSource: true,
 		Controls:   [2]string{"speed", "brightness"},
 	},
-	// Scanner (captured 2026-11-30): a background (slot 0) and two colours (slots 1, 2; no list),
-	// Speed (+19, 0–100), Smoothness (+21, 0–100), Width (+23, 1–100), and the switches Colour
-	// change / Random colour / reverse / Colour mode 2 / Circular (+2 0x40 / 0x08 / 0x02 / 0x20 /
+	// Scanner (captured 2026-11-30): a background (slot 0) and two colors (slots 1, 2; no list),
+	// Speed (+19, 0–100), Smoothness (+21, 0–100), Width (+23, 1–100), and the switches Color
+	// change / Random color / reverse / Color mode 2 / Circular (+2 0x40 / 0x08 / 0x02 / 0x20 /
 	// 0x80).
 	"scanner": scannerLike("#ff0000", "#00ff00"),
-	// Laser (captured 2026-11-30): Scanner's settings at the same offsets, default colours green
+	// Laser (captured 2026-11-30): Scanner's settings at the same offsets, default colors green
 	// and blue.
 	"laser": scannerLike("#00ff00", "#0000ff"),
-	// Wave (captured 2026-11-30): a background (slot 0), a colour list from slot 1 with its
+	// Wave (captured 2026-11-30): a background (slot 0), a color list from slot 1 with its
 	// count at +25, Speed (+19, 0–100), Smoothness (+21, 0–100), Width (+23, 1–100), and
-	// reverse / Random colour / Circular (+2 0x02 / 0x08 / 0x80).
+	// reverse / Random color / Circular (+2 0x02 / 0x08 / 0x80).
 	"wave": {
-		Colours: []EffectColour{
+		Colors: []EffectColor{
 			{"background", "Background", 0, "#0f0f0f"},
 		},
-		ColourList: &EffectColourList{Label: "Colours", Max: 5, Slot: 1, CountOff: 25, Default: []string{"#ff0000"}},
+		ColorList: &EffectColorList{Label: "Colors", Max: 5, Slot: 1, CountOff: 25, Default: []string{"#ff0000"}},
 		Settings: []EffectSetting{
 			{"speed", "Speed", 19, 0, 100, 25},
 			{"smoothness", "Smoothness", 21, 0, 100, 40},
@@ -414,14 +414,14 @@ var EffectDefs = map[string]EffectDef{
 		DataSource: true,
 		Controls:   [2]string{"speed", "brightness"},
 	},
-	// Flame (captured 2026-11-30): a background and two colours (slots 0-2, no list) and
+	// Flame (captured 2026-11-30): a background and two colors (slots 0-2, no list) and
 	// Intensity (+19, 1–100). aquasuite offers one data-source switch, intensity: the first
 	// control (+1 0x40, range +7..10; captured).
 	"flame": {
-		Colours: []EffectColour{
+		Colors: []EffectColor{
 			{"background", "Background", 0, "#171305"},
-			{"colour1", "Colour 1", 1, "#967500"},
-			{"colour2", "Colour 2", 2, "#ff7800"},
+			{"color1", "Color 1", 1, "#967500"},
+			{"color2", "Color 2", 2, "#ff7800"},
 		},
 		Settings: []EffectSetting{
 			{"intensity", "Intensity", 19, 1, 100, 50},
@@ -429,9 +429,9 @@ var EffectDefs = map[string]EffectDef{
 		DataSource: true,
 		Controls:   [2]string{"intensity", ""},
 	},
-	// Rain (captured 2026-11-30): a background (slot 0) and the drop colour (slot 1), Drop speed
+	// Rain (captured 2026-11-30): a background (slot 0) and the drop color (slot 1), Drop speed
 	// (+19, 1–100), Drop items (+21, 1–4), Drop size (+23, 1–100), Drop smoothness (+25,
-	// 1–100), and reverse / Random colour / Snow (+2 0x02 / 0x08 / 0x10).
+	// 1–100), and reverse / Random color / Snow (+2 0x02 / 0x08 / 0x10).
 	"rain": rainLike(40, 4, 25, 30, false),
 	// Snowfall (captured 2026-11-30): Rain's settings at the same offsets; defaults differ
 	// (speed 50, 3 items, size 10, smoothness 15) and Snow is on.
@@ -439,13 +439,13 @@ var EffectDefs = map[string]EffectDef{
 	// Stardust (captured 2026-11-30): Rain's settings again; defaults speed 25, 3 items, size 60,
 	// smoothness 15.
 	"stardust": rainLike(25, 3, 60, 15, false),
-	// Colour switch (captured 2026-11-30): picks a colour by where the data source's value lies
-	// between limits. Its colour list (slot 0 on) has one more colour than limits; +19 holds the
+	// Color switch (captured 2026-11-30): picks a color by where the data source's value lies
+	// between limits. Its color list (slot 0 on) has one more color than limits; +19 holds the
 	// number of limits (1-5), the limits are at +23.. (u16, ascending), between the bar's ends
 	// at +21 and +33 (default 0 and 100; all in the source's units). Blink / Fade are +2 0x40 / 0x01;
 	// its one data-source switch, brightness, is the first control (+1 0x40, range +7..10).
 	"colorswitch": {
-		ColourList: &EffectColourList{Label: "Colours", Min: 2, Max: 6, CountOff: 19, CountLess: 1,
+		ColorList: &EffectColorList{Label: "Colors", Min: 2, Max: 6, CountOff: 19, CountLess: 1,
 			Default: []string{"#ff0000", "#fffe00"}},
 		Limits: &EffectLimits{Label: "Limits", Off: 23, LowOff: 21, HighOff: 33, Default: []int{25},
 			DefaultRange: [2]int{0, 100}},
@@ -457,20 +457,20 @@ var EffectDefs = map[string]EffectDef{
 		SourceDriven: true,
 		Controls:     [2]string{"brightness", ""},
 	},
-	// Bar graph (captured 2026-11-30): the source's value fills the strip as a bar, coloured by
-	// range like Colour switch. Background (slot 0) and peak colour (slot 1); the range colours
+	// Bar graph (captured 2026-11-30): the source's value fills the strip as a bar, colored by
+	// range like Color switch. Background (slot 0) and peak color (slot 1); the range colors
 	// from slot 2 (2-4) with the number of limits at +25 and the limits at +27.., on a bar from
 	// +19 to +21; Rotation (+23, 0-100), with "control rotation by data source" its one control
 	// (+1 0x40). +2: 0x04 Show bar, 0x02 Show ranges (both on by default), 0x01 Fade ranges, 0x20
-	// Show peak value (which shows the peak colour and Peak hold time, +33, 0-100), 0x10 Reverse
+	// Show peak value (which shows the peak color and Peak hold time, +33, 0-100), 0x10 Reverse
 	// rotation, 0x08 reverse direction, 0x80 the first range's Blink; ranges 2-4's Blink are
 	// +1 0x01 / 0x02 / 0x04.
 	"bargraph": {
-		Colours: []EffectColour{
+		Colors: []EffectColor{
 			{"background", "Background", 0, "#050505"},
-			{"peak", "Peak colour", 1, "#ffffff"},
+			{"peak", "Peak color", 1, "#ffffff"},
 		},
-		ColourList: &EffectColourList{Label: "Colours", Min: 2, Max: 4, Slot: 2, CountOff: 25, CountLess: 1,
+		ColorList: &EffectColorList{Label: "Colors", Min: 2, Max: 4, Slot: 2, CountOff: 25, CountLess: 1,
 			Default: []string{"#ff0000", "#fffe00"}},
 		Limits: &EffectLimits{Label: "Limits", Off: 27, LowOff: 19, HighOff: 21, Default: []int{50},
 			DefaultRange: [2]int{0, 100}},
@@ -502,11 +502,11 @@ var EffectDefs = map[string]EffectDef{
 	// RGBpx header). Peak hold time defaults to 5. Host-driven: aquasuite streams the level,
 	// so it's not offered to CoolerControl until aquapx can do that; the settings are decoded.
 	"soundbars": {
-		Colours: []EffectColour{
+		Colors: []EffectColor{
 			{"background", "Background", 0, "#050505"},
-			{"peak", "Peak colour", 1, "#ffffff"},
+			{"peak", "Peak color", 1, "#ffffff"},
 		},
-		ColourList: &EffectColourList{Label: "Colours", Min: 2, Max: 4, Slot: 2, CountOff: 25, CountLess: 1,
+		ColorList: &EffectColorList{Label: "Colors", Min: 2, Max: 4, Slot: 2, CountOff: 25, CountLess: 1,
 			Default: []string{"#ff0000", "#fffe00"}},
 		Limits: &EffectLimits{Label: "Limits", Off: 27, LowOff: 19, HighOff: 21, Default: []int{25},
 			DefaultRange: [2]int{0, 100}},
@@ -524,16 +524,16 @@ var EffectDefs = map[string]EffectDef{
 		Attenuation: true,
 	},
 	"swipingrainbow": {
-		Colours: []EffectColour{
-			{"point", "Point colour", 0, "#ffffff"},
-			{"strip", "Strip colour", 1, "#ffff00"},
+		Colors: []EffectColor{
+			{"point", "Point color", 0, "#ffffff"},
+			{"strip", "Strip color", 1, "#ffff00"},
 		},
 		Settings: []EffectSetting{
 			{"point_speed", "Point speed", 19, 1, 100, 35},
 			{"point_smoothness", "Point smoothness", 21, 1, 100, 10},
 			{"point_size", "Point size", 23, 1, 100, 5},
-			{"colour_change_speed", "Colour change speed", 25, 1, 100, 90},
-			{"colour_range", "Colour range", 27, 1, 100, 25},
+			{"color_change_speed", "Color change speed", 25, 1, 100, 90},
+			{"color_range", "Color range", 27, 1, 100, 25},
 		},
 		ReverseBit: 0x01,
 	},
@@ -551,7 +551,7 @@ func d5ApplyAttenuation(blk []byte, p EffectParams) {
 	}
 }
 
-// d5PutSlot writes an RGB colour into colour slot n of an effect block, as the HSV record
+// d5PutSlot writes an RGB color into color slot n of an effect block, as the HSV record
 // aquasuite uses ([hue16 BE 0..1535][sat][val]).
 func d5PutSlot(blk []byte, n int, r, g, b byte) {
 	h, s, v := rgbToHSV(r, g, b)
@@ -571,20 +571,20 @@ func d5ApplyParams(blk []byte, def EffectDef, p EffectParams, src DataSource) {
 			put16(blk, s.Off, uint16(v))
 		}
 	}
-	for _, c := range def.Colours {
-		if h, ok := p.Colours[c.Key]; ok {
-			if rgb, err := ParseHexColour(h); err == nil {
+	for _, c := range def.Colors {
+		if h, ok := p.Colors[c.Key]; ok {
+			if rgb, err := ParseHexColor(h); err == nil {
 				d5PutSlot(blk, c.Slot, rgb[0], rgb[1], rgb[2])
 			}
 		}
 	}
-	if l := def.ColourList; l != nil && len(p.ColourList) > 0 {
-		for i, h := range p.ColourList {
-			if rgb, err := ParseHexColour(h); err == nil {
+	if l := def.ColorList; l != nil && len(p.ColorList) > 0 {
+		for i, h := range p.ColorList {
+			if rgb, err := ParseHexColor(h); err == nil {
 				d5PutSlot(blk, l.Slot+i, rgb[0], rgb[1], rgb[2])
 			}
 		}
-		put16(blk, l.CountOff, uint16(len(p.ColourList)-l.CountLess))
+		put16(blk, l.CountOff, uint16(len(p.ColorList)-l.CountLess))
 	}
 	if l := def.Limits; l != nil {
 		for i, v := range p.Limits {
@@ -681,16 +681,16 @@ func d5ApplyEffect(cfg []byte, name string, withColor bool, r, g, b byte) error 
 }
 
 // d5ApplyEffectOn writes effect name's captured block into channel ch of a D5 Next config
-// buffer. With withColor, effects that take a base colour get r,g,b as a full HSV record
-// (hue, saturation and value) in their primary slot; self-coloured effects keep aquasuite's
-// palette. Overall brightness is never touched here (see SetBrightness), so a colour change
-// can't override the brightness slider, and the black CoolerControl sends self-coloured
+// buffer. With withColor, effects that take a base color get r,g,b as a full HSV record
+// (hue, saturation and value) in their primary slot; self-colored effects keep aquasuite's
+// palette. Overall brightness is never touched here (see SetBrightness), so a color change
+// can't override the brightness slider, and the black CoolerControl sends self-colored
 // effects can't blank the LEDs.
 func d5ApplyEffectOn(cfg []byte, ch d5Channel, name string, withColor bool, r, g, b byte) error {
 	if m, ok := ch.dsModes[name]; ok {
 		blk := cfg[ch.blockStart : ch.blockStart+d5BlockLen]
 		prev := append([]byte(nil), blk...)
-		if err := d5ApplyEffectOn(cfg, ch, m.kind.effect, withColor && m.kind.colour, r, g, b); err != nil {
+		if err := d5ApplyEffectOn(cfg, ch, m.kind.effect, withColor && m.kind.color, r, g, b); err != nil {
 			return err
 		}
 		dsApply(blk, prev, m)
@@ -711,8 +711,8 @@ func d5ApplyEffectOn(cfg []byte, ch d5Channel, name string, withColor bool, r, g
 	if ch.onOffFlag {
 		cfg[offOnOff] = 0x00
 	}
-	slot, coloured := d5Primary(name)
-	if !withColor || !coloured {
+	slot, colored := d5Primary(name)
+	if !withColor || !colored {
 		return nil
 	}
 	hh, s, v := rgbToHSV(r, g, b)
@@ -766,13 +766,13 @@ func D5RGBpxSensorModes() []LightingMode {
 	return dsLightingModes(D5NextSources, dsBright, dsSat, dsBar)
 }
 
-// scannerLike is Scanner and Laser: same settings, different default colours.
+// scannerLike is Scanner and Laser: same settings, different default colors.
 func scannerLike(c1, c2 string) EffectDef {
 	return EffectDef{
-		Colours: []EffectColour{
+		Colors: []EffectColor{
 			{"background", "Background", 0, "#0f0f0f"},
-			{"colour1", "Colour 1", 1, c1},
-			{"colour2", "Colour 2", 2, c2},
+			{"color1", "Color 1", 1, c1},
+			{"color2", "Color 2", 2, c2},
 		},
 		Settings: []EffectSetting{
 			{"speed", "Speed", 19, 0, 100, 25},
@@ -780,9 +780,9 @@ func scannerLike(c1, c2 string) EffectDef {
 			{"width", "Width", 23, 1, 100, 20},
 		},
 		Switches: []EffectSwitch{
-			{"colour_change", "Color change", 0x40, false},
+			{"color_change", "Color change", 0x40, false},
 			{"random", "Random color", 0x08, false},
-			{"colour_mode2", "Color mode 2", 0x20, false},
+			{"color_mode2", "Color mode 2", 0x20, false},
 			{"circular", "Circular", 0x80, false},
 		},
 		ReverseBit: 0x02,
@@ -794,9 +794,9 @@ func scannerLike(c1, c2 string) EffectDef {
 // rainLike is Rain, Snowfall and Stardust: same settings, different defaults.
 func rainLike(speed, items, size, smooth int, snow bool) EffectDef {
 	return EffectDef{
-		Colours: []EffectColour{
+		Colors: []EffectColor{
 			{"background", "Background", 0, "#010101"},
-			{"colour", "Colour", 1, "#ffffff"},
+			{"color", "Color", 1, "#ffffff"},
 		},
 		Settings: []EffectSetting{
 			{"drop_speed", "Drop speed", 19, 1, 100, speed},
