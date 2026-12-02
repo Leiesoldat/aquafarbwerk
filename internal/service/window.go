@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"os/user"
@@ -13,36 +14,70 @@ import (
 )
 
 // windowCandidates are where the Qt settings window may be, relative to the owner's home
-// directory, best first: the release AppImage as Gear Lever keeps it (~/AppImages by default),
-// the AppImage in ~/Applications, and the builds exported from a distrobox (ui-qt/README.md,
-// ui-webview/README.md).
-// Only these programs can be started from the plugin page's button.
-var windowCandidates = []string{
-	"AppImages/aquapx-settings*.appimage",
-	"AppImages/aquapx-settings*.AppImage",
-	"Applications/aquapx-settings*.AppImage",
-	".local/bin/aquapx-settings*.AppImage",
-	".local/bin/aquapx-settings-qt",
-	".local/bin/aquapx-settings", // the webview window, exported from a distrobox (ui-webview)
+// directory, best location first: the release AppImage as Gear Lever keeps it (~/AppImages by
+// default; Gear Lever renames it from the app's name, e.g. aquapx_settings.appimage), the
+// AppImage in ~/Applications, and the builds exported from a distrobox (ui-qt/README.md,
+// ui-webview/README.md). Only these programs can be started from the plugin page's button.
+var windowCandidates = [][]string{
+	{"AppImages/aquapx-settings*.appimage", "AppImages/aquapx-settings*.AppImage",
+		"AppImages/aquapx_settings*.appimage", "AppImages/aquapx_settings*.AppImage"},
+	{"Applications/aquapx-settings*.AppImage", "Applications/aquapx_settings*.AppImage",
+		"Applications/aquapx-settings*.appimage", "Applications/aquapx_settings*.appimage"},
+	{".local/bin/aquapx-settings*.AppImage", ".local/bin/aquapx-settings-qt",
+		".local/bin/aquapx-settings"}, // the last: the webview window, exported from a distrobox (ui-webview)
 }
 
-// findWindowProgram returns the newest executable matching windowCandidates under home.
-func findWindowProgram(home string) (string, error) {
-	var best string
-	var bestTime time.Time
-	for _, pat := range windowCandidates {
-		matches, _ := filepath.Glob(filepath.Join(home, pat))
-		for _, m := range matches {
-			fi, err := os.Stat(m)
-			if err != nil || fi.IsDir() || fi.Mode()&0o111 == 0 {
-				continue
+// findWindowCopies returns the program findWindowProgram picks and every other copy of the
+// window it found (other files in the same or later locations), so a stale AppImage beside a
+// newer build can be pointed out.
+func findWindowCopies(home string) (best string, others []string) {
+	best, _ = findWindowProgram(home)
+	seen := map[string]bool{best: true}
+	for _, loc := range windowCandidates {
+		for _, pat := range loc {
+			matches, _ := filepath.Glob(filepath.Join(home, pat))
+			for _, m := range matches {
+				fi, err := os.Stat(m)
+				if seen[m] || err != nil || fi.IsDir() || fi.Mode()&0o111 == 0 {
+					continue
+				}
+				seen[m] = true
+				others = append(others, m)
 			}
-			if best == "" || fi.ModTime().After(bestTime) {
-				best, bestTime = m, fi.ModTime()
+		}
+	}
+	return best, others
+}
+
+// windowCopiesFor is findWindowCopies in uid's home directory.
+func windowCopiesFor(uid int) (string, []string) {
+	u, err := user.LookupId(strconv.Itoa(uid))
+	if err != nil {
+		return "", nil
+	}
+	return findWindowCopies(u.HomeDir)
+}
+
+// findWindowProgram returns the newest executable matching windowCandidates under home, from
+// the first location that has one.
+func findWindowProgram(home string) (string, error) {
+	for _, loc := range windowCandidates {
+		var best string
+		var bestTime time.Time
+		for _, pat := range loc {
+			matches, _ := filepath.Glob(filepath.Join(home, pat))
+			for _, m := range matches {
+				fi, err := os.Stat(m)
+				if err != nil || fi.IsDir() || fi.Mode()&0o111 == 0 {
+					continue
+				}
+				if best == "" || fi.ModTime().After(bestTime) {
+					best, bestTime = m, fi.ModTime()
+				}
 			}
 		}
 		if best != "" {
-			return best, nil // the first location that has one wins
+			return best, nil
 		}
 	}
 	return "", fmt.Errorf("no settings window found in ~/AppImages, ~/Applications or ~/.local/bin: " +
@@ -64,6 +99,7 @@ func launchWindow(uid int) error {
 	if err != nil {
 		return err
 	}
+	log.Printf("settings window: starting %s", prog)
 	unit := "aquapx-settings-" + strconv.FormatInt(time.Now().Unix(), 10)
 
 	// First: systemd's own way into a user's session.

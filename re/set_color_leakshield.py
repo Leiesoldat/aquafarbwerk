@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LEAKSHIELD fixed-colour write via read-modify-write of HID feature report 0x03.
+"""LEAKSHIELD fixed-color write via read-modify-write of HID feature report 0x03.
 
 Offsets decoded 2026-11-25 from aquasuite USB captures (see PROTOCOL.md):
   report 0x03 = 750 bytes, hue u16 BE @620 (1536/360 deg), sat @622, brightness @623,
@@ -9,7 +9,7 @@ Offsets decoded 2026-11-25 from aquasuite USB captures (see PROTOCOL.md):
 The captures only contain WRITES; a live GET_REPORT(0x03) was later verified on hardware. This
 script therefore always saves the raw read (leakshield_report03.bin) and prints a hexdump,
 and refuses to write unless the read is exactly 750 bytes AND its CRC self-validates.
-Dry-run unless --write. Optional colour: --color RRGGBB (default pure green).
+Dry-run unless --write. Optional color: --color RRGGBB (default pure green).
 
 Requires: pip install hidapi   (run as root or with a udev rule for 0c70:f014)
 """
@@ -53,7 +53,7 @@ def open_device():
     h.open_path(pick["path"])
     return h
 
-# colour to write (default: pure green, full sat/brightness)
+# color to write (default: pure green, full sat/brightness)
 rgb = (0x00, 0xff, 0x00)
 if "--color" in sys.argv:
     s = sys.argv[sys.argv.index("--color") + 1].lstrip("#")

@@ -17,7 +17,7 @@ func TestStopBlendWaitsForLoop(t *testing.T) {
 	var inWrite sync.WaitGroup
 	reading := 20.0
 	src := aqua.BlendSource{Name: "test", From: 0, To: 100, Read: func() float64 {
-		reading += 10 // a new colour every tick
+		reading += 10 // a new color every tick
 		return reading
 	}}
 	inWrite.Add(1)
@@ -72,7 +72,7 @@ func TestStartBlendReplacesLoop(t *testing.T) {
 	}
 }
 
-// With no device open, System Status starts no loop, and ListDevices doesn't advertise a
+// With no device open, System Load starts no loop, and ListDevices doesn't advertise a
 // D5 Next (nor wait for it a second time).
 func TestNoPhantomD5Next(t *testing.T) {
 	s := New()

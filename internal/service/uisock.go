@@ -37,6 +37,21 @@ const UISocketPath = "/run/aquapx-ui.sock"
 type uiRequest struct {
 	Op       string         `json:"op"`
 	Settings *aqua.Settings `json:"settings,omitempty"`
+	Device   string         `json:"device,omitempty"` // "usb_reset": an aqua.USBDevices key
+}
+
+// uiDevice is a device the settings window's "Reset USB" menu lists.
+type uiDevice struct {
+	aqua.USBDevice
+	Connected bool `json:"connected"`
+}
+
+func uiDevices() []uiDevice {
+	out := make([]uiDevice, len(aqua.USBDevices))
+	for i, d := range aqua.USBDevices {
+		out[i] = uiDevice{d, aqua.USBConnected(d)}
+	}
+	return out
 }
 
 type uiReading struct {
@@ -57,6 +72,11 @@ type uiResponse struct {
 	// D5BrightnessNow is the D5 Next's master brightness as the plugin knows it (absent if
 	// unknown), for the settings window's brightness slider.
 	D5BrightnessNow *int `json:"d5_brightness_now,omitempty"`
+	// Devices are the devices that can be reset, and whether each is connected.
+	Devices []uiDevice `json:"devices,omitempty"`
+	// CoolerControl is CoolerControl's last lighting per output (aqua.Outputs keys), which an
+	// output follows when the window doesn't set it.
+	CoolerControl map[string]aqua.OutputLighting `json:"coolercontrol,omitempty"`
 }
 
 // ServeUI listens on path until the listener fails. owner is the uid allowed to connect: the
@@ -128,11 +148,17 @@ func (s *Server) handleUI(req uiRequest, settingsPath string) uiResponse {
 		if err != nil {
 			return uiResponse{Error: err.Error()}
 		}
-		resp := uiResponse{OK: true, Settings: &st, Readings: uiReadings(), Blend: s.activeBlends(), Outputs: aqua.Outputs()}
+		resp := uiResponse{OK: true, Settings: &st, Readings: uiReadings(), Blend: s.activeBlends(), Outputs: aqua.Outputs(),
+			Devices: uiDevices(), CoolerControl: s.ccLightingSettings()}
 		if b := s.cachedBrightness(); b >= 0 {
 			resp.D5BrightnessNow = &b
 		}
 		return resp
+	case "usb_reset":
+		if err := s.resetUSB(req.Device); err != nil {
+			return uiResponse{Error: err.Error()}
+		}
+		return uiResponse{OK: true}
 	case "set":
 		if req.Settings == nil {
 			return uiResponse{Error: "set needs settings"}
@@ -141,9 +167,13 @@ func (s *Server) handleUI(req uiRequest, settingsPath string) uiResponse {
 			return uiResponse{Error: err.Error()}
 		}
 		err := aqua.UpdateSettings(settingsPath, func(st *aqua.Settings) error {
-			open := st.OpenWindow // only the plugin page's button requests a window
+			// Only the plugin page's buttons request a window or a page USB reset (the window
+			// resets through "usb_reset"), so those and the last reset's result stay as they are.
+			open, reset, result := st.OpenWindow, st.USBReset, st.USBResetResult
+			logReq, logRes, winRes := st.LogRequest, st.LogResult, st.WindowResult
 			*st = *req.Settings
-			st.OpenWindow = open
+			st.OpenWindow, st.USBReset, st.USBResetResult = open, reset, result
+			st.LogRequest, st.LogResult, st.WindowResult = logReq, logRes, winRes
 			return nil
 		})
 		if err != nil {
@@ -187,8 +217,10 @@ func ValidateSettings(st aqua.Settings) error {
 		bad = append(bad, fmt.Sprintf("d5_brightness %d", *b))
 	}
 	for k, o := range st.FarbwerkOptions {
-		if k < "1" || k > "4" || len(k) != 1 || !validStrip(o.Strip) {
-			bad = append(bad, fmt.Sprintf("farbwerk_options/%s strip %q", k, o.Strip))
+		if k < "1" || k > "4" || len(k) != 1 {
+			bad = append(bad, fmt.Sprintf("farbwerk_options/%s", k))
+		} else if p := o.Problem(); p != "" {
+			bad = append(bad, fmt.Sprintf("farbwerk_options/%s %s", k, p))
 		}
 	}
 	if len(bad) > 0 {
@@ -202,6 +234,18 @@ func uiReadings() map[string]uiReading {
 	out := map[string]uiReading{}
 	for _, src := range aqua.BlendSources {
 		r := uiReading{Unit: src.Unit, Label: src.Label, From: src.From, To: src.To}
+		if v := src.Read(); !math.IsNaN(v) {
+			v = math.Round(v*10) / 10
+			r.Value = &v
+		}
+		out[src.Name] = r
+	}
+	// The D5 Next's other sensors, for its sensor modes (the rest are Blend sources above).
+	for _, src := range aqua.D5NextSources {
+		if src.Read == nil {
+			continue
+		}
+		r := uiReading{Unit: src.Unit, Label: src.Label, From: float64(src.From), To: float64(src.To)}
 		if v := src.Read(); !math.IsNaN(v) {
 			v = math.Round(v*10) / 10
 			r.Value = &v

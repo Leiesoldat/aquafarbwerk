@@ -1,16 +1,21 @@
-// Widgets shared by the settings window's panels: the pill toggle, the range bar, the colour
-// wheel (with numbered colour handles on its ring), the brightness bar and the palette.
+// Widgets shared by the settings window's panels: the pill toggle, the range bar, the color
+// wheel (with numbered color handles on its ring), the brightness bar, the palette, the 1-20
+// step slider and the fading curve editor.
 #pragma once
 
 #include <QAbstractButton>
+#include <QHBoxLayout>
 #include <QImage>
 #include <QLine>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QSlider>
+#include <QSpinBox>
 #include <QWidget>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <optional>
@@ -19,7 +24,7 @@
 static double hueOf(const QColor &c)
 {
     const double h = c.hsvHueF();
-    return h < 0 ? 0 : h; // achromatic colours have no hue
+    return h < 0 ? 0 : h; // achromatic colors have no hue
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -75,7 +80,7 @@ private:
 // ---------------------------------------------------------------------------------------------
 // RangeBar
 
-// RangeBar draws [from, to] on a scale from 0, coloured cold to hot, with the live reading
+// RangeBar draws [from, to] on a scale from 0, colored cold to hot, with the live reading
 // marked when there is one.
 class RangeBar : public QWidget
 {
@@ -153,27 +158,27 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
-// ColourWheel: hue around the circle, saturation from the centre. With two or more colours, the
-// ring around it shows the gradient 1 -> 2 -> ... with a numbered handle per colour: click a
-// handle to select that colour, drag it round the ring to change its hue.
+// ColorWheel: hue around the circle, saturation from the center. With two or more colors, the
+// ring around it shows the gradient 1 -> 2 -> ... with a numbered handle per color: click a
+// handle to select that color, drag it round the ring to change its hue.
 
-class ColourWheel : public QWidget
+class ColorWheel : public QWidget
 {
 public:
-    std::function<void(double hue, double sat)> onPick; // the selected colour, inside the wheel
-    std::function<void(int index, double hue)> onHue;   // a colour's ring handle dragged
-    std::function<void(int index)> onSelect;            // a colour's ring handle clicked
+    std::function<void(double hue, double sat)> onPick; // the selected color, inside the wheel
+    std::function<void(int index, double hue)> onHue;   // a color's ring handle dragged
+    std::function<void(int index)> onSelect;            // a color's ring handle clicked
 
-    // A fixed size: resizing the window widens the space beside the colour section instead.
+    // A fixed size: resizing the window widens the space beside the color section instead.
     static constexpr int kSize = 290;
 
-    explicit ColourWheel(QWidget *parent = nullptr) : QWidget(parent)
+    explicit ColorWheel(QWidget *parent = nullptr) : QWidget(parent)
     {
         setFixedSize(kSize, kSize);
         setCursor(Qt::CrossCursor);
     }
 
-    void setColours(const std::vector<QColor> &cols, int selected)
+    void setColors(const std::vector<QColor> &cols, int selected)
     {
         cols_ = cols;
         selected_ = selected;
@@ -187,7 +192,7 @@ protected:
     {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        const QPointF c = centre();
+        const QPointF c = center();
         const double r = radius();
         if (wheel_.size() != size() * devicePixelRatioF())
             renderWheel();
@@ -246,7 +251,7 @@ protected:
 private:
     static constexpr double kRing = 10, kGap = 8, kHandle = 9;
 
-    QPointF centre() const { return QPointF(width() / 2.0, height() / 2.0); }
+    QPointF center() const { return QPointF(width() / 2.0, height() / 2.0); }
     double radius() const { return std::min(width(), height()) / 2.0 - kRing - kGap - kHandle; }
 
     void renderWheel()
@@ -257,7 +262,7 @@ private:
         wheel_.fill(Qt::transparent);
         QPainter p(&wheel_);
         p.setRenderHint(QPainter::Antialiasing);
-        const QPointF c = centre();
+        const QPointF c = center();
         const double r = radius();
         QConicalGradient hue(c, 0);
         for (int i = 0; i <= 12; i++) {
@@ -280,7 +285,7 @@ private:
         return QPointF(c.x() + std::cos(a) * sat * r, c.y() - std::sin(a) * sat * r);
     }
 
-    // The ring from colour a's hue to colour b's, the short way round, shaded a -> b, with an
+    // The ring from color a's hue to color b's, the short way round, shaded a -> b, with an
     // arrowhead near b showing the direction.
     void segment(QPainter &p, const QPointF &c, double ringR, const QColor &a, const QColor &b) const
     {
@@ -351,7 +356,7 @@ private:
     {
         if (cols_.size() < 2)
             return -1;
-        const QPointF c = centre();
+        const QPointF c = center();
         const double ringR = radius() + kGap + kRing / 2;
         // The selected handle is drawn on top, so it wins when handles overlap.
         if (selected_ >= 0 && selected_ < int(cols_.size()) &&
@@ -365,7 +370,7 @@ private:
 
     double angleAt(const QPointF &pos) const
     {
-        const QPointF c = centre();
+        const QPointF c = center();
         double a = std::atan2(c.y() - pos.y(), pos.x() - c.x()) / (2 * M_PI);
         if (a < 0)
             a += 1;
@@ -376,7 +381,7 @@ private:
     {
         if (!onPick)
             return;
-        const QPointF c = centre();
+        const QPointF c = center();
         const double dist = QLineF(c, pos).length();
         if (dist > radius() + kGap) // outside the wheel: ignore (the ring is for handles)
             return;
@@ -390,7 +395,7 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
-// BrightnessBar: black to the colour at full brightness; click or drag to set the brightness.
+// BrightnessBar: black to the color at full brightness; click or drag to set the brightness.
 
 class BrightnessBar : public QWidget
 {
@@ -402,9 +407,9 @@ public:
         setMinimumHeight(22);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     }
-    void setColour(const QColor &c)
+    void setColor(const QColor &c)
     {
-        colour_ = c;
+        color_ = c;
         update();
     }
 
@@ -416,11 +421,11 @@ protected:
         const QRectF bar(6, 4, width() - 12, 12);
         QLinearGradient g(bar.topLeft(), bar.topRight());
         g.setColorAt(0, Qt::black);
-        g.setColorAt(1, QColor::fromHsvF(hueOf(colour_), colour_.hsvSaturationF(), 1));
+        g.setColorAt(1, QColor::fromHsvF(hueOf(color_), color_.hsvSaturationF(), 1));
         p.setPen(QPen(palette().color(QPalette::Mid), 1));
         p.setBrush(g);
         p.drawRoundedRect(bar, 3, 3);
-        const double x = bar.left() + bar.width() * colour_.valueF();
+        const double x = bar.left() + bar.width() * color_.valueF();
         QPolygonF tri;
         tri << QPointF(x, bar.bottom() - 2) << QPointF(x - 5, bar.bottom() + 6) << QPointF(x + 5, bar.bottom() + 6);
         p.setPen(QPen(Qt::black, 1));
@@ -440,11 +445,11 @@ private:
         if (isEnabled() && onPick)
             onPick(std::clamp((x - 6) / (width() - 12), 0.0, 1.0));
     }
-    QColor colour_ = Qt::white;
+    QColor color_ = Qt::white;
 };
 
 // ---------------------------------------------------------------------------------------------
-// SwatchGrid: a palette of preset colours, two columns.
+// SwatchGrid: a palette of preset colors, two columns.
 
 class SwatchGrid : public QWidget
 {
@@ -454,11 +459,11 @@ public:
     explicit SwatchGrid(QWidget *parent = nullptr) : QWidget(parent)
     {
         // Black and white, then hues in steps around the wheel: a full and a lighter row each.
-        colours_ = {Qt::black, Qt::white};
+        colors_ = {Qt::black, Qt::white};
         for (int i = 0; i < 15; i++) {
             const double h = i / 15.0;
-            colours_.push_back(QColor::fromHsvF(h, 1, 1));
-            colours_.push_back(QColor::fromHsvF(std::fmod(h + 1.0 / 30, 1.0), 0.85, 1));
+            colors_.push_back(QColor::fromHsvF(h, 1, 1));
+            colors_.push_back(QColor::fromHsvF(std::fmod(h + 1.0 / 30, 1.0), 0.85, 1));
         }
         setFixedSize(2 * kCell + 3, rows() * kCell + rows() - 1);
         setCursor(Qt::PointingHandCursor);
@@ -468,62 +473,220 @@ protected:
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
-        for (int i = 0; i < int(colours_.size()); i++)
-            p.fillRect(cell(i), isEnabled() ? colours_[i] : colours_[i].darker(160));
+        for (int i = 0; i < int(colors_.size()); i++)
+            p.fillRect(cell(i), isEnabled() ? colors_[i] : colors_[i].darker(160));
     }
     void mousePressEvent(QMouseEvent *e) override
     {
         if (!isEnabled() || !onPick)
             return;
-        for (int i = 0; i < int(colours_.size()); i++)
+        for (int i = 0; i < int(colors_.size()); i++)
             if (cell(i).contains(e->position().toPoint()))
-                onPick(colours_[i]);
+                onPick(colors_[i]);
     }
 
 private:
     static constexpr int kCell = 16;
-    int rows() const { return (int(colours_.size()) + 1) / 2; }
+    int rows() const { return (int(colors_.size()) + 1) / 2; }
     QRect cell(int i) const { return QRect((i % 2) * (kCell + 3), (i / 2) * (kCell + 1), kCell, kCell); }
-    std::vector<QColor> colours_;
+    std::vector<QColor> colors_;
 };
 
 // ---------------------------------------------------------------------------------------------
-// LedPreview: a row of LED squares showing roughly what the effect looks like.
+// StepSlider: aquasuite's 1-20 slider with its number box. 0 is "Unknown" (a device value
+// that isn't one of the steps); the box shows it until a step is picked.
 
-class LedPreview : public QWidget
+class StepSlider : public QWidget
 {
 public:
-    static constexpr int kLeds = 30;
+    std::function<void()> onChange;
 
-    explicit LedPreview(QWidget *parent = nullptr) : QWidget(parent)
+    explicit StepSlider(QWidget *parent = nullptr) : QWidget(parent)
     {
-        setFixedHeight(kCell + 2);
-        setMinimumWidth(kLeds * (kCell + 3));
-        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-        leds_.assign(kLeds, QColor(60, 60, 60));
+        box_ = new QSpinBox;
+        box_->setRange(0, 20);
+        box_->setSpecialValueText(QStringLiteral("Unknown"));
+        box_->setKeyboardTracking(false);
+        slider_ = new QSlider(Qt::Horizontal);
+        slider_->setRange(1, 20);
+        slider_->setTickPosition(QSlider::TicksBelow);
+        slider_->setTickInterval(1);
+        auto *l = new QHBoxLayout(this);
+        l->setContentsMargins(0, 0, 0, 0);
+        l->addWidget(box_);
+        l->addWidget(slider_, 1);
+        QObject::connect(slider_, &QSlider::valueChanged, this, [this](int v) {
+            if (syncing_)
+                return;
+            syncing_ = true;
+            box_->setValue(v);
+            box_->setMinimum(1); // a picked step can't go back to Unknown
+            syncing_ = false;
+            if (onChange)
+                onChange();
+        });
+        QObject::connect(box_, &QSpinBox::valueChanged, this, [this](int v) {
+            if (syncing_ || v == 0)
+                return;
+            syncing_ = true;
+            slider_->setValue(v);
+            box_->setMinimum(1);
+            syncing_ = false;
+            if (onChange)
+                onChange();
+        });
     }
-    void setLeds(const std::vector<QColor> &leds)
+
+    int value() const { return box_->value(); }
+    void setValue(int v)
     {
-        leds_ = leds;
-        leds_.resize(kLeds, QColor(60, 60, 60));
+        syncing_ = true;
+        const bool known = v >= 1 && v <= 20;
+        box_->setMinimum(known ? 1 : 0);
+        box_->setValue(known ? v : 0);
+        slider_->setValue(known ? v : 1);
+        syncing_ = false;
+    }
+
+private:
+    QSpinBox *box_ = nullptr;
+    QSlider *slider_ = nullptr;
+    bool syncing_ = false;
+};
+
+// ---------------------------------------------------------------------------------------------
+// FadeCurve: the Farbwerk fading effect's brightness curve, like aquasuite's graph: eight
+// points across the width, the ends fixed at 0 %, the six between dragged up and down
+// (values 0..4095 = 0-100 %).
+
+class FadeCurve : public QWidget
+{
+public:
+    std::function<void()> onChange;
+
+    explicit FadeCurve(QWidget *parent = nullptr) : QWidget(parent)
+    {
+        setMinimumHeight(150);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        setMouseTracking(true);
+    }
+
+    QSize sizeHint() const override { return {480, 170}; }
+
+    void setPoints(const std::array<int, 6> &pts)
+    {
+        pts_ = pts;
         update();
     }
-    QSize sizeHint() const override { return {kLeds * (kCell + 3), kCell + 2}; }
+    const std::array<int, 6> &points() const { return pts_; }
 
 protected:
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        for (int i = 0; i < kLeds; i++) {
-            const QRectF r(1 + i * (kCell + 3), 1, kCell, kCell);
-            p.setPen(QPen(QColor(0, 0, 0, 160), 1));
-            p.setBrush(leds_[i]);
-            p.drawRoundedRect(r, 2, 2);
+        const QPalette pal = palette();
+        const QRectF a = area();
+        const QColor grid = pal.color(QPalette::Mid);
+        QFont f = font();
+        if (f.pointSizeF() > 0)
+            f.setPointSizeF(f.pointSizeF() * 0.8);
+        p.setFont(f);
+        const QFontMetrics fm(f);
+        for (int pct : {0, 25, 50, 75, 100}) {
+            const double y = a.bottom() - a.height() * pct / 100.0;
+            p.setPen(QPen(grid, pct == 0 ? 1.5 : 0.6));
+            p.drawLine(QPointF(a.left(), y), QPointF(a.right(), y));
+            p.setPen(pal.color(QPalette::PlaceholderText));
+            const QString t = QString::number(pct);
+            p.drawText(QPointF(a.left() - 6 - fm.horizontalAdvance(t), y + fm.ascent() / 2.5), t);
         }
+        QPolygonF line;
+        for (int i = 0; i < 8; i++)
+            line << pointAt(i);
+        QPolygonF fill = line;
+        fill << QPointF(a.right(), a.bottom()) << QPointF(a.left(), a.bottom());
+        QColor fc = pal.color(QPalette::Highlight);
+        fc.setAlphaF(0.55);
+        p.setPen(Qt::NoPen);
+        p.setBrush(fc);
+        p.drawPolygon(fill);
+        p.setPen(QPen(pal.color(QPalette::Highlight).lighter(130), 2));
+        p.setBrush(Qt::NoBrush);
+        p.drawPolyline(line);
+        for (int i = 0; i < 8; i++) {
+            const bool fixed = i == 0 || i == 7;
+            p.setPen(Qt::NoPen);
+            p.setBrush(fixed ? pal.color(QPalette::Mid) : (i - 1 == hover_ || i - 1 == drag_ ? pal.color(QPalette::Text)
+                                                                                           : pal.color(QPalette::Light)));
+            p.drawEllipse(pointAt(i), fixed ? 3.0 : 5.0, fixed ? 3.0 : 5.0);
+        }
+        if (drag_ >= 0 || hover_ >= 0) {
+            const int i = drag_ >= 0 ? drag_ : hover_;
+            const QString t = QStringLiteral("%1 %").arg(pts_[i] * 100.0 / 4095, 0, 'f', 1);
+            const QPointF pt = pointAt(i + 1);
+            p.setPen(pal.color(QPalette::Text));
+            p.drawText(QPointF(pt.x() - fm.horizontalAdvance(t) / 2.0, pt.y() - 9), t);
+        }
+    }
+    void mousePressEvent(QMouseEvent *e) override
+    {
+        drag_ = nearest(e->position());
+        if (drag_ >= 0)
+            moveTo(e->position().y());
+    }
+    void mouseMoveEvent(QMouseEvent *e) override
+    {
+        if (drag_ >= 0) {
+            moveTo(e->position().y());
+        } else {
+            const int h = nearest(e->position());
+            if (h != hover_) {
+                hover_ = h;
+                update();
+            }
+        }
+    }
+    void mouseReleaseEvent(QMouseEvent *) override
+    {
+        drag_ = -1;
+        update();
+    }
+    void leaveEvent(QEvent *) override
+    {
+        hover_ = -1;
+        update();
     }
 
 private:
-    static constexpr int kCell = 12;
-    std::vector<QColor> leds_;
+    QRectF area() const { return QRectF(30, 22, width() - 44, height() - 32); }
+    QPointF pointAt(int i) const // i: 0..7, the ends included
+    {
+        const QRectF a = area();
+        const double v = (i == 0 || i == 7) ? 0 : pts_[i - 1] / 4095.0;
+        return {a.left() + a.width() * i / 7.0, a.bottom() - a.height() * v};
+    }
+    int nearest(const QPointF &pos) const // the movable point (0..5) under pos, or -1
+    {
+        for (int i = 0; i < 6; i++) {
+            if (std::abs(pos.x() - pointAt(i + 1).x()) < area().width() / 14.0)
+                return isEnabled() ? i : -1;
+        }
+        return -1;
+    }
+    void moveTo(double y)
+    {
+        const QRectF a = area();
+        const int v = static_cast<int>(std::lround(std::clamp((a.bottom() - y) / a.height(), 0.0, 1.0) * 4095));
+        if (v != pts_[drag_]) {
+            pts_[drag_] = v;
+            update();
+            if (onChange)
+                onChange();
+        }
+    }
+
+    std::array<int, 6> pts_{};
+    int drag_ = -1, hover_ = -1;
 };
+

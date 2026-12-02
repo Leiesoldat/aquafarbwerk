@@ -4,6 +4,7 @@
 package main
 
 import (
+	"io"
 	"log"
 	"net"
 	"os"
@@ -21,6 +22,8 @@ import (
 )
 
 func main() {
+	// Keep the recent log for the plugin page's "Plugin log" section too (journald still gets it).
+	log.SetOutput(io.MultiWriter(os.Stderr, service.PluginLog))
 	log.Printf("aquapx-plugin starting, build %s", buildID())
 	sock := os.Getenv("AQUAPX_SOCK")
 	if sock == "" {
@@ -31,6 +34,8 @@ func main() {
 	// Listen + serve immediately; open the pump in the background so coolercontrold's launch
 	// window can't kill us before the device is ready (matches coolerlink's listen-first).
 	svc := service.New()
+	// Outputs set in the settings window ignore CoolerControl from the first request on.
+	svc.LoadPageOwned(aqua.SettingsPath())
 	lis, err := net.Listen("unix", sock)
 	if err != nil {
 		log.Fatalf("listen on %s: %v", sock, err)

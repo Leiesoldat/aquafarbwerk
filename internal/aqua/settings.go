@@ -1,6 +1,7 @@
 package aqua
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -26,10 +27,14 @@ type Settings struct {
 	Blend    map[string][2]float64 `json:"blend,omitempty"`
 	Sensor   map[string][2]float64 `json:"sensor,omitempty"`
 	Farbwerk map[string][2]float64 `json:"farbwerk,omitempty"`
+	// SensorSource: the data source (a D5NextSources / LeakshieldSources name) each Sensor
+	// range belongs to. When an output switches source, its range is the device's (aquasuite's
+	// default for the new source) rather than the old source's, which is in other units.
+	SensorSource map[string]string `json:"sensor_source,omitempty"`
 	// FarbwerkOptions: per Farbwerk output ("1".."4"), its strip type and fading effect. Like
 	// the ranges, the plugin fills in the device's current values and writes changes.
 	FarbwerkOptions map[string]FarbwerkOutputOptions `json:"farbwerk_options,omitempty"`
-	// Lighting holds the outputs whose mode and colours are set on aquapx's settings page
+	// Lighting holds the outputs whose mode and colors are set on aquapx's settings page
 	// (see OutputLighting and Outputs). The plugin applies them and ignores CoolerControl's
 	// lighting setting for those outputs; outputs not listed follow CoolerControl as usual.
 	Lighting map[string]OutputLighting `json:"lighting,omitempty"`
@@ -37,16 +42,139 @@ type Settings struct {
 	// RGBpx LEDs) when set in the settings window. While set, the plugin ignores CoolerControl's
 	// "D5 Next Brightness" channel.
 	D5Brightness *int `json:"d5_brightness,omitempty"`
+	// D5StripsOff is aquasuite's Strips switch, off: the D5 Next's LEDs off (the pump ring dark,
+	// the RGBpx header on its fallback color), the effects and colors kept. Set in the
+	// settings window, under the RGBpx LED tab with the brightness.
+	D5StripsOff bool `json:"d5_strips_off,omitempty"`
 	// OpenWindow is set (to the time, in ms since 1970) by the plugin page's "Open settings
 	// window" button: the plugin then opens the Qt settings window in the desktop session and
 	// clears it. Only a fixed program is started; this field can't choose what runs.
 	OpenWindow int64 `json:"open_window,omitempty"`
+	// USBReset is set by the plugin page's "Reset USB" buttons: the plugin resets that device
+	// (a USBDevices key), records the outcome in USBResetResult and clears the request.
+	USBReset *USBResetRequest `json:"usb_reset,omitempty"`
+	// USBResetResult is the outcome of the last USB reset the page asked for.
+	USBResetResult *USBResetResult `json:"usb_reset_result,omitempty"`
+	// WindowResult is how the last "Open settings window" request went, for the plugin page.
+	WindowResult *WindowResult `json:"window_result,omitempty"`
+	// LogRequest is set (to the time, in ms since 1970) by the plugin page's "Plugin log"
+	// section: the plugin answers in LogResult with its recent log lines and clears it.
+	LogRequest int64 `json:"log_request,omitempty"`
+	// LogResult is the plugin's answer to the last LogRequest.
+	LogResult *LogResult `json:"log_result,omitempty"`
 }
 
-// FarbwerkOutputOptions are a Farbwerk output's options besides mode, colours and range.
+// WindowResult is how the plugin page's "Open settings window" request made at At went: the
+// program started, other copies of the window found (only one should be kept), or an error.
+type WindowResult struct {
+	At      int64    `json:"at"`
+	Program string   `json:"program,omitempty"`
+	Others  []string `json:"others,omitempty"`
+	Error   string   `json:"error,omitempty"`
+}
+
+// LogResult is the plugin's recent log, for the LogRequest made at At.
+type LogResult struct {
+	At    int64    `json:"at"`
+	Lines []string `json:"lines"`
+}
+
+// USBResetRequest asks for a USB reset of Device at At (ms since 1970).
+type USBResetRequest struct {
+	Device string `json:"device"`
+	At     int64  `json:"at"`
+}
+
+// USBResetResult is how a USB reset went (Error "" when it worked).
+type USBResetResult struct {
+	Device string `json:"device"`
+	At     int64  `json:"at"`
+	Error  string `json:"error,omitempty"`
+}
+
+// FarbwerkOutputOptions are a Farbwerk output's options besides mode, colors and range.
+// Refresh, Filter and Optimized are nil when unknown: a file written before they existed, or
+// a device value aquapx can't map. A nil field is left as the device has it.
 type FarbwerkOutputOptions struct {
 	Strip  string `json:"strip"`  // a FarbwerkStripTypes name: "grb" or "brg"
 	Fading bool   `json:"fading"` // aquasuite's "Fading effect"
+	// Refresh is aquasuite's "Refresh speed" setting: a FarbwerkRefreshSpeeds key.
+	Refresh *int `json:"refresh,omitempty"`
+	// Filter is aquasuite's "Controller source low-pass filter", 0-255 as aquasuite shows it.
+	Filter *int `json:"filter,omitempty"`
+	// Optimized is aquasuite's "Optimized colors for Aqua Computer LED strip".
+	Optimized *bool `json:"optimized,omitempty"`
+	// FadeSpeed is the fading effect's "Effect speed", 1-20 as aquasuite shows it.
+	FadeSpeed *int `json:"fade_speed,omitempty"`
+	// FadeCurve is the fading effect's brightness curve: the six points between its fixed 0 %
+	// ends, each 0-4095 (0-100 %).
+	FadeCurve *[6]int `json:"fade_curve,omitempty"`
+}
+
+// Equal reports whether o and p hold the same options.
+func (o FarbwerkOutputOptions) Equal(p FarbwerkOutputOptions) bool {
+	return o.Strip == p.Strip && o.Fading == p.Fading &&
+		eqPtr(o.Refresh, p.Refresh) && eqPtr(o.Filter, p.Filter) && eqPtr(o.Optimized, p.Optimized) &&
+		eqPtr(o.FadeSpeed, p.FadeSpeed) && eqPtr(o.FadeCurve, p.FadeCurve)
+}
+
+// FillFrom returns o with its unknown (nil) fields taken from p, and whether any was taken.
+func (o FarbwerkOutputOptions) FillFrom(p FarbwerkOutputOptions) (FarbwerkOutputOptions, bool) {
+	filled := false
+	if o.Refresh == nil && p.Refresh != nil {
+		v := *p.Refresh
+		o.Refresh, filled = &v, true
+	}
+	if o.Filter == nil && p.Filter != nil {
+		v := *p.Filter
+		o.Filter, filled = &v, true
+	}
+	if o.Optimized == nil && p.Optimized != nil {
+		v := *p.Optimized
+		o.Optimized, filled = &v, true
+	}
+	if o.FadeSpeed == nil && p.FadeSpeed != nil {
+		v := *p.FadeSpeed
+		o.FadeSpeed, filled = &v, true
+	}
+	if o.FadeCurve == nil && p.FadeCurve != nil {
+		v := *p.FadeCurve
+		o.FadeCurve, filled = &v, true
+	}
+	return o, filled
+}
+
+// Problem describes what is wrong with o ("" if nothing).
+func (o FarbwerkOutputOptions) Problem() string {
+	if _, ok := FarbwerkStripTypes[o.Strip]; !ok {
+		return fmt.Sprintf("strip %q", o.Strip)
+	}
+	if o.Refresh != nil {
+		if _, ok := FarbwerkRefreshSpeeds[*o.Refresh]; !ok {
+			return fmt.Sprintf("refresh %d", *o.Refresh)
+		}
+	}
+	if o.Filter != nil && (*o.Filter < 0 || *o.Filter > 255) {
+		return fmt.Sprintf("filter %d", *o.Filter)
+	}
+	if o.FadeSpeed != nil && (*o.FadeSpeed < 1 || *o.FadeSpeed > 20) {
+		return fmt.Sprintf("fade_speed %d", *o.FadeSpeed)
+	}
+	if o.FadeCurve != nil {
+		for _, v := range o.FadeCurve {
+			if v < 0 || v > 4095 {
+				return fmt.Sprintf("fade_curve point %d", v)
+			}
+		}
+	}
+	return ""
+}
+
+func eqPtr[T comparable](a, b *T) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 // SensorOutputs are the Settings.Sensor keys.
@@ -72,11 +200,18 @@ func loadSettings(path string) (Settings, error) {
 	b, err := os.ReadFile(path)
 	switch {
 	case err == nil:
-		if err := json.Unmarshal(b, &s); err != nil {
+		if err := json.Unmarshal(americanKeys(b), &s); err != nil {
 			return Settings{}, fmt.Errorf("%s: %w", path, err)
 		}
 	case !os.IsNotExist(err):
 		return Settings{}, err
+	}
+	// Sensor and Blend modes saved for the D5 Next before they were dropped (2026-12-01): the
+	// output goes back to CoolerControl instead of the whole lighting failing validation.
+	for _, key := range []string{"d5pump", "d5rgbpx"} {
+		if l, ok := s.Lighting[key]; ok && D5RetiredMode(l.Mode) {
+			delete(s.Lighting, key)
+		}
 	}
 	if s.Blend == nil {
 		legacy := map[string][2]float64{}
@@ -139,4 +274,13 @@ func RecordFarbwerkRange(path string, n int, from, to float64) error {
 		s.Farbwerk = setRange(s.Farbwerk, strconv.Itoa(n), from, to)
 		return nil
 	})
+}
+
+// americanKeys renames the British-spelled keys of settings saved before 2026-12-02 to the
+// American ones used since: "colours", "colour_list", effect setting and switch names such as
+// "colour_change_speed" (every key starting "colour"), and "optimised". Values are numbers,
+// hex colors and mode names, which never start with them. The settings page does the same.
+func americanKeys(b []byte) []byte {
+	b = bytes.ReplaceAll(b, []byte(`"colour`), []byte(`"color`))
+	return bytes.ReplaceAll(b, []byte(`"optimised"`), []byte(`"optimized"`))
 }

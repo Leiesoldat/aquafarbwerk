@@ -11,10 +11,10 @@ import (
 
 // The user's example: blue/green/orange/red across 1500-5000 rpm; 2900 rpm lies between green
 // (2667) and orange (3833), 20% of the way, so it's mostly green.
-func TestBlendColour(t *testing.T) {
+func TestBlendColor(t *testing.T) {
 	blue, green, orange, red := [3]byte{0, 0, 255}, [3]byte{0, 255, 0}, [3]byte{255, 128, 0}, [3]byte{255, 0, 0}
 	cs := [][3]byte{blue, green, orange, red}
-	got := BlendColour(cs, 1500, 5000, 2900)
+	got := BlendColor(cs, 1500, 5000, 2900)
 	// p = 0.4, x = 1.2: 80% green + 20% orange.
 	want := [3]byte{51, 230, 0}
 	if got != want {
@@ -24,19 +24,19 @@ func TestBlendColour(t *testing.T) {
 		v    float64
 		want [3]byte
 	}{{1000, blue}, {1500, blue}, {5000, red}, {9000, red}} {
-		if got := BlendColour(cs, 1500, 5000, c.v); got != c.want {
+		if got := BlendColor(cs, 1500, 5000, c.v); got != c.want {
 			t.Errorf("%v rpm = %v, want %v", c.v, got, c.want)
 		}
 	}
-	if got := BlendColour([][3]byte{blue, red}, 20, 40, 30); got != [3]byte{128, 0, 128} {
-		t.Errorf("2 colours midpoint = %v", got)
+	if got := BlendColor([][3]byte{blue, red}, 20, 40, 30); got != [3]byte{128, 0, 128} {
+		t.Errorf("2 colors midpoint = %v", got)
 	}
-	if got := BlendColour([][3]byte{green}, 0, 1, 0.5); got != green {
-		t.Errorf("1 colour = %v", got)
+	if got := BlendColor([][3]byte{green}, 0, 1, 0.5); got != green {
+		t.Errorf("1 color = %v", got)
 	}
 }
 
-func TestHwmonLabelled(t *testing.T) {
+func TestHwmonLabeled(t *testing.T) {
 	root := t.TempDir()
 	old := hwmonRoot
 	hwmonRoot = root
@@ -66,7 +66,7 @@ func TestHwmonLabelled(t *testing.T) {
 	}
 }
 
-// The loop writes the mixed colour, follows a range change from the shared file, and skips
+// The loop writes the mixed color, follows a range change from the shared file, and skips
 // writes when nothing visibly changes.
 func TestRunBlend(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
@@ -94,8 +94,8 @@ func TestRunBlend(t *testing.T) {
 	if n != 1 {
 		t.Errorf("steady reading wrote %d times, want 1", n)
 	}
-	if first != BlendColour([][3]byte{{0, 0, 255}, {255, 0, 0}}, 1500, 5000, 2900) {
-		t.Errorf("first colour %v", first)
+	if first != BlendColor([][3]byte{{0, 0, 255}, {255, 0, 0}}, 1500, 5000, 2900) {
+		t.Errorf("first color %v", first)
 	}
 	if err := SetBlendRange(path, "leakshield", 2000, 2900); err != nil {
 		t.Fatal(err)
@@ -106,7 +106,7 @@ func TestRunBlend(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	if writes[len(writes)-1] != [3]byte{255, 0, 0} {
-		t.Errorf("after range 2000-2900 the colour is %v, want red", writes[len(writes)-1])
+		t.Errorf("after range 2000-2900 the color is %v, want red", writes[len(writes)-1])
 	}
 	if err := SetBlendRange(path, "nope", 1, 2); err == nil {
 		t.Error("unknown output accepted")
@@ -134,8 +134,8 @@ func TestBlendRangesLegacyFile(t *testing.T) {
 
 func TestOutputModeKinds(t *testing.T) {
 	want := map[string]map[string][2]string{
-		"d5pump":     {"blend-cputemp": {"blend", "cputemp"}, "water-bright": {"sensor", "water"}, "static": {"", ""}},
-		"leakshield": {"pressure-gradient": {"sensor", "pressure"}, "pumpspeed-bar": {"sensor", "pumpspeed"}},
+		"d5pump":     {"static": {"", ""}, "bargraph": {"", ""}}, // no sensor / Blend modes since 2026-12-01
+		"leakshield": {"blend-cputemp": {"blend", "cputemp"}, "pressure-gradient": {"sensor", "pressure"}, "pumpspeed-bar": {"sensor", "pumpspeed"}},
 		"fw2":        {"gputemp": {"temp", "gputemp"}, "sensor3": {"temp", "fwsensor3"}, "rotating": {"", ""}},
 	}
 	for _, o := range Outputs() {

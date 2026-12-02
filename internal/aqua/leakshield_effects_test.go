@@ -59,8 +59,8 @@ func TestLeakshieldEffectBlocksReproduceCaptures(t *testing.T) {
 	}
 }
 
-// The capture used red as the base colour, so for effects whose primary slot held red,
-// applying red must also reproduce the capture exactly — and the colour must only ever land
+// The capture used red as the base color, so for effects whose primary slot held red,
+// applying red must also reproduce the capture exactly — and the color must only ever land
 // in the primary slot.
 func TestLeakshieldEffectPrimarySlot(t *testing.T) {
 	fx, _ := loadLSEffects(t)
@@ -85,7 +85,7 @@ func TestLeakshieldEffectPrimarySlot(t *testing.T) {
 			_ = lsApplyEffect(red, name, true, 255, 0, 0)
 			lsFixCRC(red)
 			if string(red) != string(fx[name]) {
-				t.Errorf("%s: red base colour doesn't reproduce the capture", name)
+				t.Errorf("%s: red base color doesn't reproduce the capture", name)
 			}
 		}
 	}

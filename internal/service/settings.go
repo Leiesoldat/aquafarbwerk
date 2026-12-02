@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"aquapx/internal/aqua"
@@ -22,6 +23,11 @@ type rangeTarget struct {
 	rec func(s *aqua.Settings, r [2]float64)
 	// want returns the range the settings ask for, if any.
 	want func(s aqua.Settings) ([2]float64, bool)
+	// Sensor ranges only: src is the data source the output follows now ("" if unknown),
+	// wantSrc the one the saved range belongs to, recSrc stores it.
+	src     func() string
+	wantSrc func(s aqua.Settings) string
+	recSrc  func(s *aqua.Settings, src string)
 }
 
 // rangeTargets lists the on-device ranges for the devices open now: the D5 Next's pump ring
@@ -43,7 +49,15 @@ func (s *Server) rangeTargets() []rangeTarget {
 				}
 				st.Sensor[out] = r
 			},
-			want: func(st aqua.Settings) ([2]float64, bool) { r, ok := st.Sensor[out]; return r, ok },
+			want:    func(st aqua.Settings) ([2]float64, bool) { r, ok := st.Sensor[out]; return r, ok },
+			src:     func() string { return s.sensorSource(out) },
+			wantSrc: func(st aqua.Settings) string { return st.SensorSource[out] },
+			recSrc: func(st *aqua.Settings, src string) {
+				if st.SensorSource == nil {
+					st.SensorSource = map[string]string{}
+				}
+				st.SensorSource[out] = src
+			},
 		}
 	}
 	if d := s.getDev(); d != nil {
@@ -98,14 +112,18 @@ func (s *Server) RunSettings(stop <-chan struct{}, path string) {
 	runSettings(stop, path, settingsPoll, settingsDeps{
 		targets:    s.rangeTargets,
 		openWindow: func() error { return launchWindow(owner) },
+		windowCopies: func() (string, []string) { return windowCopiesFor(owner) },
 		fwOptions:  s.farbwerkOptions,
+		usbReset:   s.resetUSB,
 		brightness: &brightnessTarget{
 			current:  s.cachedBrightness,
 			set:      s.setBrightness,
 			setOwned: s.setBrightnessOwned,
 		},
+		strips:        s.setStrips,
 		setPageOwned:  s.setPageOwned,
 		applyLighting: s.applyPageLighting,
+		releaseLighting: s.releaseToCC,
 	})
 }
 
@@ -113,14 +131,24 @@ func (s *Server) RunSettings(stop <-chan struct{}, path string) {
 type settingsDeps struct {
 	targets    func() []rangeTarget
 	openWindow func() error
+	// windowCopies is the window program the button starts and the other copies found; nil in
+	// tests.
+	windowCopies func() (string, []string)
 	// setPageOwned tells the plugin which outputs the settings page controls.
 	setPageOwned func(owned map[string]bool)
-	// applyLighting applies one output's page-set mode and colours.
+	// applyLighting applies one output's page-set mode and colors.
 	applyLighting func(key string, l aqua.OutputLighting) error
+	// releaseLighting puts an output the page stopped setting back on CoolerControl's lighting;
+	// nil in tests.
+	releaseLighting func(key string)
 	// fwOptions returns the Farbwerk's options access, or nil while there's no Farbwerk.
 	fwOptions func() *optionsTarget
 	// brightness is the D5 Next's master brightness access (nil in tests that don't use it).
 	brightness *brightnessTarget
+	// strips sets the D5 Next's Strips switch (aquasuite's; on = LEDs on); nil in tests.
+	strips func(on bool) error
+	// usbReset resets a device (an aqua.USBDevices key); nil in tests that don't use it.
+	usbReset func(device string) error
 }
 
 // brightnessTarget sets the D5 Next's master brightness from the settings.
@@ -130,7 +158,8 @@ type brightnessTarget struct {
 	setOwned func(bool)          // the settings (not CoolerControl) control it
 }
 
-// optionsTarget reads and writes the Farbwerk outputs' options (strip type, fading).
+// optionsTarget reads and writes the Farbwerk outputs' options (strip type, fading with its
+// speed and curve, refresh speed, low-pass filter, optimized colors).
 type optionsTarget struct {
 	read func() (map[string]aqua.FarbwerkOutputOptions, error)
 	set  func(key string, o aqua.FarbwerkOutputOptions) error
@@ -150,7 +179,7 @@ func (s *Server) farbwerkOptions() *optionsTarget {
 			}
 			m := map[string]aqua.FarbwerkOutputOptions{}
 			for i, o := range outs {
-				m[strconv.Itoa(i+1)] = aqua.FarbwerkOutputOptions{Strip: aqua.FarbwerkStripKey(o.StripType), Fading: o.Fading}
+				m[strconv.Itoa(i+1)] = o.Options()
 			}
 			return m, nil
 		},
@@ -159,14 +188,7 @@ func (s *Server) farbwerkOptions() *optionsTarget {
 			if err != nil {
 				return err
 			}
-			t, ok := aqua.FarbwerkStripTypes[o.Strip]
-			if !ok {
-				return fmt.Errorf("unknown strip type %q", o.Strip)
-			}
-			if err := f.SetStripType(n, t); err != nil {
-				return err
-			}
-			return f.SetFading(n, o.Fading)
+			return f.SetOptions(n, o)
 		},
 	}
 }
@@ -177,8 +199,10 @@ const windowRequestMaxAge = time.Minute
 
 func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settingsDeps) {
 	known := map[string][2]float64{}                    // what each device has, as far as we know
+	knownSrc := map[string]string{}                     // sensor targets: the source known[key] was read for
 	retryAt := map[string]time.Time{}                   // failed writes and reads wait until then
 	applied := map[string]string{}                      // page-set lighting last applied per output, as JSON
+	stripsLast := ""                                    // the Strips switch last applied ("on" / "off")
 	var knownOpts map[string]aqua.FarbwerkOutputOptions // the Farbwerk's options, once read
 	var lastMod time.Time
 	var cur aqua.Settings
@@ -200,8 +224,22 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 				continue
 			}
 			cur, lastMod = st, fi.ModTime()
+			if r := cur.USBReset; r != nil && d.usbReset != nil {
+				handleUSBResetRequest(path, *r, d.usbReset)
+				cur.USBReset = nil
+				if fi, err := os.Stat(path); err == nil {
+					lastMod = fi.ModTime() // our own write isn't a change from the page
+				}
+			}
+			if cur.LogRequest != 0 {
+				handleLogRequest(path, cur.LogRequest, PluginLog.Lines(200))
+				cur.LogRequest = 0
+				if fi, err := os.Stat(path); err == nil {
+					lastMod = fi.ModTime() // our own write isn't a change from the page
+				}
+			}
 			if cur.OpenWindow != 0 {
-				handleWindowRequest(path, cur.OpenWindow, d.openWindow)
+				handleWindowRequest(path, cur.OpenWindow, d.openWindow, d.windowCopies)
 				cur.OpenWindow = 0
 				if fi, err := os.Stat(path); err == nil {
 					lastMod = fi.ModTime() // our own clearing write isn't a change from the page
@@ -210,6 +248,7 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 		}
 		applyPageLighting(cur, applied, retryAt, d)
 		applyBrightness(cur, retryAt, d.brightness)
+		applyStrips(cur, &stripsLast, retryAt, d.strips)
 		if d.fwOptions != nil {
 			if t := d.fwOptions(); t != nil {
 				if st, changed := syncFarbwerkOptions(path, cur, &knownOpts, retryAt, t); changed {
@@ -222,8 +261,41 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 		}
 		var fill []rangeTarget
 		var fillVals [][2]float64
+		var fillSrc []string // sensor targets: the source fillVals belongs to ("" to leave)
+		var switched []bool  // the output changed source: overwrite the saved range
 		for _, t := range d.targets() {
 			if time.Now().Before(retryAt[t.key]) {
+				continue
+			}
+			src := ""
+			if t.src != nil {
+				src = t.src()
+			}
+			saved := ""
+			if t.wantSrc != nil {
+				saved = t.wantSrc(cur)
+			}
+			if src != "" && saved != "" && src != saved {
+				// The output follows another source than the saved range's (or the file
+				// predates sources): the range is the device's now (aquasuite's default for
+				// the new source, set with the mode), not the saved one in other units.
+				r, fresh := known[t.key]
+				if knownSrc[t.key] != src || !fresh { // read once per switch (the D5 Next dislikes extra reads)
+					var ok bool
+					var err error
+					r, ok, err = t.read()
+					if !ok {
+						log.Printf("settings: reading %s: %v (retrying in a minute)", t.key, err)
+						retryAt[t.key] = time.Now().Add(time.Minute)
+						continue
+					}
+					known[t.key], knownSrc[t.key] = r, src
+				}
+				fill = append(fill, t)
+				fillVals = append(fillVals, r)
+				fillSrc = append(fillSrc, src)
+				switched = append(switched, true)
+				log.Printf("settings: %s follows %s now, range %g-%g", t.key, src, r[0], r[1])
 				continue
 			}
 			have, seen := known[t.key]
@@ -241,6 +313,15 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 			case !ok:
 				fill = append(fill, t)
 				fillVals = append(fillVals, have)
+				fillSrc = append(fillSrc, src)
+				switched = append(switched, false)
+			case src != "" && saved == "":
+				// A saved range without its source (a file from before sources): it belongs to
+				// the source followed now; record that and keep the range.
+				fill = append(fill, t)
+				fillVals = append(fillVals, have)
+				fillSrc = append(fillSrc, src)
+				switched = append(switched, false)
 			case !aqua.ValidRange(want):
 				// The page validates; a bad hand edit is ignored rather than written.
 			case want != have:
@@ -256,8 +337,11 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 		if len(fill) > 0 {
 			err := aqua.UpdateSettings(path, func(st *aqua.Settings) error {
 				for i, t := range fill {
-					if _, ok := t.want(*st); !ok { // the page may have saved meanwhile
+					if _, ok := t.want(*st); !ok || switched[i] { // the page may have saved meanwhile
 						t.rec(st, fillVals[i])
+					}
+					if fillSrc[i] != "" {
+						t.recSrc(st, fillSrc[i])
 					}
 				}
 				return nil
@@ -275,21 +359,72 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 }
 
 // handleWindowRequest opens the settings window for a fresh request and clears the request.
-func handleWindowRequest(path string, at int64, openWindow func() error) {
+// handleUSBResetRequest carries out the page's "Reset USB" request r (unless it's stale, like
+// a window request), records how it went and clears it.
+func handleUSBResetRequest(path string, r aqua.USBResetRequest, reset func(string) error) {
+	res := &aqua.USBResetResult{Device: r.Device, At: r.At}
+	if age := time.Since(time.UnixMilli(r.At)); age < windowRequestMaxAge && age > -windowRequestMaxAge {
+		if err := reset(r.Device); err != nil {
+			res.Error = err.Error()
+		}
+	} else {
+		log.Printf("usb reset: ignoring a request from %v ago", age.Round(time.Second))
+		res.Error = "the request was too old (saved while the plugin wasn't running?)"
+	}
+	err := aqua.UpdateSettings(path, func(st *aqua.Settings) error {
+		if st.USBReset != nil && st.USBReset.At == r.At {
+			st.USBReset = nil
+		}
+		st.USBResetResult = res
+		return nil
+	})
+	if err != nil {
+		log.Printf("usb reset: recording the result: %v", err)
+	}
+}
+
+// handleLogRequest answers the page's "Plugin log" request made at at with lines, and clears
+// the request.
+func handleLogRequest(path string, at int64, lines []string) {
+	err := aqua.UpdateSettings(path, func(st *aqua.Settings) error {
+		if st.LogRequest == at {
+			st.LogRequest = 0
+		}
+		st.LogResult = &aqua.LogResult{At: at, Lines: lines}
+		return nil
+	})
+	if err != nil {
+		log.Printf("plugin log: answering the page: %v", err)
+	}
+}
+
+func handleWindowRequest(path string, at int64, openWindow func() error, copies func() (string, []string)) {
+	res := &aqua.WindowResult{At: at}
 	age := time.Since(time.UnixMilli(at))
 	if age < windowRequestMaxAge && age > -windowRequestMaxAge {
 		if err := openWindow(); err != nil {
 			log.Printf("settings window: %v", err)
+			res.Error = err.Error()
 		} else {
 			log.Printf("settings window: opened")
 		}
 	} else {
 		log.Printf("settings window: ignoring a request from %v ago", age.Round(time.Second))
+		res.Error = "the request was too old (saved while the plugin wasn't running?)"
+	}
+	if copies != nil {
+		res.Program, res.Others = copies()
+		if len(res.Others) > 0 {
+			log.Printf("settings window: more than one copy found; started %s, also found %s "+
+				"(keep one: the button prefers ~/AppImages, then ~/Applications, then ~/.local/bin)",
+				res.Program, strings.Join(res.Others, ", "))
+		}
 	}
 	err := aqua.UpdateSettings(path, func(st *aqua.Settings) error {
 		if st.OpenWindow == at {
 			st.OpenWindow = 0
 		}
+		st.WindowResult = res
 		return nil
 	})
 	if err != nil {
@@ -313,6 +448,9 @@ func applyPageLighting(cur aqua.Settings, applied map[string]string, retryAt map
 	for key := range applied {
 		if !owned[key] {
 			delete(applied, key) // back to CoolerControl; applied again if the page takes it back
+			if d.releaseLighting != nil {
+				d.releaseLighting(key)
+			}
 		}
 	}
 	keys := make([]string, 0, len(valid))
@@ -363,22 +501,29 @@ func syncFarbwerkOptions(path string, cur aqua.Settings, known *map[string]aqua.
 		}
 		*known = m
 	}
-	var missing []string
+	var missing []string // outputs, or options of an output, the file lacks
 	for key, have := range *known {
 		want, ok := cur.FarbwerkOptions[key]
-		switch {
-		case !ok:
+		if !ok {
 			missing = append(missing, key)
-		case want == have:
-		case !validStrip(want.Strip):
-			// the page and window only offer known strip types; a bad hand edit is ignored
+			continue
+		}
+		// Options the file doesn't have yet (written before they existed) keep the device's.
+		want, filled := want.FillFrom(have)
+		if filled {
+			missing = append(missing, key)
+		}
+		switch {
+		case want.Equal(have):
+		case want.Problem() != "":
+			// the page and window only offer valid values; a bad hand edit is ignored
 		default:
 			if err := t.set(key, want); err != nil {
 				log.Printf("settings: Farbwerk output %s options: %v (retrying in a minute)", key, err)
 				retryAt[rk] = time.Now().Add(time.Minute)
 				return cur, false
 			}
-			log.Printf("settings: Farbwerk output %s -> strip %s, fading %v", key, want.Strip, want.Fading)
+			log.Printf("settings: Farbwerk output %s -> %s", key, describeOptions(want))
 			(*known)[key] = want
 		}
 	}
@@ -390,7 +535,9 @@ func syncFarbwerkOptions(path string, cur aqua.Settings, known *map[string]aqua.
 			st.FarbwerkOptions = map[string]aqua.FarbwerkOutputOptions{}
 		}
 		for _, key := range missing {
-			if _, ok := st.FarbwerkOptions[key]; !ok {
+			if o, ok := st.FarbwerkOptions[key]; ok {
+				st.FarbwerkOptions[key], _ = o.FillFrom((*known)[key])
+			} else {
 				st.FarbwerkOptions[key] = (*known)[key]
 			}
 		}
@@ -407,9 +554,52 @@ func syncFarbwerkOptions(path string, cur aqua.Settings, known *map[string]aqua.
 	return st, true
 }
 
-func validStrip(name string) bool {
-	_, ok := aqua.FarbwerkStripTypes[name]
-	return ok
+// describeOptions is a log line's summary of Farbwerk output options.
+func describeOptions(o aqua.FarbwerkOutputOptions) string {
+	s := fmt.Sprintf("strip %s, fading %v", o.Strip, o.Fading)
+	if o.Refresh != nil {
+		s += fmt.Sprintf(", refresh speed %d", *o.Refresh)
+	}
+	if o.Filter != nil {
+		s += fmt.Sprintf(", low-pass filter %d", *o.Filter)
+	}
+	if o.Optimized != nil {
+		s += fmt.Sprintf(", optimized colors %v", *o.Optimized)
+	}
+	if o.FadeSpeed != nil {
+		s += fmt.Sprintf(", fading speed %d", *o.FadeSpeed)
+	}
+	if o.FadeCurve != nil {
+		s += fmt.Sprintf(", fading curve %v", *o.FadeCurve)
+	}
+	return s
+}
+
+// applyStrips writes the settings' Strips switch to the D5 Next when it changes (and once at
+// start when it's off). Left on, it isn't forced, so CoolerControl's "off" for the pump ring
+// still works.
+func applyStrips(cur aqua.Settings, last *string, retryAt map[string]time.Time, set func(on bool) error) {
+	if set == nil {
+		return
+	}
+	want := "on"
+	if cur.D5StripsOff {
+		want = "off"
+	}
+	if *last == "" && want == "on" {
+		*last = want // not forced on at start
+		return
+	}
+	if *last == want || time.Now().Before(retryAt["d5-strips"]) {
+		return
+	}
+	if err := set(want == "on"); err != nil {
+		log.Printf("settings: D5 Next strips %s: %v (retrying in a minute)", want, err)
+		retryAt["d5-strips"] = time.Now().Add(time.Minute)
+		return
+	}
+	*last = want
+	log.Printf("settings: D5 Next strips %s (set in the settings window)", want)
 }
 
 // applyBrightness writes the settings' D5 Next brightness when it differs from what the D5 Next

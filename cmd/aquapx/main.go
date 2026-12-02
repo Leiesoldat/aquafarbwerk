@@ -1,6 +1,6 @@
 // Command aquapx controls the RGB lighting of Aquacomputer devices on Linux.
-// Currently: the D5 Next pump (fixed colour + onboard effects), the High Flow Next and the
-// LEAKSHIELD (colour), via read-modify-write of their HID config reports. See ~/src/aquapx-re/PROTOCOL.md for the reverse-engineered protocol.
+// Currently: the D5 Next pump (fixed color + onboard effects), the High Flow Next and the
+// LEAKSHIELD (color), via read-modify-write of their HID config reports. See ~/src/aquapx-re/PROTOCOL.md for the reverse-engineered protocol.
 package main
 
 import (
@@ -33,7 +33,7 @@ func parseColor(s string) ([3]byte, error) {
 			return [3]byte{byte(n >> 16), byte(n >> 8), byte(n)}, nil
 		}
 	}
-	return [3]byte{}, fmt.Errorf("bad colour %q (use RRGGBB hex or a name)", s)
+	return [3]byte{}, fmt.Errorf("bad color %q (use RRGGBB hex or a name)", s)
 }
 
 // recordRange reports a failure to record a range in the plugin's settings file. The range is
@@ -47,9 +47,9 @@ func recordRange(err error) {
 	}
 }
 
-// effectColour returns args[i] as an effect's base colour (white if absent); a colour that
+// effectColor returns args[i] as an effect's base color (white if absent); a color that
 // doesn't parse is an error.
-func effectColour(args []string, i int) [3]byte {
+func effectColor(args []string, i int) [3]byte {
 	if len(args) <= i {
 		return [3]byte{255, 255, 255}
 	}
@@ -138,7 +138,7 @@ func main() {
 		if len(args) < 3 {
 			fatal(fmt.Errorf("usage: aquapx d5 effect <name> [RRGGBB|name]"))
 		}
-		col := effectColour(args, 3)
+		col := effectColor(args, 3)
 		if err := d.SetEffect(args[2], col[0], col[1], col[2]); err != nil {
 			fatal(err)
 		}
@@ -220,7 +220,7 @@ func main() {
 }
 
 // runHFN handles the High Flow Next subcommands. Only hue is decoded for this device, so it
-// recolours the running flow-indicator effect rather than switching effects.
+// recolors the running flow-indicator effect rather than switching effects.
 func runHFN(args []string) {
 	f, err := aqua.OpenHighFlowNext()
 	if err != nil {
@@ -245,13 +245,13 @@ func runHFN(args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		fmt.Printf("High Flow Next: %d colour records (hue,sat,val)=%v\n", len(hs), hs)
+		fmt.Printf("High Flow Next: %d color records (hue,sat,val)=%v\n", len(hs), hs)
 	default:
 		usage()
 	}
 }
 
-// runLeakshield handles the LEAKSHIELD subcommands. Colour (hue/sat/brightness) is decoded from
+// runLeakshield handles the LEAKSHIELD subcommands. Color (hue/sat/brightness) is decoded from
 // aquasuite captures; "probe" is a read-only GET_FEATURE that saves the raw report so the live
 // layout can be confirmed before the first write.
 func runLeakshield(args []string) {
@@ -303,7 +303,7 @@ func runLeakshield(args []string) {
 		if len(args) < 2 {
 			fatal(fmt.Errorf("usage: aquapx ls effect <name> [RRGGBB|name]  (see 'aquapx ls effects')"))
 		}
-		c := effectColour(args, 2)
+		c := effectColor(args, 2)
 		if err := l.SetEffect(args[1], c[0], c[1], c[2]); err != nil {
 			fatal(err)
 		}
@@ -311,16 +311,16 @@ func runLeakshield(args []string) {
 
 	case "effects":
 		for _, m := range aqua.LeakshieldLightingModes() {
-			// off has its own command; System Status and Blend run only inside the plugin.
+			// off has its own command; System Load and Blend run only inside the plugin.
 			if _, blend := aqua.BlendModeSource(m.Name); m.Name == "off" || m.Name == "status" || blend {
 				continue
 			}
-			note := "self-coloured"
+			note := "self-colored"
 			switch {
 			case m.MaxColors > 1:
-				note = "takes 2-4 colours: set them in CoolerControl"
+				note = "takes 2-4 colors: set them in CoolerControl"
 			case m.MinColors > 0:
-				note = "takes a base colour"
+				note = "takes a base color"
 			}
 			fmt.Printf("  %-15s %-18s %s\n", m.Name, m.Label, note)
 		}
@@ -368,7 +368,7 @@ func runLeakshield(args []string) {
 		if rid == 0x03 && p.LenOK && p.CRCOK {
 			d := p.Data
 			hue := uint16(d[620])<<8 | uint16(d[621])
-			fmt.Printf("colour @620: hue=0x%04x (%.1f deg) sat=%d brightness=%d\n",
+			fmt.Printf("color @620: hue=0x%04x (%.1f deg) sat=%d brightness=%d\n",
 				hue, float64(hue)/1536*360, d[622], d[623])
 			fmt.Println("layout CONFIRMED: matches the captured writes; 'ls color' is safe to use")
 		}
@@ -411,7 +411,7 @@ func runStrip(d *aqua.D5Next, args []string) {
 		if len(args) < 2 {
 			fatal(fmt.Errorf("usage: aquapx d5 rgbpx effect <name> [RRGGBB|name]"))
 		}
-		col := effectColour(args, 2)
+		col := effectColor(args, 2)
 		if err := d.StripSetEffect(args[1], col[0], col[1], col[2]); err != nil {
 			fatal(err)
 		}
@@ -437,7 +437,7 @@ func runStrip(d *aqua.D5Next, args []string) {
 func runFarbwerk(args []string) {
 	if args[0] == "sensors" { // read-only, no device needed
 		t := aqua.FarbwerkSensors()
-		fmt.Printf("software sensors aquapx feeds the Farbwerk: 1 CPU=%.1f°C  2 GPU=%.1f°C  3 unset  4 solid-colour constant=%.1f°C\n",
+		fmt.Printf("software sensors aquapx feeds the Farbwerk: 1 CPU=%.1f°C  2 GPU=%.1f°C  3 unset  4 solid-color constant=%.1f°C\n",
 			t[0], t[1], t[3])
 		return
 	}
@@ -458,13 +458,14 @@ func runFarbwerk(args []string) {
 			"template": "built-in template (the Farbwerk can't be read and nothing was written yet)",
 		}[f.Source])
 		for i, o := range outs {
-			fmt.Printf("output %d: %s fading=%v gradient %.1f-%.1f°C colour1=%04x/%04x/%04x colour2=%04x/%04x/%04x strip=%s\n",
+			fmt.Printf("output %d: %s fading=%v gradient %.1f-%.1f°C color1=%04x/%04x/%04x color2=%04x/%04x/%04x strip=%s %s\n",
 				i+1, aqua.FarbwerkModeName(o.Mode), o.Fading, o.FromC, o.ToC,
-				o.Color1[0], o.Color1[1], o.Color1[2], o.Color2[0], o.Color2[1], o.Color2[2], aqua.FarbwerkStripName(o.StripType))
+				o.Color1[0], o.Color1[1], o.Color1[2], o.Color2[0], o.Color2[1], o.Color2[2], aqua.FarbwerkStripName(o.StripType),
+				fwOptionsText(o))
 		}
 	case "set":
 		if len(args) < 3 {
-			fatal(fmt.Errorf("usage: aquapx fw set <1-4> <mode> [colour1] [colour2]  (modes: %s)", fwModeNames()))
+			fatal(fmt.Errorf("usage: aquapx fw set <1-4> <mode> [color1] [color2]  (modes: %s)", fwModeNames()))
 		}
 		n, err := strconv.Atoi(args[1])
 		if err != nil {
@@ -533,6 +534,88 @@ func runFarbwerk(args []string) {
 			fatal(err)
 		}
 		fmt.Printf("Farbwerk output %d strip type -> %s\n", n, aqua.FarbwerkStripName(t))
+	case "options":
+		optUsage := fmt.Errorf("usage: aquapx fw options <1-4> [refresh=1-20] [filter=0-255] [optimized=on|off] " +
+			"[fadespeed=1-20] [curve=p1,p2,p3,p4,p5,p6 (%%, 0-100)]")
+		if len(args) < 2 {
+			fatal(optUsage)
+		}
+		n, err := strconv.Atoi(args[1])
+		if err != nil {
+			fatal(fmt.Errorf("bad output %q", args[1]))
+		}
+		outs, err := f.Read()
+		if err != nil {
+			fatal(err)
+		}
+		if n < 1 || n > len(outs) {
+			fatal(fmt.Errorf("output %d out of range 1-%d", n, len(outs)))
+		}
+		if len(args) < 3 {
+			fmt.Printf("output %d: %s\n", n, fwOptionsText(outs[n-1]))
+			return
+		}
+		opts := outs[n-1].Options()
+		if opts.Strip == "" {
+			opts.Strip = "grb" // unknown strip type byte: SetOptions needs one, so keep aquasuite's default
+			fmt.Println("note: unknown strip type; it will be set to 12V Green/Red/Blue (change it with 'aquapx fw strip')")
+		}
+		for _, a := range args[2:] {
+			k, v, ok := strings.Cut(strings.ToLower(a), "=")
+			if !ok {
+				fatal(optUsage)
+			}
+			switch k {
+			case "refresh":
+				x, err := strconv.Atoi(v)
+				if err != nil {
+					fatal(optUsage)
+				}
+				opts.Refresh = &x
+			case "filter":
+				x, err := strconv.Atoi(v)
+				if err != nil {
+					fatal(optUsage)
+				}
+				opts.Filter = &x
+			case "optimized":
+				if v != "on" && v != "off" {
+					fatal(optUsage)
+				}
+				on := v == "on"
+				opts.Optimized = &on
+			case "fadespeed":
+				x, err := strconv.Atoi(v)
+				if err != nil {
+					fatal(optUsage)
+				}
+				opts.FadeSpeed = &x
+			case "curve":
+				parts := strings.Split(v, ",")
+				if len(parts) != 6 {
+					fatal(optUsage)
+				}
+				var c [6]int
+				for i, p := range parts {
+					pct, err := strconv.ParseFloat(strings.TrimSuffix(p, "%"), 64)
+					if err != nil || pct < 0 || pct > 100 {
+						fatal(optUsage)
+					}
+					c[i] = int(math.Round(pct / 100 * 4095))
+				}
+				opts.FadeCurve = &c
+			default:
+				fatal(optUsage)
+			}
+		}
+		if err := f.SetOptions(n, opts); err != nil {
+			fatal(err)
+		}
+		outs, err = f.Read()
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Printf("Farbwerk output %d -> %s\n", n, fwOptionsText(outs[n-1]))
 	case "range":
 		if len(args) < 4 {
 			fatal(fmt.Errorf("usage: aquapx fw range <1-4> <from °C> <to °C>"))
@@ -549,7 +632,7 @@ func runFarbwerk(args []string) {
 		if err := f.SetRange(n, from, to); err != nil {
 			fatal(err)
 		}
-		fmt.Printf("Farbwerk output %d gradient -> %.1f-%.1f °C (colour 1 at %.1f, colour 2 at %.1f)\n", n, from, to, from, to)
+		fmt.Printf("Farbwerk output %d gradient -> %.1f-%.1f °C (color 1 at %.1f, color 2 at %.1f)\n", n, from, to, from, to)
 		recordRange(aqua.RecordFarbwerkRange(aqua.SettingsPath(), n, from, to))
 	case "feed":
 		fmt.Println("feeding Farbwerk software sensors once a second (Ctrl-C to stop)")
@@ -567,7 +650,7 @@ func fwModeNames() string {
 	return strings.Join(ns, ", ")
 }
 
-// runBlend handles "aquapx blend ...": the plugin-computed colour blends (no device access).
+// runBlend handles "aquapx blend ...": the plugin-computed color blends (no device access).
 func runBlend(args []string) {
 	path := aqua.BlendStatePath()
 	switch args[0] {
@@ -638,8 +721,8 @@ func usage() {
 	fmt.Fprintln(os.Stderr, `aquapx — Aquacomputer RGB control
 
 usage:
-  aquapx d5  color <RRGGBB|name>       solid colour (static effect)
-  aquapx d5  effect <name> [colour]    onboard effect (see 'effects')
+  aquapx d5  color <RRGGBB|name>       solid color (static effect)
+  aquapx d5  effect <name> [color]    onboard effect (see 'effects')
   aquapx d5  off                       LEDs off
   aquapx d5  brightness [0-100]        show / set brightness (pump ring + RGBpx LEDs)
   aquapx d5  dump                      show current LED state
@@ -647,24 +730,26 @@ usage:
                                        and sensor modes (e.g. water-bright, water-bar)
   aquapx d5  sensor                    show the sensor + range of the pump and RGBpx LED
   aquapx d5  range pump|rgbpx <f> <t>  sensor range in the sensor's units (water temp: °C)
-  aquapx d5  rgbpx color <RRGGBB|name> RGBpx LED output: solid colour
+  aquapx d5  rgbpx color <RRGGBB|name> RGBpx LED output: solid color
   aquapx d5  rgbpx effect <name> [col] RGBpx LED output: onboard effect
-  aquapx d5  rgbpx off                 RGBpx LED output: colour at brightness 0
-  aquapx d5  rgbpx dump                RGBpx LED output: show effect/colour
-  aquapx hfn color <RRGGBB|name>       recolour the flow indicator
-  aquapx hfn dump                      show the colour records (hue, sat, val)
-  aquapx ls  color <RRGGBB|name>       LEAKSHIELD colour (hue/sat/brightness)
-  aquapx ls  effect <name> [color]     LEAKSHIELD onboard effect (base colour default red)
+  aquapx d5  rgbpx off                 RGBpx LED output: color at brightness 0
+  aquapx d5  rgbpx dump                RGBpx LED output: show effect/color
+  aquapx hfn color <RRGGBB|name>       recolor the flow indicator
+  aquapx hfn dump                      show the color records (hue, sat, val)
+  aquapx ls  color <RRGGBB|name>       LEAKSHIELD color (hue/sat/brightness)
+  aquapx ls  effect <name> [color]     LEAKSHIELD onboard effect (base color default red)
   aquapx ls  effects                   list LEAKSHIELD effects and sensor modes
   aquapx ls  sensor                    show the LEAKSHIELD's sensor + range
   aquapx ls  range <from> <to>         sensor range (pump speed: rpm; pressure: mbar)
   aquapx ls  off                       LEAKSHIELD brightness 0
-  aquapx ls  dump                      show LEAKSHIELD colour state
+  aquapx ls  dump                      show LEAKSHIELD color state
   aquapx blend sources                 sensor readings the Blend modes can follow
   aquapx blend range <out> <from> <to> Blend range for leakshield|d5pump|d5rgbpx
   aquapx fw  dump                      Farbwerk: show all four outputs
   aquapx fw  set <1-4> <mode> [c1] [c2] Farbwerk output mode (see 'set' usage for modes)
-  aquapx fw  strip <1-4> [grb|brg]     show / set an output's strip type (colour order)
+  aquapx fw  strip <1-4> [grb|brg]     show / set an output's strip type (color order)
+  aquapx fw  options <1-4> [k=v ...]   show / set refresh=1-20, filter=0-255, optimized=on|off,
+                                       fadespeed=1-20, curve=p1,...,p6 (fading curve, %)
   aquapx fw  range <1-4> <from> <to>   set an output's gradient range in °C
   aquapx fw  all on|off                all outputs off (brightness 0) / back on
   aquapx fw  sensors                   show the CPU/GPU temps aquapx feeds the Farbwerk
@@ -676,4 +761,26 @@ usage:
 func fatal(err error) {
 	fmt.Fprintln(os.Stderr, "aquapx:", err)
 	os.Exit(1)
+}
+
+// fwOptionsText shows a Farbwerk output's refresh speed, low-pass filter and optimized colors.
+func fwOptionsText(o aqua.FarbwerkOutput) string {
+	refresh := fmt.Sprintf("unknown (%d/%d)", o.RefreshRaw[0], o.RefreshRaw[1])
+	if r := o.Refresh(); r != 0 {
+		refresh = strconv.Itoa(r)
+	}
+	optimized := fmt.Sprintf("unknown (%04x)", o.OptimizedRaw)
+	if on, ok := o.Optimized(); ok {
+		optimized = map[bool]string{true: "on", false: "off"}[on]
+	}
+	fadeSpeed := fmt.Sprintf("unknown (%d)", o.FadeSpeedRaw)
+	if s := o.FadeSpeed(); s != 0 {
+		fadeSpeed = strconv.Itoa(s)
+	}
+	curve := make([]string, len(o.FadeCurve))
+	for i, v := range o.FadeCurve {
+		curve[i] = strconv.FormatFloat(float64(v)*100/4095, 'f', 1, 64)
+	}
+	return fmt.Sprintf("refresh=%s filter=%d optimized=%s fadespeed=%s curve=%s%%",
+		refresh, o.Filter, optimized, fadeSpeed, strings.Join(curve, ","))
 }
