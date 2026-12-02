@@ -172,11 +172,11 @@ type EffectSwitch struct {
 // EffectColorList is an effect's list of colors (aquasuite's "Colors" with a + button): n
 // color slots from Slot, with n at CountOff (u16 BE). Slots past them keep what they had.
 type EffectColorList struct {
-	Label    string   `json:"label"`
-	Min      int      `json:"min"` // fewest colors (1, or 2 for Color switch)
-	Max      int      `json:"max"` // the block has room for 6 slots, Slot..5
-	Slot     int      `json:"-"`
-	CountOff int      `json:"-"`
+	Label    string `json:"label"`
+	Min      int    `json:"min"` // fewest colors (1, or 2 for Color switch)
+	Max      int    `json:"max"` // the block has room for 6 slots, Slot..5
+	Slot     int    `json:"-"`
+	CountOff int    `json:"-"`
 	// CountLess: the count stored is the number of colors less this (Color switch stores its
 	// number of limits, one less than its colors).
 	CountLess int      `json:"-"`
@@ -188,27 +188,27 @@ type EffectColorList struct {
 // that runs from the value at LowOff to the one at HighOff (both editable in aquasuite, in the
 // data source's units).
 type EffectLimits struct {
-	Label         string `json:"label"`
-	Off           int    `json:"-"`
-	LowOff        int    `json:"-"`
-	HighOff       int    `json:"-"`
-	Default       []int  `json:"default"`
-	DefaultRange  [2]int `json:"default_range"`
+	Label        string `json:"label"`
+	Off          int    `json:"-"`
+	LowOff       int    `json:"-"`
+	HighOff      int    `json:"-"`
+	Default      []int  `json:"default"`
+	DefaultRange [2]int `json:"default_range"`
 }
 
 // EffectDef is what's decoded of an effect's settings, in aquasuite's order.
 type EffectDef struct {
-	ColorList *EffectColorList `json:"color_list,omitempty"`
-	Limits     *EffectLimits     `json:"limits,omitempty"` // between the color list's colors
-	Colors    []EffectColor    `json:"colors,omitempty"`
-	Settings   []EffectSetting   `json:"settings,omitempty"`
-	Switches   []EffectSwitch    `json:"switches,omitempty"`
-	ReverseBit byte              `json:"-"`          // its reverse direction flag at +2 (0: not known yet)
-	Reverse    bool              `json:"reverse"`    // it has a known ReverseBit (set in init)
+	ColorList  *EffectColorList `json:"color_list,omitempty"`
+	Limits     *EffectLimits    `json:"limits,omitempty"` // between the color list's colors
+	Colors     []EffectColor    `json:"colors,omitempty"`
+	Settings   []EffectSetting  `json:"settings,omitempty"`
+	Switches   []EffectSwitch   `json:"switches,omitempty"`
+	ReverseBit byte             `json:"-"`       // its reverse direction flag at +2 (0: not known yet)
+	Reverse    bool             `json:"reverse"` // it has a known ReverseBit (set in init)
 	// ReverseBefore: the switch Reverse direction is listed before in aquasuite ("" = after
 	// all of them), so the settings UIs match its order.
 	ReverseBefore string `json:"reverse_before,omitempty"`
-	DataSource bool              `json:"datasource"` // its two controls (Controls) can follow a data source
+	DataSource    bool   `json:"datasource"` // its two controls (Controls) can follow a data source
 	// SourceDriven: the data source is the effect itself (Color switch, Bar graph), so it is
 	// written whether or not a control is on; choosing another one resets the controls' ranges
 	// to its default, as aquasuite does.
@@ -495,10 +495,10 @@ var EffectDefs = map[string]EffectDef{
 		},
 		SwitchOff:     map[string]int{"blink2": dsOffFlags, "blink3": dsOffFlags, "blink4": dsOffFlags},
 		RangeSwitches: []string{"blink1", "blink2", "blink3", "blink4"},
-		ReverseBit:   0x08,
-		DataSource:   true,
-		SourceDriven: true,
-		Controls:     [2]string{"rotation", ""},
+		ReverseBit:    0x08,
+		DataSource:    true,
+		SourceDriven:  true,
+		Controls:      [2]string{"rotation", ""},
 	},
 	// Sound bars (captured 2026-11-30): Bar graph's layout without rotation or per-range Blink,
 	// following the PC's audio level (+3..4 = 0x0014, "Volume L+R" on the pump; 0x000e on the
@@ -790,8 +790,8 @@ func scannerLike(c1, c2 string) EffectDef {
 		},
 		ReverseBit:    0x02,
 		ReverseBefore: "color_mode2", // aquasuite: Color change, Random color, Reverse direction, Color mode 2, Circular
-		DataSource: true,
-		Controls:   [2]string{"speed", "brightness"},
+		DataSource:    true,
+		Controls:      [2]string{"speed", "brightness"},
 	}
 }
 
@@ -814,7 +814,7 @@ func rainLike(speed, items, size, smooth int, snow bool) EffectDef {
 		},
 		ReverseBit:    0x02,
 		ReverseBefore: "random", // aquasuite: Reverse direction, Random color, Snow
-		DataSource: true,
-		Controls:   [2]string{"speed", "brightness"},
+		DataSource:    true,
+		Controls:      [2]string{"speed", "brightness"},
 	}
 }
