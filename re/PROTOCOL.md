@@ -555,6 +555,19 @@ brightness is 237 (`ff` → `80` → `ff`), each followed by the usual save repo
 through as the brightness goes down) therefore isn't a missing write: it comes from the
 D5 Next or from what's connected to the header.
 
+After a reset of the D5 Next in aquasuite the gray-blue was gone: with Strips off the RGBpx
+header went dark (`D5_Next_-_RGBpx_Off_Linux` capture; aquapx's Strips writes again changed
+only 239). Comparing the config aquapx read before and after the reset:
+
+- **241: `01` → `00`**, two bytes after the on/off flag and just before the RGBpx effect block
+  (243). It was `00` in the earliest aquasuite captures (2026-11-26) and `01` from the
+  2026-11-28 ones on; aquapx never writes it (only 237, 239 and the effect blocks). The most
+  likely cause of the fallback; unconfirmed (would need 241 set back to `01` on purpose).
+- 24 (`10` → `00`), 34 (`08` → `06`), 801 (`00` → `04`): unknown.
+- 311–640: aquasuite's defaults for the pump and fan control (curves, controllers): not
+  lighting.
+- 671–673 and 677–679: the pump ring's two data-source ranges back to 0–100 (from 20–70).
+
 ### D5 Next software sensors (decoded 2026-12-02)
 
 aquasuite feeds the D5 Next's software sensors with a bulk OUT transfer on endpoint 2, about
