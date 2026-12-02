@@ -42,6 +42,7 @@ type Server struct {
 	loopMu     sync.Mutex
 	status     *loop
 	statusOuts map[string]bool
+	fwStatus   map[int]bool // Farbwerk outputs in System Load (noteFarbwerkStatus); guarded by loopMu
 
 	// gaveUpD5 is closed once ListDevices has waited deviceWait for the D5 Next, so later
 	// calls don't wait again.
@@ -269,6 +270,10 @@ func (s *Server) statusSetter(output string) aqua.StatusSetter {
 		if d := s.getDev(); d != nil {
 			return func(r, g, b byte) error { return d.SetColorLive(false, r, g, b) }
 		}
+	case "d5rgbpx":
+		if d := s.getDev(); d != nil {
+			return func(r, g, b byte) error { return d.SetColorLive(true, r, g, b) }
+		}
 	case "hfn":
 		if f := s.getHFN(); f != nil {
 			return f.SetColorLive
@@ -279,6 +284,23 @@ func (s *Server) statusSetter(output string) aqua.StatusSetter {
 		}
 	}
 	return nil
+}
+
+// noteFarbwerkStatus records whether Farbwerk output n is in System Load; while any is,
+// software sensor 3 carries the GPU load (aqua.SetFarbwerkStatus).
+func (s *Server) noteFarbwerkStatus(n int, on bool) {
+	s.loopMu.Lock()
+	if s.fwStatus == nil {
+		s.fwStatus = map[int]bool{}
+	}
+	if on {
+		s.fwStatus[n] = true
+	} else {
+		delete(s.fwStatus, n)
+	}
+	any := len(s.fwStatus) > 0
+	s.loopMu.Unlock()
+	aqua.SetFarbwerkStatus(any)
 }
 
 // setStatus puts output in or out of System Load and restarts the status loop for the
@@ -305,7 +327,7 @@ func (s *Server) setStatus(output string, on bool) {
 	s.status = nil
 	var outs []aqua.StatusSetter
 	var names []string
-	for _, o := range []string{"d5pump", "hfn", "leakshield"} {
+	for _, o := range []string{"d5pump", "d5rgbpx", "hfn", "leakshield"} {
 		if s.statusOuts[o] {
 			if set := s.statusSetter(o); set != nil {
 				outs = append(outs, set)
@@ -646,6 +668,7 @@ func (s *Server) lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 		if err := f.Apply(n, st.GetMode(), c1, c2); err != nil {
 			return nil, err
 		}
+		s.noteFarbwerkStatus(n, st.GetMode() == "status")
 		return &dsv1.LightingResponse{}, nil
 	}
 	// The D5 Next's RGBpx LED output is independent of the pump ring and the status loop.
@@ -656,6 +679,11 @@ func (s *Server) lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 		if dev == nil {
 			return &dsv1.LightingResponse{}, nil
 		}
+		if st.GetMode() == "status" {
+			s.setStatus("d5rgbpx", true)
+			return &dsv1.LightingResponse{}, nil
+		}
+		s.setStatus("d5rgbpx", false)
 		if src, ok := aqua.BlendModeSource(st.GetMode()); ok {
 			s.startBlend("d5rgbpx", src, reqColors(st), func(r, g, b byte) error { return dev.SetColorLive(true, r, g, b) })
 			return &dsv1.LightingResponse{}, nil

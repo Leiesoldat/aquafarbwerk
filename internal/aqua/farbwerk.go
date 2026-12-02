@@ -367,6 +367,18 @@ func fwApply(cfg []byte, n int, mode string, c1, c2 *[3]byte) error {
 		return fwApply(cfg, n, "preset", c1, nil)
 	case "rotating":
 		return fwSetMode(cfg, n, FwModeRotating)
+	case "status":
+		// System Load: software sensor 3, which aquapx feeds 0 (idle) or 100 (GPU busy; see
+		// FarbwerkSensors), with white at 0 and orange at 100. The mode is saved once; the
+		// color then follows the sensor on the device, with no config writes.
+		if err := fwSetMode(cfg, n, FwModeSoftware1+2); err != nil {
+			return err
+		}
+		put16(cfg, o+fwOffFromTemp, 0)
+		put16(cfg, o+fwOffToTemp, 100*100)
+		fwPutColor(cfg, o+fwOffColor1, StatusIdle[0], StatusIdle[1], StatusIdle[2])
+		fwPutColor(cfg, o+fwOffColor2, StatusBusy[0], StatusBusy[1], StatusBusy[2])
+		return nil
 	case "preset", "sector":
 		// aquasuite's Color preset (one color, which the fading effect pulses) and Rotating
 		// color change within sector (the hues from color 1 to color 2). No gradient range;
@@ -453,6 +465,7 @@ func FarbwerkLightingModes() []LightingMode {
 		{"sector", "Rotating Color Change Within Sector", 2, 2},
 		{"cputemp", "CPU Temperature", 2, 2},
 		{"gputemp", "GPU Temperature", 2, 2},
+		{"status", "System Load", 0, 0},
 		{"sensor1", "Temperature Sensor 1", 2, 2},
 		{"sensor2", "Temperature Sensor 2", 2, 2},
 		{"sensor3", "Temperature Sensor 3", 2, 2},

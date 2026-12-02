@@ -69,15 +69,9 @@ func (d *D5Next) ApplyLighting(mode string, r, g, b byte) error {
 }
 
 // StripLightingModes is the CoolerControl mode catalog for the D5 Next's RGB output strip:
-// the pump's list without System Load, which only drives the devices' main LEDs.
+// the same list as the pump ring's, System Load included (2026-12-02).
 func StripLightingModes() []LightingMode {
-	var ms []LightingMode
-	for _, m := range LightingModes() {
-		if m.Name != "status" {
-			ms = append(ms, m)
-		}
-	}
-	return ms
+	return LightingModes()
 }
 
 // StripApplyLighting applies a CoolerControl lighting selection to the RGB output strip.

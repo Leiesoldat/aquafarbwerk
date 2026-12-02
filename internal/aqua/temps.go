@@ -120,9 +120,48 @@ func readGPUTemp() float64 {
 const FarbwerkSolidTemp = 25.0
 
 // FarbwerkSensors returns the software sensor values aquapx feeds the Farbwerk: 1 = CPU,
-// 2 = GPU, 3 = not set, 4 = constant (the old solid-color mode; see FarbwerkSolidTemp).
+// 2 = GPU, 3 = System Load (0 idle / 100 busy, while an output is in it; see
+// SetFarbwerkStatus), 4 = constant (the old solid-color mode; see FarbwerkSolidTemp).
 func FarbwerkSensors() [4]float64 {
-	return [4]float64{CPUTemp(), GPUTemp(), math.NaN(), FarbwerkSolidTemp}
+	return [4]float64{CPUTemp(), GPUTemp(), farbwerkLoad(), FarbwerkSolidTemp}
+}
+
+var (
+	fwStatusMu   sync.Mutex
+	fwStatusOn   bool
+	fwStatusEMA  float64
+	fwStatusBusy bool
+)
+
+// SetFarbwerkStatus says whether a Farbwerk output is in System Load, so software sensor 3
+// carries the GPU load (it's left unset, and the GPU isn't polled for it, otherwise).
+func SetFarbwerkStatus(on bool) {
+	fwStatusMu.Lock()
+	defer fwStatusMu.Unlock()
+	if on && !fwStatusOn {
+		fwStatusEMA, fwStatusBusy = 0, false
+	}
+	fwStatusOn = on
+}
+
+// farbwerkLoad is software sensor 3's value: 100 while the GPU's smoothed load is at or above
+// StatusGPUThreshold, else 0 (the same rule as RunStatusUntil), or unset (NaN) while no
+// output is in System Load. Called once a second by the sensor feed.
+func farbwerkLoad() float64 {
+	fwStatusMu.Lock()
+	defer fwStatusMu.Unlock()
+	if !fwStatusOn {
+		return math.NaN()
+	}
+	fwStatusEMA = smoothUtil(fwStatusEMA, gpuUtil())
+	if busy := fwStatusEMA >= StatusGPUThreshold; busy != fwStatusBusy {
+		fwStatusBusy = busy
+		log.Printf("farbwerk: System Load %s (gpu %.0f%%)", map[bool]string{true: "busy", false: "idle"}[busy], fwStatusEMA)
+	}
+	if fwStatusBusy {
+		return 100
+	}
+	return 0
 }
 
 // RunFarbwerkSensors feeds the Farbwerk's software sensors (FarbwerkSensors) once a second

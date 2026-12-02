@@ -670,3 +670,22 @@ func TestFarbwerkPresetAndSector(t *testing.T) {
 		t.Errorf("sector: color 2 hue %d", get16(got, o+fwOffColor2))
 	}
 }
+
+// System Load on a Farbwerk output is software sensor 3 with white at 0 and orange at 100.
+func TestFarbwerkStatusMode(t *testing.T) {
+	cfg := make([]byte, fwLen)
+	if err := fwApply(cfg, 2, "status", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	o, _ := fwBlock(2)
+	if m := cfg[o] & 0x7f; m != FwModeSoftware1+2 {
+		t.Errorf("mode 0x%02x, want software sensor 3", m)
+	}
+	if from, to := get16(cfg, o+fwOffFromTemp), get16(cfg, o+fwOffToTemp); from != 0 || to != 10000 {
+		t.Errorf("range %d-%d, want 0-10000", from, to)
+	}
+	SetFarbwerkStatus(false)
+	if v := farbwerkLoad(); v == v {
+		t.Errorf("sensor 3 = %v while no output is in System Load, want unset", v)
+	}
+}

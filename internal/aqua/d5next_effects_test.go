@@ -202,10 +202,12 @@ func TestD5StripColorAndIsolation(t *testing.T) {
 			t.Errorf("%s: pump write touched the strip block", name)
 		}
 	}
+	status := false // the RGBpx LED offers System Load too (2026-12-02)
 	for _, m := range StripLightingModes() {
-		if m.Name == "status" {
-			t.Error("strip offers status mode")
-		}
+		status = status || m.Name == "status"
+	}
+	if !status {
+		t.Error("strip doesn't offer System Load")
 	}
 }
 
