@@ -73,7 +73,7 @@ func LeakshieldEffects() []string {
 // Sensor-controlled modes (datasource.go) follow the effects.
 func LeakshieldLightingModes() []LightingMode {
 	return append([]LightingMode{
-		{"status", "System Status (match fans)", 0, 0},
+		{"status", "System Load", 0, 0},
 		{"off", "Off", 0, 0},
 		{"rainbow", "Rotating Rainbow", 0, 0},
 		{"swipingrainbow", "Swiping Rainbow", 0, 0},

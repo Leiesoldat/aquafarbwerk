@@ -92,8 +92,8 @@ public:
     ModePicker(const QString &title, const std::vector<PickerMode> &modes, const QString &current, QWidget *parent = nullptr)
         : QDialog(parent), chosen_(current)
     {
-        setWindowTitle(QStringLiteral("Select LED mode"));
-        auto *heading = new QLabel(QStringLiteral("Select LED mode · %1").arg(title));
+        setWindowTitle(QStringLiteral("Select LED mode - %1").arg(title));
+        auto *heading = new QLabel(QStringLiteral("Select LED mode - %1").arg(title));
         QFont hf = heading->font();
         hf.setPointSizeF(hf.pointSizeF() > 0 ? hf.pointSizeF() * 1.25 : 13);
         heading->setFont(hf);

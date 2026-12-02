@@ -50,7 +50,7 @@ color by writing the record and leaves 237 to the brightness channel.
    CRC-16/USB of [1:9]; the Farbwerk has its own, see its section). The D5 Next and High
    Flow Next take it as a **feature** report; the LEAKSHIELD and Farbwerk only as an **output**
    report (as aquasuite sends it to them). Each was verified on its own device. Leaving it out applies the change live without persisting it
-   (aquapx does that for the System Status and Blend recolors).
+   (aquapx does that for the System Load and Blend recolors).
 
 ## Open items
 - Per-LED direct addressing (64 LEDs): these effect captures store a single HSV, not a per-LED

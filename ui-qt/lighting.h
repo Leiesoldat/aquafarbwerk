@@ -1622,7 +1622,12 @@ private:
             list.push_back(pm);
             first = false;
         }
-        ModePicker dlg(title(), list, mode_->currentData().toString(), this);
+        // "Select LED mode - Pump" / "- RGBpx" / "- LEAKSHIELD"
+        const QString which = key_ == QLatin1String("d5pump")    ? QStringLiteral("Pump")
+                              : key_ == QLatin1String("d5rgbpx") ? QStringLiteral("RGBpx")
+                              : key_ == QLatin1String("leakshield") ? QStringLiteral("LEAKSHIELD")
+                                                                    : title();
+        ModePicker dlg(which, list, mode_->currentData().toString(), this);
         if (dlg.exec() == QDialog::Accepted && dlg.chosen() != mode_->currentData().toString()) {
             if (!own_->isChecked())
                 own_->setChecked(true); // choosing a mode here sets it here

@@ -5,7 +5,7 @@ package aqua
 // orange at 3833 and red at 5000, so 2900 rpm shows a green-orange mix leaning green. The
 // on-device effects can't do this (Color Switch steps between colors at its limits), so the
 // color is computed here and written as a Single Color without saving it to the device's
-// EEPROM, like the System Status mode. It runs only while the plugin does.
+// EEPROM, like the System Load mode. It runs only while the plugin does.
 
 import (
 	"fmt"

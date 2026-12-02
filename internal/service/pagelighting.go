@@ -116,7 +116,7 @@ func (s *Server) isPageOwned(key string) bool {
 }
 
 // applyPageLighting applies one output's page-set lighting through the same path as a
-// CoolerControl lighting request (so Blend and System Status loops start and stop as usual).
+// CoolerControl lighting request (so Blend and System Load loops start and stop as usual).
 func (s *Server) applyPageLighting(key string, l aqua.OutputLighting) error {
 	device, channel, _ := outputRoute(key)
 	st := &dsv1.LightingSetting{Mode: l.Mode}

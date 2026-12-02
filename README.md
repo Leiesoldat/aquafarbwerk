@@ -174,7 +174,7 @@ header), plus a **D5 Next Brightness** channel.
 - **Effects**: Rotating Rainbow, Swiping Rainbow, Single Color, Breathing, Color Shift,
   Color Change, Blinking, Color Sequence, Sequence, Scanner, Laser, Wave, Flame, Rain,
   Snowfall, Stardust, Color Switch and Bar Graph, in aquasuite's order. Effects that take a
-  color show a color picker. The Pump channel also has System Status (see below).
+  color show a color picker. The Pump channel also has System Load (see below).
 - **D5 Next Brightness**: CoolerControl's lighting settings have no brightness, so it's a
   0–100% channel that appears like a fan; set a fixed value. It dims both the pump ring and the
   RGBpx LEDs.
@@ -262,13 +262,13 @@ ranges: the plugin adds them to `config.json` about 15 seconds after it starts. 
 `range` commands update the same file (they need `sudo` for that; otherwise the plugin restores
 the page's range at its next start).
 
-### System Status
+### System Load
 
 On the D5 Next pump ring, High Flow Next and LEAKSHIELD: **white when idle, orange when the
 GPU averages 20% load or more**, matching coolerlink's iCUE fan effect. The load comes from an
 AMD GPU (`gpu_busy_percent` of the amdgpu card with the most VRAM, so a discrete card wins over
 an integrated one), else NVIDIA GPU 0 (`nvidia-smi`). Without either it stays white. Each device is in it independently: one loop
-drives every device set to System Status, and choosing another mode on one device leaves the
+drives every device set to System Load, and choosing another mode on one device leaves the
 others in it. It writes only on an idle↔busy change, without saving to the device.
 
 ### Channel names

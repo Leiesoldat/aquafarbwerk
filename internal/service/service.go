@@ -2,7 +2,7 @@
 // Aquacomputer D5 Next, High Flow Next, LEAKSHIELD and Farbwerk as lighting devices.
 // CoolerControl connects over a Unix socket, discovers the devices and their channels via
 // ListDevices, and drives them via the Lighting and FixedDuty RPCs (each a read-modify-write of
-// the device's config report), plus the Blend and System Status loops this package runs.
+// the device's config report), plus the Blend and System Load loops this package runs.
 //
 // Note: the devices also appear in CoolerControl as *sensor* devices via the kernel
 // aquacomputer_d5next driver; this plugin adds the lighting it can't do. Listen-first
@@ -36,8 +36,8 @@ type Server struct {
 	ready chan struct{}
 	start time.Time
 
-	// status is the running System Status loop, nil when no output is in that mode.
-	// statusOuts holds the outputs in System Status ("d5pump", "hfn", "leakshield"); the loop
+	// status is the running System Load loop, nil when no output is in that mode.
+	// statusOuts holds the outputs in System Load ("d5pump", "hfn", "leakshield"); the loop
 	// is restarted whenever it changes. Both guarded by loopMu.
 	loopMu     sync.Mutex
 	status     *loop
@@ -82,7 +82,7 @@ var pluginVersion = "0.1.0"
 // starts listening before the device is ready).
 const deviceWait = 30 * time.Second
 
-// loop is a running Blend or System Status goroutine.
+// loop is a running Blend or System Load goroutine.
 type loop struct {
 	stop, done chan struct{}
 	src        string // a Blend loop's source name ("cputemp", ...)
@@ -246,7 +246,7 @@ func (s *Server) stopBlend(output string) {
 }
 
 // startBlend (re)starts output's Blend loop: src mixed across cs, written live (no EEPROM
-// save) through set. The output leaves System Status.
+// save) through set. The output leaves System Load.
 func (s *Server) startBlend(output string, src aqua.BlendSource, cs [][3]byte, set func(r, g, b byte) error) {
 	s.setStatus(output, false)
 	s.stopBlend(output)
@@ -262,7 +262,7 @@ func (s *Server) startBlend(output string, src aqua.BlendSource, cs [][3]byte, s
 	log.Printf("blend %s: following %s with %d colors", output, src.Name, len(cs))
 }
 
-// statusSetter returns the live (unsaved) color setter for a System Status output.
+// statusSetter returns the live (unsaved) color setter for a System Load output.
 func (s *Server) statusSetter(output string) aqua.StatusSetter {
 	switch output {
 	case "d5pump":
@@ -281,9 +281,9 @@ func (s *Server) statusSetter(output string) aqua.StatusSetter {
 	return nil
 }
 
-// setStatus puts output in or out of System Status and restarts the status loop for the
+// setStatus puts output in or out of System Load and restarts the status loop for the
 // outputs still in it, so choosing another mode on one device leaves the others in System
-// Status. Putting an output in System Status also stops its Blend loop.
+// Status. Putting an output in System Load also stops its Blend loop.
 func (s *Server) setStatus(output string, on bool) {
 	if on {
 		s.stopBlend(output)
@@ -410,11 +410,11 @@ func (s *Server) ListDevices(_ context.Context, _ *dsv1.ListDevicesRequest) (*ds
 		devs = append(devs, s.d5Device())
 	}
 	// High Flow Next: its color records are decoded, not its effect, so it advertises a solid
-	// color (the onboard flow-indicator effect keeps running in it) and System Status.
+	// color (the onboard flow-indicator effect keeps running in it) and System Load.
 	if s.getHFN() != nil {
 		hlm := &mv1.LightingModes{}
 		fn := "Color"
-		sn := "System Status (match fans)"
+		sn := "System Load"
 		hlm.LightingMode = append(hlm.LightingMode,
 			&mv1.LightingModes_LightingMode{Name: "static", FrontendName: &fn, MinColors: 1, MaxColors: 1},
 			&mv1.LightingModes_LightingMode{Name: "status", FrontendName: &sn, MinColors: 0, MaxColors: 0},
@@ -436,7 +436,7 @@ func (s *Server) ListDevices(_ context.Context, _ *dsv1.ListDevicesRequest) (*ds
 		})
 	}
 	// LEAKSHIELD: its onboard effects (decoded from aquasuite captures), sensor and Blend
-	// modes, and System Status.
+	// modes, and System Load.
 	if s.getLS() != nil {
 		llm := protoModes(aqua.LeakshieldLightingModes())
 		devs = append(devs, &mv1.Device{
@@ -668,7 +668,7 @@ func (s *Server) lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 		return &dsv1.LightingResponse{}, nil
 	}
 	// The remaining outputs: the pump ring (the D5 Next's "Pump" channel), the High Flow Next
-	// and the LEAKSHIELD. Each can be in System Status or a Blend mode independently.
+	// and the LEAKSHIELD. Each can be in System Load or a Blend mode independently.
 	out := map[string]string{deviceID: "d5pump", hfnID: "hfn", lsID: "leakshield"}[req.GetDeviceId()]
 	if out == "" {
 		return nil, fmt.Errorf("unknown device %q", req.GetDeviceId())
@@ -684,7 +684,7 @@ func (s *Server) lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 		}
 		return &dsv1.LightingResponse{}, nil
 	}
-	// Any other mode takes this output out of System Status and Blend.
+	// Any other mode takes this output out of System Load and Blend.
 	s.setStatus(out, false)
 	s.stopBlend(out)
 	switch out {

@@ -16,7 +16,7 @@ type LightingMode struct {
 // d5HostDriven).
 func LightingModes() []LightingMode {
 	return []LightingMode{
-		{"status", "System Status (match fans)", 0, 0}, // GPU-load driven: white idle / theme-orange busy
+		{"status", "System Load", 0, 0}, // GPU-load driven: white idle / theme-orange busy
 		{"off", "Off", 0, 0},
 		{"rainbow", "Rotating Rainbow", 0, 0},
 		{"swipingrainbow", "Swiping Rainbow", 0, 0},
@@ -69,7 +69,7 @@ func (d *D5Next) ApplyLighting(mode string, r, g, b byte) error {
 }
 
 // StripLightingModes is the CoolerControl mode catalog for the D5 Next's RGB output strip:
-// the pump's list without System Status, which only drives the devices' main LEDs.
+// the pump's list without System Load, which only drives the devices' main LEDs.
 func StripLightingModes() []LightingMode {
 	var ms []LightingMode
 	for _, m := range LightingModes() {

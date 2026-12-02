@@ -220,7 +220,7 @@ func Outputs() []OutputInfo {
 			Unavailable: outputModes(D5HostDrivenModes(), nil), Sources: sourceInfos(D5NextSources)},
 		{Key: "d5rgbpx", Label: "D5 Next RGBpx LED", Modes: outputModes(StripLightingModes(), D5NextSources),
 			Unavailable: outputModes(D5HostDrivenModes(), nil), Sources: sourceInfos(D5NextSources)},
-		{Key: "hfn", Label: "High Flow Next", Modes: outputModes([]LightingMode{{"static", "Color", 1, 1}, {"status", "System Status (match fans)", 0, 0}}, nil)},
+		{Key: "hfn", Label: "High Flow Next", Modes: outputModes([]LightingMode{{"static", "Color", 1, 1}, {"status", "System Load", 0, 0}}, nil)},
 		{Key: "leakshield", Label: "LEAKSHIELD", Modes: outputModes(LeakshieldLightingModes(), LeakshieldSources)},
 	}
 	for n := 1; n <= 4; n++ {
@@ -272,7 +272,7 @@ func outputModes(ms []LightingMode, srcs []DataSource) []OutputMode {
 // LEAKSHIELD effects (aquasuite has none for Single color, Rain, Snowfall and Stardust), and
 // aquapx's own for the rest.
 var modeDescriptions = map[string]string{
-	"status":         "White when idle, orange under GPU load, like the fans",
+	"status":         "Added by aquapx, not in aquasuite: white when idle, orange under GPU load (for troubleshooting)",
 	"off":            "LEDs off",
 	"rainbow":        "Circulating color change",
 	"swipingrainbow": "Continuous color change",
