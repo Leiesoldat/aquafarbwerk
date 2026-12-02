@@ -547,6 +547,29 @@ fallback color (gray on the user's system, after a long session without a power 
 in the config captures, so possibly the header's own default; to recheck after a power cycle). Not yet wired to the settings window's Strips switch (which shows black on
 the RGBpx header).
 
+Rechecked 2026-12-02 with Rotating rainbow on the RGBpx header, capturing aquasuite (Windows)
+and aquapx (Linux, usbmon) doing the same steps: Strips off / on, brightness 100 % → 50 % →
+100 %. Both write exactly the same config changes and nothing else: Strips is 239 (`00`/`02`),
+brightness is 237 (`ff` → `80` → `ff`), each followed by the usual save report
+`02000000020000000034c6`. The RGBpx header's gray-blue (it shows with Strips off, and shows
+through as the brightness goes down) therefore isn't a missing write: it comes from the
+D5 Next or from what's connected to the header.
+
+### D5 Next software sensors (decoded 2026-12-02)
+
+aquasuite feeds the D5 Next's software sensors with a bulk OUT transfer on endpoint 2, about
+once a second (`D5_Next_-_RGBpx_Not_Off_Aquasuite` capture, 31 packets), 27 bytes:
+
+`04 [s1..s8 u16 BE] [t1..t8] [CRC-16/USB over 1..24, BE]`
+
+- s = °C × 100, `0x7fff` = no value (aquasuite shows "- - -")
+- t = `0x03` for a sensor that has a value, `0x00` otherwise
+
+In the capture, sensor 1 (the user's "Cooling Delta") went 0.98–1.17 °C and sensor 2 ("GPU
+Core") 22–23 °C; sensors 3–8 were unset. The Farbwerk's report `0x04` is the same idea with 4
+sensors (flags first). With this, aquapx can feed the D5 Next's software sensors 1–8, and they
+can become selectable data sources (todo: Selectable software sensors).
+
 ### Farbwerk solid colors (2026-12-01)
 
 aquapx's "static" and "off" for a Farbwerk output now use aquasuite's Color preset mode (0x08)
