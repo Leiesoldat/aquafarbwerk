@@ -724,7 +724,8 @@ private:
         QFont tf = title_->font();
         tf.setPointSizeF(tf.pointSizeF() > 0 ? tf.pointSizeF() * 1.35 : 14);
         title_->setFont(tf);
-        auto *sub = new QLabel(QStringLiteral("RGBpx LED · D5 Next"));
+        auto *sub = new QLabel(key_ == QLatin1String("d5pump") ? QStringLiteral("Pump ring · D5 Next")
+                                                               : QStringLiteral("RGBpx LED · D5 Next"));
         sub->setForegroundRole(QPalette::PlaceholderText);
         gear_ = new QToolButton;
         gear_->setText(QStringLiteral("\u2699")); // gear
