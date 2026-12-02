@@ -1120,6 +1120,10 @@ private:
             grid->addWidget(new QLabel(m->fx.listLabel), r, 0);
             grid->addWidget(row, r++, 1, 1, 2);
         }
+        // "Color 1", "Color 2", ... share one "Colors" row, side by side, as in aquasuite;
+        // other fixed colors (Background, Peak, ...) get a row each.
+        static const QRegularExpression numbered(QStringLiteral("^Color \\d+$"));
+        QHBoxLayout *colorsRow = nullptr;
         for (const FxColor &c : m->fx.colors) {
             auto *b = new QPushButton;
             b->setFixedSize(56, 24);
@@ -1137,6 +1141,22 @@ private:
                 paint();
                 effectEdited();
             });
+            b->setToolTip(c.label);
+            if (numbered.match(c.label).hasMatch()) {
+                if (!colorsRow) {
+                    auto *w = new QWidget;
+                    colorsRow = new QHBoxLayout(w);
+                    colorsRow->setContentsMargins(0, 0, 0, 0);
+                    colorsRow->setSpacing(6);
+                    colorsRow->addStretch(1);
+                    grid->addWidget(new QLabel(QStringLiteral("Colors")), r, 0);
+                    grid->addWidget(w, r++, 1, 1, 2);
+                }
+                colorsRow->insertWidget(colorsRow->count() - 1, b);
+                fxRows_[c.key] = {b}; // hidden while the switch it needs is off
+                continue;
+            }
+            colorsRow = nullptr; // a later "Color N" starts its own row
             auto *cl = new QLabel(c.label);
             grid->addWidget(cl, r, 0);
             grid->addWidget(b, r++, 1, Qt::AlignLeft);
