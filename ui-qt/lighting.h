@@ -108,6 +108,9 @@ class LightingPanel : public QWidget
 {
 public:
     std::function<void()> onChanged;
+    // onStripBar: the Strips switch or the D5 Next's brightness changed here; the other D5 Next
+    // tab mirrors it (mirrorStripBar), so both show and save the same values.
+    std::function<void()> onStripBar;
     std::function<void(const QString &fromKey)> onCopyFrom;
 
     // key: "d5pump", "d5rgbpx", "leakshield", "fw1".."fw4". copyFrom: other outputs this one
@@ -120,9 +123,10 @@ public:
         // The D5 Next's panels follow aquasuite's RGBpx page, which shows the pump ring and the
         // RGBpx LEDs the same way (header with the effect, an LED preview and a gear menu; colour
         // wheel; data source and the effect's settings). The Strips switch and the D5 Next's
-        // overall brightness sit below the RGBpx LED panel only.
+        // overall brightness sit below both panels, as in aquasuite (one setting, mirrored
+        // between the two tabs through onStripBar).
         aq_ = key == QLatin1String("d5rgbpx") || key == QLatin1String("d5pump");
-        strips_ = key == QLatin1String("d5rgbpx");
+        strips_ = aq_;
 
         own_ = new ToggleSwitch(QStringLiteral("Set mode and colours here (CoolerControl's lighting setting for "
                                                "this output is ignored)"));
@@ -1532,23 +1536,50 @@ private:
         g->addWidget(note, 2, 0, 1, 4);
         g->setColumnStretch(2, 1);
 
-        connect(stripsOn_, &QAbstractButton::toggled, this, [this] { refresh(); changed(); });
+        connect(stripsOn_, &QAbstractButton::toggled, this, [this] { refresh(); stripBarChanged(); });
         connect(brightSlider_, &QSlider::valueChanged, this, [this](int v) {
             brightValue_->setText(QStringLiteral("%1 %").arg(v));
             if (!loadingBright_) {
                 brightOwned_ = true;
                 brightReset_->setVisible(true);
-                changed();
+                stripBarChanged();
             }
         });
         connect(brightReset_, &QPushButton::clicked, this, [this] {
             brightOwned_ = false;
             brightReset_->setVisible(false);
-            changed();
+            stripBarChanged();
         });
         brightReset_->setVisible(false);
         return bar;
     }
+
+    void stripBarChanged()
+    {
+        if (onStripBar)
+            onStripBar();
+        changed();
+    }
+
+public:
+    bool hasStripBar() const { return stripsOn_ != nullptr; }
+
+    // mirrorStripBar shows o's Strips switch and brightness (the other D5 Next tab's).
+    void mirrorStripBar(const LightingPanel &o)
+    {
+        if (!stripsOn_ || !o.stripsOn_)
+            return;
+        {
+            const QSignalBlocker b(stripsOn_);
+            stripsOn_->setChecked(o.stripsOn_->isChecked());
+        }
+        brightOwned_ = o.brightOwned_;
+        brightReset_->setVisible(brightOwned_);
+        setBrightnessShown(o.brightSlider_->value());
+        refresh();
+    }
+
+private:
 
     void setBrightnessShown(int pct)
     {
