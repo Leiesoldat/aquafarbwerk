@@ -689,3 +689,29 @@ func TestFarbwerkStatusMode(t *testing.T) {
 		t.Errorf("sensor 3 = %v while no output is in System Load, want unset", v)
 	}
 }
+
+// Rotating color change after System Load: color 1 (white) gets full saturation, or the
+// rotation would stay white (reported 2026-12-03).
+func TestFarbwerkRotatingAfterStatus(t *testing.T) {
+	cfg := make([]byte, fwLen)
+	if err := fwApply(cfg, 1, "status", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := fwApply(cfg, 1, "rotating", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	o, _ := fwBlock(1)
+	if sat := get16(cfg, o+fwOffColor1+2); sat != fwScale {
+		t.Errorf("color 1 saturation %d, want %d", sat, fwScale)
+	}
+	if val := get16(cfg, o+fwOffColor1+4); val != fwScale {
+		t.Errorf("color 1 brightness %d, want %d (kept)", val, fwScale)
+	}
+	// A saturated color 1 is left as it is.
+	fwPutColor(cfg, o+fwOffColor1, 0, 0, 128)
+	before := append([]byte(nil), cfg...)
+	_ = fwApply(cfg, 1, "rotating", nil, nil)
+	if string(before[o+fwOffColor1:o+fwOffColor1+6]) != string(cfg[o+fwOffColor1:o+fwOffColor1+6]) {
+		t.Error("rotating changed a saturated color 1")
+	}
+}

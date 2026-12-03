@@ -366,7 +366,16 @@ func fwApply(cfg []byte, n int, mode string, c1, c2 *[3]byte) error {
 		}
 		return fwApply(cfg, n, "preset", c1, nil)
 	case "rotating":
-		return fwSetMode(cfg, n, FwModeRotating)
+		// Rotating color change turns color 1's hue and keeps its saturation and brightness,
+		// so a gray or white color 1 (System Load leaves white there) never changes: give it
+		// full saturation (hue and brightness kept).
+		if err := fwSetMode(cfg, n, FwModeRotating); err != nil {
+			return err
+		}
+		if cfg[o+fwOffColor1+2] == 0 && cfg[o+fwOffColor1+3] == 0 {
+			cfg[o+fwOffColor1+2], cfg[o+fwOffColor1+3] = byte(fwScale>>8), byte(fwScale&0xff)
+		}
+		return nil
 	case "status":
 		// System Load: software sensor 3, which aquapx feeds 0 (idle) or 100 (GPU busy; see
 		// FarbwerkSensors), with white at 0 and orange at 100. The mode is saved once; the
