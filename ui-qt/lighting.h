@@ -256,7 +256,9 @@ public:
             filter_->setRange(-1, 255); // -1: unknown (left as the Farbwerk has it)
             filter_->setSpecialValueText(QStringLiteral("Unknown"));
             filter_->setKeyboardTracking(false);
-            auto *og = new QGridLayout;
+            fwOpts_ = new QWidget; // grayed out in System Load (fitFarbwerkOptions)
+            auto *og = new QGridLayout(fwOpts_);
+            og->setContentsMargins(0, 0, 0, 0);
             filterLabel_ = new QLabel(QStringLiteral("Controller source low-pass filter"));
             og->addWidget(filterLabel_, 0, 0);
             og->addWidget(filter_, 0, 1, Qt::AlignLeft);
@@ -268,7 +270,7 @@ public:
             og->addWidget(fadeSpeedLabel_, 4, 0);
             og->addWidget(fadeSpeed_, 4, 1);
             og->setColumnStretch(1, 1);
-            right->addLayout(og);
+            right->addWidget(fwOpts_);
         }
         if (!note.isEmpty()) {
             auto *n = new QLabel(note);
@@ -1805,6 +1807,12 @@ private:
         fadeShown_ = !rotating;
         fading_->setVisible(fadeShown_);
         fadeEnabled(fading_->isChecked());
+        // System Load has fixed colors (white idle, orange busy) and none of these options apply
+        // to it yet (more options planned for 1.1).
+        const bool load = mode_->currentData().toString() == QLatin1String("status"); // also when CoolerControl sets it
+        fwOpts_->setEnabled(!load);
+        fwOpts_->setToolTip(load ? QStringLiteral("Not used by System Load (white when idle, orange under GPU load)")
+                                 : QString());
     }
 
     // fadeEnabled shows the fading speed and the brightness curve only while the fading effect is
@@ -2040,6 +2048,7 @@ private:
     QFrame *preview_ = nullptr;
     QLabel *source_ = nullptr, *rangeHelp_ = nullptr;
     QLabel *ccNote_ = nullptr; // CoolerControl's setting, while it's ignored (updateCcNote)
+    QWidget *fwOpts_ = nullptr; // the Farbwerk options (filter, refresh speed, optimized colors, fading)
     QGroupBox *rangeBox_ = nullptr;
     RangeBar *rangeBar_ = nullptr;
 
