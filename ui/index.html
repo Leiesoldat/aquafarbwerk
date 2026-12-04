@@ -66,6 +66,10 @@
   button.primary { background: rgb(var(--accent)); border-color: rgb(var(--accent)); color: #fff; opacity: .85; }
   button.primary:hover { opacity: 1; }
   button.small { padding: .15rem .5rem; font-size: .85rem; }
+  /* Secondary action (e.g. the log's Refresh): accent outline and tint, a step below primary. */
+  button.secondary { border-color: rgb(var(--accent) / .8); background: rgb(var(--accent) / .14); color: rgb(var(--accent)); }
+  button.secondary:hover { background: rgb(var(--accent) / .26); }
+  button.secondary:disabled { opacity: .5; cursor: default; }
   .bar { display: flex; gap: .75rem; align-items: center; max-width: 46rem; }
   #status { color: rgb(var(--muted)); }
   #status.ok { color: rgb(var(--ok)); }
@@ -165,7 +169,7 @@ settings here.</p>
 <details class="all" id="log-box">
   <summary>Plugin log</summary>
   <div class="line" style="margin:.4rem 0">
-    <button class="small" id="log-refresh">Refresh</button>
+    <button class="secondary small" id="log-refresh">&#8635; Refresh</button>
     <span class="note" style="margin:0" id="log-note">The plugin's last 200 log lines (the same as
       <code>journalctl -u cc-plugin-aquapx</code>).</span>
   </div>
