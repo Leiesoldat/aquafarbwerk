@@ -93,6 +93,15 @@
   button.danger { background: rgb(var(--err)); border-color: rgb(var(--err)); color: #fff; opacity: .9; }
   button.danger:hover { opacity: 1; }
   button.danger:disabled { opacity: .45; cursor: default; }
+  /* Plugin log: a line per entry, "time [subject] message", wrapped lines hang under the text. */
+  .log { max-height: 24rem; overflow: auto; margin: 0; padding: .4rem .5rem; border-radius: .4rem;
+         border: 1px solid rgb(var(--border)); background: rgb(var(--bg-one));
+         font: .8rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .log .ln { padding-left: 2.5em; text-indent: -2.5em; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .log .ln + .ln { margin-top: .1rem; }
+  .log .t { color: rgb(var(--muted)); }
+  .log .s { color: rgb(var(--accent)); font-weight: 600; }
+  .log .ln.bad .m { color: rgb(var(--err)); }
   #reset-note { color: rgb(var(--muted)); font-size: .85rem; margin-top: .35rem; }
   details { color: rgb(var(--muted)); margin-top: .5rem; }
   details table td, details table th { padding: .15rem .75rem .15rem 0; }
@@ -173,7 +182,7 @@ settings here.</p>
     <span class="note" style="margin:0" id="log-note">The plugin's last 200 log lines (the same as
       <code>journalctl -u cc-plugin-aquapx</code>).</span>
   </div>
-  <pre id="log-text" style="max-height:24rem;overflow:auto;white-space:pre-wrap;font-size:.8rem;margin:0"></pre>
+  <div id="log-text" class="log"></div>
 </details>
 
 <details class="all" id="all">
@@ -1429,6 +1438,33 @@ const logBox = document.getElementById('log-box');
 const logText = document.getElementById('log-text');
 const logNote = document.getElementById('log-note');
 const logRefresh = document.getElementById('log-refresh');
+// Subject names as the page shows them ("farbwerk: ..." -> [Farbwerk]).
+const LOG_SUBJECTS = {farbwerk: 'Farbwerk', d5next: 'D5 Next', leakshield: 'LEAKSHIELD', hfn: 'High Flow Next',
+  'usb reset': 'USB reset'};
+// renderLog shows each log line as "time [subject] message": Go's "2026/12/03 20:00:00 " prefix
+// becomes the time (the date on hover), and a leading "subject: " of one or two words becomes
+// the bracketed tag. Lines that report a failure are shown in red.
+function renderLog(lines) {
+  logText.replaceChildren(...lines.map(raw => {
+    const row = document.createElement('div');
+    row.className = 'ln';
+    let rest = raw;
+    const tm = rest.match(/^(\d{4}\/\d\d\/\d\d) (\d\d:\d\d:\d\d)(?:\.\d+)? /);
+    if (tm) {
+      row.append(Object.assign(document.createElement('span'), {className: 't', textContent: tm[2] + ' ', title: tm[1]}));
+      rest = rest.slice(tm[0].length);
+    }
+    const sm = rest.match(/^([A-Za-z][\w-]*(?: [\w-]+)?): /);
+    if (sm) {
+      const name = LOG_SUBJECTS[sm[1].toLowerCase()] || sm[1];
+      row.append(Object.assign(document.createElement('span'), {className: 's', textContent: `[${name}] `}));
+      rest = rest.slice(sm[0].length);
+    }
+    row.append(Object.assign(document.createElement('span'), {className: 'm', textContent: rest}));
+    if (/\b(fail(ed|s)?|error|not available|can't|couldn't)\b/i.test(rest)) row.classList.add('bad');
+    return row;
+  }));
+}
 async function fetchLog() {
   const at = Date.now();
   logRefresh.disabled = true;
@@ -1449,7 +1485,7 @@ async function fetchLog() {
       logNote.textContent = "The plugin hasn't answered (is it running?).";
       logNote.style.color = 'rgb(var(--err))';
     } else {
-      logText.textContent = (result.lines || []).join('\n');
+      renderLog(result.lines || []);
       logText.scrollTop = logText.scrollHeight;
       logNote.textContent = `Last ${(result.lines || []).length} lines, at ${new Date().toLocaleTimeString()}.`;
     }
