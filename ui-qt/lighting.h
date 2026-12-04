@@ -983,7 +983,11 @@ private:
         grid->addWidget(new QLabel(QStringLiteral("Bar")), r, 0);
         grid->addWidget(bar, r++, 1, 1, 2);
 
+        // Color gradient's colors are points, not ranges: the first at the bar's start, each
+        // other at a limit ("Color 2 at 500 mbar").
+        const bool points = m.name == QLatin1String("colorgradient");
         for (int i = 0; i < list.size(); i++) {
+            const int li = points ? i - 1 : i; // the limit this row shows
             auto *row = new QWidget;
             auto *h = new QHBoxLayout(row);
             h->setContentsMargins(0, 0, 0, 0);
@@ -1003,14 +1007,15 @@ private:
                 setFxList(l);
             });
             h->addWidget(b);
-            h->addWidget(new QLabel(QStringLiteral("up to")));
-            if (i < lim.size()) {
+            h->addWidget(new QLabel(points ? QStringLiteral("at") : QStringLiteral("up to")));
+            if (li >= 0 && li < lim.size()) {
                 auto *sp = new QSpinBox;
                 sp->setRange(range[0], range[1]);
-                sp->setValue(lim.at(i));
+                sp->setValue(lim.at(li));
                 sp->setSuffix(unit.isEmpty() ? QString() : QStringLiteral(" ") + unit);
-                sp->setToolTip(QStringLiteral("Limit: where range %1 ends and %2 begins").arg(i + 1).arg(i + 2));
-                connect(sp, &QSpinBox::editingFinished, this, [this, i, sp] {
+                sp->setToolTip(points ? QStringLiteral("Limit: where color %1 is").arg(i + 1)
+                                      : QStringLiteral("Limit: where range %1 ends and %2 begins").arg(i + 1).arg(i + 2));
+                connect(sp, &QSpinBox::editingFinished, this, [this, i = li, sp] {
                     const ModeInfo *cm = currentMode();
                     if (!cm)
                         return;
@@ -1025,7 +1030,7 @@ private:
                 });
                 h->addWidget(sp);
             } else {
-                h->addWidget(new QLabel(QStringLiteral("the bar's end")));
+                h->addWidget(new QLabel(points ? QStringLiteral("the bar's start") : QStringLiteral("the bar's end")));
             }
             if (i < m.fx.rangeSwitches.size()) {
                 const QString key = m.fx.rangeSwitches.at(i);
@@ -1043,7 +1048,7 @@ private:
                 }
             }
             h->addStretch(1);
-            grid->addWidget(new QLabel(QStringLiteral("Range %1").arg(i + 1)), r, 0);
+            grid->addWidget(new QLabel((points ? QStringLiteral("Color %1") : QStringLiteral("Range %1")).arg(i + 1)), r, 0);
             grid->addWidget(row, r++, 1, 1, 2);
         }
         return r;
