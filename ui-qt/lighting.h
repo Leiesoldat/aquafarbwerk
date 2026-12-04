@@ -126,8 +126,12 @@ public:
         // wheel; data source and the effect's settings). The Strips switch and the D5 Next's
         // overall brightness sit below both panels, as in aquasuite (one setting, mirrored
         // between the two tabs through onStripBar).
-        aq_ = key == QLatin1String("d5rgbpx") || key == QLatin1String("d5pump");
-        strips_ = aq_;
+        // The LEAKSHIELD's RGBpx page is the same in aquasuite, and its effect block has the
+        // D5 Next's layout, so it gets this layout and the effect settings too (2026-12-04); its
+        // own Strips / brightness aren't decoded, so it has no Strips bar.
+        d5_ = key == QLatin1String("d5rgbpx") || key == QLatin1String("d5pump");
+        aq_ = d5_ || key == QLatin1String("leakshield");
+        strips_ = d5_;
 
         own_ = new ToggleSwitch(QStringLiteral("Set mode and colors here (CoolerControl's lighting setting for "
                                                "this output is ignored)"));
@@ -727,8 +731,9 @@ private:
         QFont tf = title_->font();
         tf.setPointSizeF(tf.pointSizeF() > 0 ? tf.pointSizeF() * 1.35 : 14);
         title_->setFont(tf);
-        auto *sub = new QLabel(key_ == QLatin1String("d5pump") ? QStringLiteral("Pump ring · D5 Next")
-                                                               : QStringLiteral("RGBpx LED · D5 Next"));
+        auto *sub = new QLabel(key_ == QLatin1String("d5pump")       ? QStringLiteral("Pump ring · D5 Next")
+                               : key_ == QLatin1String("leakshield") ? QStringLiteral("RGBpx · LEAKSHIELD")
+                                                                     : QStringLiteral("RGBpx LED · D5 Next"));
         sub->setForegroundRole(QPalette::PlaceholderText);
         gear_ = new QToolButton;
         gear_->setText(QStringLiteral("\u2699")); // gear
@@ -1644,11 +1649,13 @@ private:
         QString lastSection;
         for (const ModeInfo &m : modes_) {
             const bool sensor = m.kind == QLatin1String("sensor"), blend = m.kind == QLatin1String("blend");
-            if (aq_ && (sensor || blend || m.name == QLatin1String("off")))
+            // The D5 Next lists only aquasuite's effects; the LEAKSHIELD keeps its sensor and
+            // Blend modes (and Off), in their own sections.
+            if (d5_ && (sensor || blend || m.name == QLatin1String("off")))
                 continue;
             QString section = sensor ? QStringLiteral("Follow a sensor on the device")
                                      : blend ? QStringLiteral("Blend (computed by the plugin)") : QStringLiteral("Effects");
-            PickerMode pm{m.name, m.label, m.desc, section == lastSection || aq_ ? QString() : section};
+            PickerMode pm{m.name, m.label, m.desc, section == lastSection || d5_ ? QString() : section};
             lastSection = section;
             list.push_back(pm);
         }
@@ -2053,6 +2060,7 @@ private:
     RangeBar *rangeBar_ = nullptr;
 
     // aquasuite-style (RGBpx LED) parts
+    bool d5_ = false;     // a D5 Next output (pump ring or RGBpx LED)
     bool aq_ = false;     // aquasuite's RGBpx-page layout (the D5 Next's pump ring and RGBpx LED)
     bool strips_ = false; // with the Strips switch and overall brightness below (RGBpx LED)
     QLabel *title_ = nullptr, *sourceName_ = nullptr, *brightValue_ = nullptr;

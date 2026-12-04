@@ -132,6 +132,13 @@ func (s *Server) applyPageLighting(key string, l aqua.OutputLighting) error {
 	}
 	// The effect's own settings (speed, color range, ...) go in a second write: CoolerControl's
 	// lighting request has no room for them, and selecting the effect resets them.
+	if l.Effect != nil && aqua.EffectHasAttenuation(l.Mode) && key == "leakshield" {
+		ls := s.getLS()
+		if ls == nil {
+			return fmt.Errorf("LEAKSHIELD not connected")
+		}
+		return ls.SetEffectParams(l.Mode, *l.Effect)
+	}
 	if l.Effect != nil && aqua.EffectHasAttenuation(l.Mode) && (key == "d5pump" || key == "d5rgbpx") {
 		d := s.getDev()
 		if d == nil {

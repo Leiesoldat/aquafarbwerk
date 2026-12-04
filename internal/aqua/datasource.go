@@ -73,6 +73,23 @@ func D5SourceByName(name string) (DataSource, bool) {
 	return DataSource{}, false
 }
 
+// LeakshieldEffectSources are LeakshieldSources in aquasuite's order for an effect's data
+// source: Pressure first (the default it picks), then Pump Speed.
+var LeakshieldEffectSources = []DataSource{LeakshieldSources[1], LeakshieldSources[0]}
+
+// SourceByName finds name in srcs ("" is the first).
+func SourceByName(srcs []DataSource, name string) (DataSource, bool) {
+	if name == "" && len(srcs) > 0 {
+		return srcs[0], true
+	}
+	for _, s := range srcs {
+		if s.Name == name {
+			return s, true
+		}
+	}
+	return DataSource{}, false
+}
+
 // DataSourceOfMode returns the source a sensor mode ("<source>-<kind>") of one of srcs
 // follows ("" if mode isn't one).
 func DataSourceOfMode(mode string, srcs []DataSource) string {

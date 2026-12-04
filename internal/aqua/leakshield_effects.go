@@ -136,6 +136,41 @@ func (l *Leakshield) SetEffect(name string, r, g, b byte) error {
 	return l.writeConfig(cfg)
 }
 
+// SetEffectParams writes the settings of mode (just applied): all of them for modes
+// EffectHasParams lists, only Attenuation for the sensor modes. The LEAKSHIELD's effect block
+// [577:644] has the D5 Next's layout (2026-12-04 capture: Rotating rainbow's speed +19..20,
+// color range +21..22, reverse +2, source +3..4, ranges +7..10 / +13..16, attenuation
+// +5 / +6, control flags +1), so D5 Next's definitions apply, with the LEAKSHIELD's sources.
+func (l *Leakshield) SetEffectParams(mode string, p EffectParams) error {
+	if pr := p.ProblemForOn(mode, LeakshieldEffectSources); pr != "" {
+		return fmt.Errorf("bad effect settings: %s", pr)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cfg, err := l.readConfig()
+	if err != nil {
+		return err
+	}
+	blk := cfg[lsOffEffect:lsOffBlockEnd]
+	effect := mode
+	if m, ok := lsDSModes[mode]; ok {
+		effect = m.kind.effect
+	}
+	if name := leakshieldEffectName(blk[0]); name != effect {
+		return fmt.Errorf("the LEAKSHIELD shows %q, not %q", name, mode)
+	}
+	switch {
+	case EffectHasParams(mode):
+		src, _ := SourceByName(LeakshieldEffectSources, p.Source) // checked by ProblemForOn
+		d5ApplyParams(blk, EffectDefs[mode], p, src)
+	case EffectHasAttenuation(mode):
+		d5ApplyAttenuation(blk, p)
+	default:
+		return fmt.Errorf("%q has no settings aquapx can set", mode)
+	}
+	return l.writeConfig(cfg)
+}
+
 // leakshieldEffectName returns the effect name for selector byte v ("" if unknown).
 func leakshieldEffectName(v byte) string {
 	for n, h := range lsEffectBlocks {

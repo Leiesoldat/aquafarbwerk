@@ -67,9 +67,14 @@ func EffectHasAttenuation(mode string) bool {
 	return strings.Contains(mode, "-") && !strings.HasPrefix(mode, "blend-")
 }
 
-// ProblemFor describes what is wrong with p for mode ("" if nothing).
+// ProblemFor describes what is wrong with p for mode on the D5 Next ("" if nothing).
 func (p EffectParams) ProblemFor(mode string) string {
-	if _, ok := D5SourceByName(p.Source); !ok {
+	return p.ProblemForOn(mode, D5NextSources)
+}
+
+// ProblemForOn is ProblemFor for an output whose effects can follow srcs.
+func (p EffectParams) ProblemForOn(mode string, srcs []DataSource) string {
+	if _, ok := SourceByName(srcs, p.Source); !ok {
 		return fmt.Sprintf("source %q", p.Source)
 	}
 	def := EffectDefs[mode]
@@ -221,15 +226,17 @@ func Outputs() []OutputInfo {
 		{Key: "d5rgbpx", Label: "D5 Next RGBpx LED", Modes: outputModes(StripLightingModes(), D5NextSources),
 			Unavailable: outputModes(D5HostDrivenModes(), nil), Sources: sourceInfos(D5NextSources)},
 		{Key: "hfn", Label: "High Flow Next", Modes: outputModes([]LightingMode{{"static", "Color", 1, 1}, {"status", "System Load", 0, 0}}, nil)},
-		{Key: "leakshield", Label: "LEAKSHIELD", Modes: outputModes(LeakshieldLightingModes(), LeakshieldSources)},
+		{Key: "leakshield", Label: "LEAKSHIELD", Modes: outputModes(LeakshieldLightingModes(), LeakshieldSources),
+			Sources: sourceInfos(LeakshieldEffectSources)},
 	}
 	for n := 1; n <= 4; n++ {
 		outs = append(outs, OutputInfo{Key: "fw" + strconv.Itoa(n), Label: "Farbwerk RGB Output " + strconv.Itoa(n),
 			Modes: outputModes(FarbwerkLightingModes(), nil)})
 	}
-	// Effect settings are decoded for the D5 Next's effect blocks.
+	// Effect settings are decoded for the D5 Next's effect blocks; the LEAKSHIELD's block has the
+	// same layout (2026-12-04 capture), so the same definitions apply.
 	for k := range outs {
-		if outs[k].Key == "d5pump" || outs[k].Key == "d5rgbpx" {
+		if outs[k].Key == "d5pump" || outs[k].Key == "d5rgbpx" || outs[k].Key == "leakshield" {
 			for i := range outs[k].Modes {
 				if def, ok := EffectDefs[outs[k].Modes[i].Name]; ok {
 					def := def
@@ -343,7 +350,7 @@ func ValidateLighting(m map[string]OutputLighting) error {
 			}
 		}
 		if l.Effect != nil {
-			if p := l.Effect.ProblemFor(l.Mode); p != "" {
+			if p := l.Effect.ProblemForOn(l.Mode, EffectSourcesFor(key)); p != "" {
 				bad = append(bad, key+": effect "+p)
 			}
 		}
@@ -353,4 +360,12 @@ func ValidateLighting(m map[string]OutputLighting) error {
 		return fmt.Errorf("bad lighting: %s", strings.Join(bad, "; "))
 	}
 	return nil
+}
+
+// EffectSourcesFor returns the data sources output key's effects can follow.
+func EffectSourcesFor(key string) []DataSource {
+	if key == "leakshield" {
+		return LeakshieldEffectSources
+	}
+	return D5NextSources
 }
