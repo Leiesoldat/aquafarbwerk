@@ -135,6 +135,14 @@ default; Pump Speed 0x0004) with its range 0–1000 mbar written to +7..10 and +
 attenuation rising +5 / falling +6, speed / brightness by data source 0x40 / 0x80 at +1.
 aquapx applies the D5 Next's effect definitions to it (`Leakshield.SetEffectParams`).
 
+**Color gradient (LEAKSHIELD only, decoded 2026-12-04)** uses Bar graph's layout: colors in
+slots 2–5 (+51, +55, +59, +63), the first at the bar's start and one at each limit; the
+number of limits (colors − 1) at +25..26; the limits at +27.. (u16, in the data source's
+units); the bar's ends at +19..20 / +21..22 (0–1000 by default, also with no data source);
+rotation +23..24 (0–100); reverse direction 0x08 and reverse rotation 0x10 at +2 (0x07 set by
+default). The data source is optional and can control the rotation (0x40 at +1, range
++7..10). aquasuite allows up to 3 limits (4 colors).
+
 From one aquasuite capture stepping through every effect in order (base color red). Only
 **[577:644]** changes between effects; every write's CRC validated.
 
