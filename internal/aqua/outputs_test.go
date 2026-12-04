@@ -29,11 +29,12 @@ func TestModeDescriptions(t *testing.T) {
 	}
 }
 
-// Effect settings (Rotating / Swiping rainbow, Single color) are offered on the D5 Next outputs only.
+// Effect settings are offered on the D5 Next outputs and, since 2026-12-04, the LEAKSHIELD
+// (same effect block layout).
 func TestModeParams(t *testing.T) {
 	for _, o := range Outputs() {
 		for _, m := range o.Modes {
-			d5 := o.Key == "d5pump" || o.Key == "d5rgbpx"
+			d5 := o.Key == "d5pump" || o.Key == "d5rgbpx" || o.Key == "leakshield"
 			want := (m.Name == "rainbow" || m.Name == "swipingrainbow" || m.Name == "static" || m.Name == "breathing" ||
 				m.Name == "colorshift" || m.Name == "colorchange" || m.Name == "blinking" || m.Name == "colorsequence" || m.Name == "sequence" || m.Name == "scanner" || m.Name == "laser" || m.Name == "wave" || m.Name == "flame" || m.Name == "rain" || m.Name == "snowfall" || m.Name == "stardust" || m.Name == "colorswitch" || m.Name == "bargraph") && d5
 			if m.Params != want || (m.Effect != nil) != want {
