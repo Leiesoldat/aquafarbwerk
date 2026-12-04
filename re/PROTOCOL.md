@@ -179,8 +179,9 @@ From one aquasuite capture stepping through every effect in order (base color re
 | **Bar graph** | `bargraph` | **0x0d** | — (5-color palette; source/range params at 579+) |
 | **Color gradient** | `colorgradient` | **0x21** | — (gradient stops) |
 
-- Not yet decoded: the individual parameter fields (speed, direction) and editing the extra
-  palette colors. The data source and range are decoded (next section).
+- The parameter fields (speed, direction, ...) and the extra palette colors follow the D5
+  Next's effect definitions, since the block layouts match (see "Effect settings (decoded
+  2026-12-04)" above); the data source and range are in the next section.
 
 ## Data-source (sensor-controlled) effects (decoded 2026-11-28)
 
