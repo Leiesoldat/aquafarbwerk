@@ -110,19 +110,19 @@ const settingsPoll = 2 * time.Second
 func (s *Server) RunSettings(stop <-chan struct{}, path string) {
 	owner := UIOwner(filepath.Dir(path))
 	runSettings(stop, path, settingsPoll, settingsDeps{
-		targets:    s.rangeTargets,
-		openWindow: func() error { return launchWindow(owner) },
+		targets:      s.rangeTargets,
+		openWindow:   func() error { return launchWindow(owner) },
 		windowCopies: func() (string, []string) { return windowCopiesFor(owner) },
-		fwOptions:  s.farbwerkOptions,
-		usbReset:   s.resetUSB,
+		fwOptions:    s.farbwerkOptions,
+		usbReset:     s.resetUSB,
 		brightness: &brightnessTarget{
 			current:  s.cachedBrightness,
 			set:      s.setBrightness,
 			setOwned: s.setBrightnessOwned,
 		},
-		strips:        s.setStrips,
-		setPageOwned:  s.setPageOwned,
-		applyLighting: s.applyPageLighting,
+		strips:          s.setStrips,
+		setPageOwned:    s.setPageOwned,
+		applyLighting:   s.applyPageLighting,
 		releaseLighting: s.releaseToCC,
 	})
 }

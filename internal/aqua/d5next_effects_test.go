@@ -1109,10 +1109,10 @@ func TestD5ColorSwitchParams(t *testing.T) {
 		t.Error("a limit outside the bar accepted")
 	}
 	for _, bad := range []EffectParams{
-		{ColorList: []string{r}},                          // at least two colors
-		{ColorList: []string{r, y}},                       // no limits
+		{ColorList: []string{r}},                              // at least two colors
+		{ColorList: []string{r, y}},                           // no limits
 		{ColorList: []string{r, y, r}, Limits: []int{30, 20}}, // not ascending
-		{Limits: []int{5}},                                 // limits without colors
+		{Limits: []int{5}},                                    // limits without colors
 	} {
 		if bad.ProblemFor("colorswitch") == "" {
 			t.Errorf("%+v accepted", bad)

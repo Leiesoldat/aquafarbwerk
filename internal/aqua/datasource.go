@@ -95,7 +95,7 @@ type dsKind struct {
 	suffix, label string
 	effect        string // captured effect block it starts from
 	flags         byte   // +1
-	color        bool   // takes the CoolerControl color (Single color slot 0)
+	color         bool   // takes the CoolerControl color (Single color slot 0)
 	gradient      bool   // takes 2-4 colors into the gradient slots (dsGradientColors)
 }
 
@@ -225,10 +225,10 @@ func dsRangeOn(blk []byte, from, to float64) error {
 // (aquasuite default 3, thresholds on a 0-1000 scale of the range from +28), and the gradient
 // has L+1 colors in the regular color slots from slot 2 (+51), [hue16][sat][val] each.
 const (
-	dsOffGradLimits  = 26
-	dsGradFirstSlot  = 2
+	dsOffGradLimits = 26
+	dsGradFirstSlot = 2
 	dsGradMaxColors = 4 // slots 2-5 end at the block's last byte
-	dsSlotBase       = 43
+	dsSlotBase      = 43
 )
 
 // dsGradientColors writes cs (cold end first) into the gradient's L+1 color slots of blk,

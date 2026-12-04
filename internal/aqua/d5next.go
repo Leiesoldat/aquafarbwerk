@@ -70,7 +70,7 @@ type D5Next struct {
 	// stripsOff: aquasuite's Strips switch is off (SetStrips). Every config write then keeps
 	// the on/off flag (offOnOff) at off, so an effect written for the pump ring, which clears
 	// it, doesn't turn the LEDs back on. Guarded by mu.
-	stripsOff bool
+	stripsOff   bool
 	pauseLogged bool
 }
 
