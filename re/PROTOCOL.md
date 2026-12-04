@@ -127,6 +127,14 @@ brightness full→50%→full, pastel green (50% saturation).
 
 ## LEAKSHIELD effects (decoded 2026-11-26)
 
+**Effect settings (decoded 2026-12-04)**: an aquasuite capture of Rotating rainbow on the
+LEAKSHIELD, changing each setting in turn, shows its block [577:644] has the D5 Next's effect
+block layout byte for byte (see "D5 Next effect settings"): speed +19..20, color range
++21..22, reverse direction 0x02 at +2, data source +3..4 (Pressure 0x0000, aquasuite's
+default; Pump Speed 0x0004) with its range 0–1000 mbar written to +7..10 and +13..16,
+attenuation rising +5 / falling +6, speed / brightness by data source 0x40 / 0x80 at +1.
+aquapx applies the D5 Next's effect definitions to it (`Leakshield.SetEffectParams`).
+
 From one aquasuite capture stepping through every effect in order (base color red). Only
 **[577:644]** changes between effects; every write's CRC validated.
 
