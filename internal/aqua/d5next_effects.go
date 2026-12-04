@@ -500,6 +500,27 @@ var EffectDefs = map[string]EffectDef{
 		SourceDriven:  true,
 		Controls:      [2]string{"rotation", ""},
 	},
+	// Color gradient (LEAKSHIELD only; captured 2026-12-04): Bar graph's layout for a gradient.
+	// Colors at slots 2-5, the first at the bar's start and one at each limit; the count of
+	// limits at +25..26 (colors less one), the limits at +27.. in the data source's units, the
+	// bar's ends at +19..22 (0-1000 by default, also without a data source). Rotation +23..24,
+	// reverse rotation 0x10 and reverse direction 0x08 at +2 (0x07 is set by default and kept);
+	// the data source is optional and can control the rotation (0x40 at +1, range +7..10).
+	"colorgradient": {
+		ColorList: &EffectColorList{Label: "Colors", Min: 2, Max: 4, Slot: 2, CountOff: 25, CountLess: 1,
+			Default: []string{"#ff0000", "#00ff00", "#0000ff", "#ffffff"}},
+		Limits: &EffectLimits{Label: "Limits", Off: 27, LowOff: 19, HighOff: 21, Default: []int{250, 500, 750},
+			DefaultRange: [2]int{0, 1000}},
+		Settings: []EffectSetting{
+			{"rotation", "Rotation", 23, 0, 100, 0},
+		},
+		Switches: []EffectSwitch{
+			{"reverse_rotation", "Reverse rotation", 0x10, false},
+		},
+		ReverseBit: 0x08,
+		DataSource: true,
+		Controls:   [2]string{"rotation", ""},
+	},
 	// Sound bars (captured 2026-11-30): Bar graph's layout without rotation or per-range Blink,
 	// following the PC's audio level (+3..4 = 0x0014, "Volume L+R" on the pump; 0x000e on the
 	// RGBpx header). Peak hold time defaults to 5. Host-driven: aquasuite streams the level,

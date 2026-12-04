@@ -151,3 +151,43 @@ func TestLeakshieldRainbowParams(t *testing.T) {
 		t.Error("pressure accepted as a D5 Next source")
 	}
 }
+
+// Color gradient (aquasuite capture 2026-12-04): limits 500 / 600 / 1000 on a 0-1000 bar, four
+// colors from slot 2, reverse direction 0x08 and reverse rotation 0x10 at +2, rotation +23..24.
+func TestLeakshieldColorGradientParams(t *testing.T) {
+	blk, _ := hex.DecodeString(lsEffectBlocks["colorgradient"])
+	def := EffectDefs["colorgradient"]
+	src, _ := SourceByName(LeakshieldEffectSources, "")
+	p := EffectParams{ColorList: []string{"#ff0000", "#00ff00", "#0000ff", "#ffffff"},
+		Limits: []int{500, 600, 1000}, LimitRange: &[2]int{0, 1000}, Values: map[string]int{"rotation": 34},
+		Switches: map[string]bool{"reverse_rotation": true}, Reverse: true}
+	if pr := p.ProblemForOn("colorgradient", LeakshieldEffectSources); pr != "" {
+		t.Fatal(pr)
+	}
+	d5ApplyParams(blk, def, p, src)
+	if got := get16(blk, 25); got != 3 {
+		t.Errorf("limit count %d, want 3", got)
+	}
+	for i, want := range []uint16{500, 600, 1000} {
+		if got := get16(blk, 27+2*i); got != want {
+			t.Errorf("limit %d = %d, want %d", i+1, got, want)
+		}
+	}
+	if get16(blk, 19) != 0 || get16(blk, 21) != 1000 {
+		t.Errorf("bar %d-%d, want 0-1000", get16(blk, 19), get16(blk, 21))
+	}
+	if get16(blk, 23) != 34 {
+		t.Errorf("rotation %d, want 34", get16(blk, 23))
+	}
+	if blk[2] != 0x07|0x08|0x10 {
+		t.Errorf("+2 = 0x%02x, want 0x1f (defaults 0x07, reverse 0x08, reverse rotation 0x10)", blk[2])
+	}
+	for i, hue := range []uint16{0, 512, 1024} {
+		if got := get16(blk, 43+4*(2+i)); got != hue {
+			t.Errorf("color %d hue %d, want %d", i+1, got, hue)
+		}
+	}
+	if blk[43+4*5+2] != 0 || blk[43+4*5+3] != 255 {
+		t.Errorf("color 4 sat %d val %d, want white", blk[43+4*5+2], blk[43+4*5+3])
+	}
+}
