@@ -17,6 +17,7 @@
     --hover: var(--colors-surface-hover, 255 255 255);
     --ok: var(--colors-success, 80 180 110);
     --err: var(--colors-error, 220 80 80);
+    --warn: var(--colors-warning, 230 160 50);
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -69,6 +70,17 @@
   #status { color: rgb(var(--muted)); }
   #status.ok { color: rgb(var(--ok)); }
   #status.err { color: rgb(var(--err)); }
+  /* Settings window: a blue box (normal use), laid out like the USB reset box below. */
+  .launch { border: 1px solid rgb(var(--accent) / .7); background: rgb(var(--accent) / .08); border-radius: .5rem;
+            padding: .6rem .9rem; margin: .25rem 0 .75rem; max-width: 46rem; }
+  .launch .line { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+  .launch strong { color: rgb(var(--accent)); margin-right: .25rem; }
+  #window-note { font-size: .85rem; margin-top: .35rem; color: rgb(var(--muted)); }
+  #window-note:empty { display: none; }
+  #window-note.ok { color: rgb(var(--ok)); }
+  #window-note.warn { color: rgb(var(--warn)); }
+  #window-note.err { color: rgb(var(--err)); }
+  #window-note code { font-size: .8rem; }
   /* USB reset: a red box, for when a device stops responding. */
   .reset { border: 1px solid rgb(var(--err) / .7); background: rgb(var(--err) / .08); border-radius: .5rem;
            padding: .6rem .9rem; margin: .25rem 0 1rem; max-width: 46rem; }
@@ -127,9 +139,15 @@
 send. The settings window has them all in one place; "All Settings" below lists the same
 settings here.</p>
 
-<div class="bar top" id="window-bar">
-  <button class="primary" id="popout" title="Opens aquapx's settings window on this computer's desktop">Open settings window</button>
-  <span class="note" id="window-note">Opens on this computer's desktop.</span>
+<div class="launch" id="window-bar">
+  <div class="line">
+    <strong>&#10697; Settings window</strong>
+    <span class="note" style="margin:0">Every lighting setting in one place, on this computer's desktop.</span>
+  </div>
+  <div class="line" style="margin-top:.4rem">
+    <button class="primary" id="popout" title="Opens aquapx's settings window on this computer's desktop">Open settings window</button>
+  </div>
+  <div id="window-note" role="status"></div>
 </div>
 
 <div class="reset" id="reset-box">
@@ -1307,17 +1325,25 @@ if (!LOCAL) {
   document.getElementById('window-bar').hidden = true;
   document.getElementById('all').open = true;
 }
+// showWindowNote sets the line under the button: kind is '', 'ok', 'warn' or 'err'; html is
+// built from escaped parts only.
+function showWindowNote(kind, html) {
+  windowNote.className = kind;
+  windowNote.innerHTML = html;
+}
+const esc = t => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const progName = p => `<code title="${esc(p)}">${esc(String(p).split('/').pop())}</code>`;
 popout.onclick = async () => {
   // Saving the request is how the page reaches the plugin: it watches config.json and opens
   // the window (edits not saved here are left out).
   const cfg = JSON.parse(JSON.stringify(config));
   const at = Date.now();
   cfg.open_window = at;
-  windowNote.textContent = 'Opening…';
-  windowNote.style.color = '';
+  popout.disabled = true;
+  showWindowNote('', 'Opening…');
   try {
     await saveConfig(cfg);
-    windowNote.textContent = 'Requested; it opens in a few seconds.';
+    showWindowNote('', 'Requested; the window opens in a few seconds…');
     let result = null;
     for (let i = 0; i < 10 && !result; i++) { // the plugin checks the file every 2 seconds
       await new Promise(r => setTimeout(r, 1500));
@@ -1325,21 +1351,21 @@ popout.onclick = async () => {
       if (c.window_result && c.window_result.at === at) { result = c.window_result; config = c; }
     }
     if (!result) {
-      windowNote.textContent = "Requested, but the plugin hasn't answered yet. Check the plugin log.";
+      showWindowNote('warn', "&#9888; Requested, but the plugin hasn't answered yet. Check the plugin log below.");
     } else if (result.error) {
-      windowNote.textContent = `Couldn't open the settings window: ${result.error}`;
-      windowNote.style.color = 'rgb(var(--err))';
+      showWindowNote('err', `&#10007; Couldn't open the settings window: ${esc(result.error)}`);
     } else if (result.others && result.others.length) {
       // More than one copy: the button prefers ~/AppImages, so an old AppImage beats a newer build.
-      windowNote.textContent = `Started ${result.program}. Also found ${result.others.join(', ')}: ` +
-        'keep only one (this button prefers ~/AppImages, then ~/Applications, then ~/.local/bin).';
-      windowNote.style.color = 'rgb(var(--err))';
+      showWindowNote('warn', `&#10003; Started ${progName(result.program)}.<br>&#9888; Also found ` +
+        result.others.map(progName).join(', ') +
+        ': keep only one (this button prefers ~/AppImages, then ~/Applications, then ~/.local/bin).');
     } else {
-      windowNote.textContent = `Started ${result.program}.`;
+      showWindowNote('ok', `&#10003; Started ${progName(result.program)}.`);
     }
   } catch (e) {
-    windowNote.textContent = String(e.message || e);
-    windowNote.style.color = 'rgb(var(--err))';
+    showWindowNote('err', `&#10007; ${esc(e.message || e)}`);
+  } finally {
+    popout.disabled = false;
   }
 };
 
