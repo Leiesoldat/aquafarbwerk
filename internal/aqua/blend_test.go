@@ -134,8 +134,8 @@ func TestBlendRangesLegacyFile(t *testing.T) {
 
 func TestOutputModeKinds(t *testing.T) {
 	want := map[string]map[string][2]string{
-		"d5pump":     {"static": {"", ""}, "bargraph": {"", ""}}, // no sensor / Blend modes since 2026-12-01
-		"leakshield": {"blend-cputemp": {"blend", "cputemp"}, "pressure-gradient": {"sensor", "pressure"}, "pumpspeed-bar": {"sensor", "pumpspeed"}},
+		"d5pump":     {"static": {"", ""}, "bargraph": {"", ""}},      // no sensor / Blend modes since 2026-12-01
+		"leakshield": {"static": {"", ""}, "colorgradient": {"", ""}}, // no sensor / Blend modes since 2026-12-04
 		"fw2":        {"gputemp": {"temp", "gputemp"}, "sensor3": {"temp", "fwsensor3"}, "rotating": {"", ""}},
 	}
 	for _, o := range Outputs() {

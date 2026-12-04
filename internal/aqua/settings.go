@@ -218,6 +218,10 @@ func loadSettings(path string) (Settings, error) {
 			delete(s.Lighting, key)
 		}
 	}
+	// Likewise the LEAKSHIELD's (dropped 2026-12-04).
+	if l, ok := s.Lighting["leakshield"]; ok && LeakshieldRetiredMode(l.Mode) {
+		delete(s.Lighting, "leakshield")
+	}
 	if s.Blend == nil {
 		legacy := map[string][2]float64{}
 		if b, err := os.ReadFile(filepath.Join(filepath.Dir(path), "blend.json")); err == nil {

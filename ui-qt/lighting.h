@@ -1660,13 +1660,13 @@ private:
         QString lastSection;
         for (const ModeInfo &m : modes_) {
             const bool sensor = m.kind == QLatin1String("sensor"), blend = m.kind == QLatin1String("blend");
-            // The D5 Next lists only aquasuite's effects; the LEAKSHIELD keeps its sensor and
-            // Blend modes (and Off), in their own sections.
-            if (d5_ && (sensor || blend || m.name == QLatin1String("off")))
+            // aquasuite's effects only (the D5 Next and LEAKSHIELD no longer offer sensor or
+            // Blend modes; Off is the Strips switch).
+            if (aq_ && (sensor || blend || m.name == QLatin1String("off")))
                 continue;
             QString section = sensor ? QStringLiteral("Follow a sensor on the device")
                                      : blend ? QStringLiteral("Blend (computed by the plugin)") : QStringLiteral("Effects");
-            PickerMode pm{m.name, m.label, m.desc, section == lastSection || d5_ ? QString() : section};
+            PickerMode pm{m.name, m.label, m.desc, section == lastSection || aq_ ? QString() : section};
             lastSection = section;
             list.push_back(pm);
         }

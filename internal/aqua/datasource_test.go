@@ -162,7 +162,12 @@ func TestSensorModeLists(t *testing.T) {
 	// themselves); they stay for the CLI.
 	check("pump", append(LightingModes(), D5PumpSensorModes()...), d5PumpDSModes)
 	check("rgbpx", D5RGBpxSensorModes(), d5RGBpxDSModes)
-	check("leakshield", LeakshieldLightingModes(), lsDSModes)
+	check("leakshield", LeakshieldSensorModes(), lsDSModes)
+	for _, m := range LeakshieldLightingModes() {
+		if LeakshieldRetiredMode(m.Name) {
+			t.Errorf("LEAKSHIELD still lists %s", m.Name)
+		}
+	}
 	for _, ms := range [][]LightingMode{PumpLightingModes(), StripLightingModes()} {
 		for _, m := range ms {
 			if D5RetiredMode(m.Name) {
