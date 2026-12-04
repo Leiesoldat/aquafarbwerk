@@ -34,7 +34,7 @@ Download from the [releases](https://github.com/Leiesoldat/aquafarbwerk/releases
 - **`aquapx-settings-<version>-x86_64.AppImage`**: the settings window. Put it in
   `~/AppImages` (or let [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) manage
   it there; it can keep it updated from the releases) or `~/Applications`, and make it
-  executable. The plugin page's **Open settings window** button finds it there.
+  executable. The plugin page's **Open Settings Window** button finds it there.
 
 Built on Ubuntu 22.04, so they run on current Debian, Fedora (including Atomic desktops such
 as Bazzite) and Arch; every release's AppImage is started on Debian 12, Fedora and Arch before
@@ -91,7 +91,7 @@ chmod +x aquapx-settings-0.2.0-rc1-x86_64.AppImage
 
 Install the plugin from the tarball as described above (unpack, then `sudo bash install.sh`
 from your account), so the window can reach the plugin's settings socket. Start the window
-from a terminal, or with the plugin page's **Open settings window** button.
+from a terminal, or with the plugin page's **Open Settings Window** button.
 
 Notes for this pre-release:
 
@@ -123,7 +123,7 @@ chmod +x aquapx-settings-*.AppImage
 ./aquapx-settings-*.AppImage
 ```
 
-The plugin page's **Open settings window** button finds it in `~/AppImages`.
+The plugin page's **Open Settings Window** button finds it in `~/AppImages`.
 
 **Build it in a Fedora distrobox** (on Bazzite and other Atomic desktops, where the host has no
 compiler):
