@@ -466,6 +466,9 @@ func TestEffectDefDefaults(t *testing.T) {
 	for name, def := range EffectDefs {
 		h, ok := d5EffectBlock(name)
 		if !ok {
+			h, ok = lsEffectBlocks[name] // LEAKSHIELD-only effects (Color gradient)
+		}
+		if !ok {
 			t.Errorf("%s: no captured block", name)
 			continue
 		}
@@ -489,6 +492,9 @@ func TestEffectDefsOnStrip(t *testing.T) {
 		strip[name] = cfgs[i][offStripEffect : offStripEffect+d5BlockLen]
 	}
 	for name, def := range EffectDefs {
+		if name == "colorgradient" {
+			continue // LEAKSHIELD only
+		}
 		b, ok := strip[name]
 		if !ok {
 			t.Errorf("%s: not in the RGBpx capture", name)
