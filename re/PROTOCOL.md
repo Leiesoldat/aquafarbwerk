@@ -143,6 +143,10 @@ rotation +23..24 (0–100); reverse direction 0x08 and reverse rotation 0x10 at 
 default). The data source is optional and can control the rotation (0x40 at +1, range
 +7..10). aquasuite allows up to 3 limits (4 colors).
 
+**Strips and brightness (decoded 2026-12-04)**, aquasuite's bar under the LEAKSHIELD's effect:
+Strips is bit 0x02 of byte **573** (set = on; 0x06 → 0x04 turning it off), the brightness byte
+**571**, 0x00–0xff for 0–100 % (0xff → 0xb3 → 0x59 → 0x1b → 0x00 in the capture).
+
 From one aquasuite capture stepping through every effect in order (base color red). Only
 **[577:644]** changes between effects; every write's CRC validated.
 

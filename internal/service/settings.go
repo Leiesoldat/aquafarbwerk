@@ -121,6 +121,7 @@ func (s *Server) RunSettings(stop <-chan struct{}, path string) {
 			setOwned: s.setBrightnessOwned,
 		},
 		strips:          s.setStrips,
+		lsLeds:          s.setLeakshieldLeds,
 		setPageOwned:    s.setPageOwned,
 		applyLighting:   s.applyPageLighting,
 		releaseLighting: s.releaseToCC,
@@ -147,6 +148,8 @@ type settingsDeps struct {
 	brightness *brightnessTarget
 	// strips sets the D5 Next's Strips switch (aquasuite's; on = LEDs on); nil in tests.
 	strips func(on bool) error
+	// lsLeds sets the LEAKSHIELD's Strips switch and, if bright >= 0, its brightness; nil in tests.
+	lsLeds func(on bool, bright int) error
 	// usbReset resets a device (an aqua.USBDevices key); nil in tests that don't use it.
 	usbReset func(device string) error
 }
@@ -203,6 +206,7 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 	retryAt := map[string]time.Time{}                   // failed writes and reads wait until then
 	applied := map[string]string{}                      // page-set lighting last applied per output, as JSON
 	stripsLast := ""                                    // the Strips switch last applied ("on" / "off")
+	lsLedsLast := ""                                    // the LEAKSHIELD's Strips / brightness last applied
 	var knownOpts map[string]aqua.FarbwerkOutputOptions // the Farbwerk's options, once read
 	var lastMod time.Time
 	var cur aqua.Settings
@@ -249,6 +253,7 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 		applyPageLighting(cur, applied, retryAt, d)
 		applyBrightness(cur, retryAt, d.brightness)
 		applyStrips(cur, &stripsLast, retryAt, d.strips)
+		applyLeakshieldLeds(cur, &lsLedsLast, retryAt, d.lsLeds)
 		if d.fwOptions != nil {
 			if t := d.fwOptions(); t != nil {
 				if st, changed := syncFarbwerkOptions(path, cur, &knownOpts, retryAt, t); changed {
@@ -600,6 +605,33 @@ func applyStrips(cur aqua.Settings, last *string, retryAt map[string]time.Time, 
 	}
 	*last = want
 	log.Printf("settings: D5 Next strips %s (set in the settings window)", want)
+}
+
+// applyLeakshieldLeds writes the LEAKSHIELD's Strips switch and brightness from the settings
+// when they change. Left at their defaults (on, brightness unset) at start, nothing is written.
+func applyLeakshieldLeds(cur aqua.Settings, last *string, retryAt map[string]time.Time, set func(on bool, bright int) error) {
+	if set == nil {
+		return
+	}
+	bright := -1
+	if cur.LSBrightness != nil {
+		bright = *cur.LSBrightness
+	}
+	want := fmt.Sprintf("strips %v, brightness %d", !cur.LSStripsOff, bright)
+	if *last == "" && !cur.LSStripsOff && bright < 0 {
+		*last = want // defaults: not forced at start
+		return
+	}
+	if *last == want || time.Now().Before(retryAt["ls-leds"]) {
+		return
+	}
+	if err := set(!cur.LSStripsOff, bright); err != nil {
+		log.Printf("settings: LEAKSHIELD %s: %v (retrying in a minute)", want, err)
+		retryAt["ls-leds"] = time.Now().Add(time.Minute)
+		return
+	}
+	*last = want
+	log.Printf("settings: LEAKSHIELD %s (set in the settings window)", want)
 }
 
 // applyBrightness writes the settings' D5 Next brightness when it differs from what the D5 Next

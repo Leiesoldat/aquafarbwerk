@@ -615,3 +615,22 @@ func TestLoadPageOwned(t *testing.T) {
 		t.Errorf("missing file: owned %v", s2.pageOwned)
 	}
 }
+
+// The LEAKSHIELD's Strips / brightness are written when they change, not forced at start.
+func TestApplyLeakshieldLeds(t *testing.T) {
+	var calls []string
+	set := func(on bool, bright int) error { calls = append(calls, fmt.Sprintf("%v %d", on, bright)); return nil }
+	retry := map[string]time.Time{}
+	last := ""
+	applyLeakshieldLeds(aqua.Settings{}, &last, retry, set)
+	if len(calls) != 0 {
+		t.Fatalf("defaults written at start: %v", calls)
+	}
+	b := 40
+	applyLeakshieldLeds(aqua.Settings{LSStripsOff: true, LSBrightness: &b}, &last, retry, set)
+	applyLeakshieldLeds(aqua.Settings{LSStripsOff: true, LSBrightness: &b}, &last, retry, set)
+	applyLeakshieldLeds(aqua.Settings{}, &last, retry, set)
+	if fmt.Sprint(calls) != "[false 40 true -1]" {
+		t.Errorf("calls %v", calls)
+	}
+}

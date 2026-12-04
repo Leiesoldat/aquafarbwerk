@@ -37,6 +37,12 @@ const (
 	lsLen    = 750 // report id + 749-byte body (wLength 0x02ee in the captures)
 
 	// Field offsets within the 750-byte report 0x03 (see re/PROTOCOL.md).
+	// aquasuite's Strips switch and brightness under the LEAKSHIELD's effect (capture
+	// 2026-12-04): Strips is bit 0x02 of 573 (set = on; 0x06 -> 0x04 turning it off), the
+	// brightness 571, 0..255 (0xff = 100 %).
+	lsOffMaster = 571
+	lsOffStrips = 573
+	lsStripsOn  = 0x02
 	lsOffHue    = 620 // hue uint16 big-endian, scale 1536/360deg (red 0x0000, green 0x01ff, blue 0x03ff)
 	lsOffSat    = 622 // saturation 0..255 (0xff full color, 0x7f pastel)
 	lsOffBright = 623 // brightness/value 0..255
@@ -321,4 +327,44 @@ func (l *Leakshield) SetColorLive(r, g, b byte) error {
 		return err
 	}
 	return l.writeConfigSave(cfg, false)
+}
+
+// SetStrips sets the LEAKSHIELD's Strips switch (aquasuite's: off = its LEDs off, the effect
+// and colors kept).
+func (l *Leakshield) SetStrips(on bool) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cfg, err := l.readConfig()
+	if err != nil {
+		return err
+	}
+	want := cfg[lsOffStrips] &^ lsStripsOn
+	if on {
+		want |= lsStripsOn
+	}
+	if cfg[lsOffStrips] == want {
+		return nil
+	}
+	cfg[lsOffStrips] = want
+	return l.writeConfig(cfg)
+}
+
+// SetMasterBrightness sets the LEAKSHIELD's brightness under its effect (aquasuite's slider
+// beside Strips), 0..100 %.
+func (l *Leakshield) SetMasterBrightness(pct int) error {
+	if pct < 0 || pct > 100 {
+		return fmt.Errorf("brightness %d %% out of range", pct)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cfg, err := l.readConfig()
+	if err != nil {
+		return err
+	}
+	want := byte((pct*255 + 50) / 100)
+	if cfg[lsOffMaster] == want {
+		return nil
+	}
+	cfg[lsOffMaster] = want
+	return l.writeConfig(cfg)
 }

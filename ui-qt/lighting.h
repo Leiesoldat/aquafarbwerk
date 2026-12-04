@@ -131,7 +131,11 @@ public:
         // own Strips / brightness aren't decoded, so it has no Strips bar.
         d5_ = key == QLatin1String("d5rgbpx") || key == QLatin1String("d5pump");
         aq_ = d5_ || key == QLatin1String("leakshield");
-        strips_ = d5_;
+        // The Strips switch and brightness under the effect: the D5 Next's (shared by its two
+        // tabs) or the LEAKSHIELD's own (decoded 2026-12-04).
+        strips_ = aq_;
+        stripsKey_ = d5_ ? QStringLiteral("d5_strips_off") : QStringLiteral("ls_strips_off");
+        brightKey_ = d5_ ? QStringLiteral("d5_brightness") : QStringLiteral("ls_brightness");
 
         own_ = new ToggleSwitch(QStringLiteral("Set mode and colors here (CoolerControl's lighting setting for "
                                                "this output is ignored)"));
@@ -480,7 +484,7 @@ public:
 
     void setBrightnessNow(int pct)
     {
-        if (strips_ && !brightOwned_ && pct >= 0)
+        if (strips_ && d5_ && !brightOwned_ && pct >= 0) // the D5 Next's; the LEAKSHIELD's isn't read back
             setBrightnessShown(pct);
     }
 
@@ -525,11 +529,11 @@ public:
             if (stripsOn_) {
                 // The D5 Next's Strips switch (all its LEDs), not this output's own setting.
                 const QSignalBlocker b3(stripsOn_);
-                stripsOn_->setChecked(!settings.value(QStringLiteral("d5_strips_off")).toBool());
+                stripsOn_->setChecked(!settings.value(stripsKey_).toBool());
             }
         }
         if (strips_) {
-            const QJsonValue b = settings.value(QStringLiteral("d5_brightness"));
+            const QJsonValue b = settings.value(brightKey_);
             brightOwned_ = b.isDouble();
             brightReset_->setVisible(brightOwned_);
             if (brightOwned_)
@@ -639,13 +643,13 @@ public:
 
         if (strips_) {
             if (stripsOn_ && !stripsOn_->isChecked())
-                out.insert(QStringLiteral("d5_strips_off"), true);
+                out.insert(stripsKey_, true);
             else
-                out.remove(QStringLiteral("d5_strips_off"));
+                out.remove(stripsKey_);
             if (brightOwned_)
-                out.insert(QStringLiteral("d5_brightness"), brightSlider_->value());
+                out.insert(brightKey_, brightSlider_->value());
             else
-                out.remove(QStringLiteral("d5_brightness"));
+                out.remove(brightKey_);
         }
 
         if (fw_ && hasOptions_) {
@@ -1567,16 +1571,18 @@ private:
         brightSlider_->setTickInterval(5);
         brightValue_ = new QLabel(QStringLiteral("100 %"));
         brightValue_->setMinimumWidth(44);
-        brightReset_ = new QPushButton(QStringLiteral("Let CoolerControl set it"));
-        brightReset_->setToolTip(QStringLiteral("Hand the brightness back to CoolerControl's D5 Next Brightness channel"));
-        auto *note = new QLabel(QStringLiteral("The D5 Next's brightness: it dims the pump ring too. Setting it here "
-                                               "overrides CoolerControl's D5 Next Brightness channel."));
+        brightReset_ = new QPushButton(d5_ ? QStringLiteral("Let CoolerControl set it") : QStringLiteral("Leave it unset"));
+        brightReset_->setToolTip(d5_ ? QStringLiteral("Hand the brightness back to CoolerControl's D5 Next Brightness channel")
+                                     : QStringLiteral("Stop setting the LEAKSHIELD's brightness from here (it keeps its current value)"));
+        auto *note = new QLabel(d5_ ? QStringLiteral("The D5 Next's brightness: it dims the pump ring and the RGBpx LED. Setting "
+                                                     "it here overrides CoolerControl's D5 Next Brightness channel.")
+                                    : QStringLiteral("The LEAKSHIELD's brightness, as in aquasuite under its effect."));
         note->setWordWrap(true);
         note->setForegroundRole(QPalette::PlaceholderText);
         // aquasuite's Strips switch: all the D5 Next's LEDs (the pump ring goes dark, the RGBpx
         // header shows its fallback color), independent of "Set mode and colors here".
-        stripsOn_->setToolTip(QStringLiteral("Off turns off the D5 Next's LEDs: the pump ring goes dark and the "
-                                             "RGBpx header shows its fallback color"));
+        stripsOn_->setToolTip(d5_ ? QStringLiteral("Off turns off the D5 Next's LEDs: the pump ring and the RGBpx header")
+                                  : QStringLiteral("Off turns off the LEAKSHIELD's LEDs, keeping the effect and colors"));
         g->addWidget(stripsOn_, 0, 0, 1, 3);
         g->addWidget(new QLabel(QStringLiteral("Brightness")), 1, 0);
         g->addWidget(brightValue_, 1, 1);
@@ -1616,7 +1622,7 @@ public:
     // mirrorStripBar shows o's Strips switch and brightness (the other D5 Next tab's).
     void mirrorStripBar(const LightingPanel &o)
     {
-        if (!stripsOn_ || !o.stripsOn_)
+        if (!stripsOn_ || !o.stripsOn_ || o.stripsKey_ != stripsKey_) // the same device's bar only
             return;
         {
             const QSignalBlocker b(stripsOn_);
@@ -2065,7 +2071,8 @@ private:
     RangeBar *rangeBar_ = nullptr;
 
     // aquasuite-style (RGBpx LED) parts
-    bool d5_ = false;     // a D5 Next output (pump ring or RGBpx LED)
+    bool d5_ = false;
+    QString stripsKey_, brightKey_; // the settings keys of the Strips bar (d5_* or ls_*)     // a D5 Next output (pump ring or RGBpx LED)
     bool aq_ = false;     // aquasuite's RGBpx-page layout (the D5 Next's pump ring and RGBpx LED)
     bool strips_ = false; // with the Strips switch and overall brightness below (RGBpx LED)
     QLabel *title_ = nullptr, *sourceName_ = nullptr, *brightValue_ = nullptr;
