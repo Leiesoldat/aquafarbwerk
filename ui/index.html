@@ -338,6 +338,19 @@ async function loadConfig() {
   throw new Error('open this page from CoolerControl');
 }
 
+// sendRequest asks the plugin for something (open the window, reset USB, send the log) by
+// saving the request into config.json, which the plugin watches. It starts from the file as it
+// is now, not the page's copy: the settings window may have saved changes since the page
+// loaded, and saving the page's older copy put those back (reported 2026-12-03: refreshing the
+// log undid the window's D5 Next RGBpx LED mode). The page's unsaved edits are left out.
+async function sendRequest(field, value, drop = []) {
+  const cfg = await loadConfig();
+  for (const k of drop) delete cfg[k];
+  cfg[field] = value;
+  await saveConfig(cfg);
+  config = cfg;
+}
+
 async function saveConfig(cfg) {
   if (typeof savePluginConfig === 'function') return savePluginConfig(cfg);
   if (inCC) {
@@ -1353,13 +1366,11 @@ const progName = p => `<code title="${esc(p)}">${esc(String(p).split('/').pop())
 popout.onclick = async () => {
   // Saving the request is how the page reaches the plugin: it watches config.json and opens
   // the window (edits not saved here are left out).
-  const cfg = JSON.parse(JSON.stringify(config));
   const at = Date.now();
-  cfg.open_window = at;
   popout.disabled = true;
   showWindowNote('', 'Opening…');
   try {
-    await saveConfig(cfg);
+    await sendRequest('open_window', at);
     showWindowNote('', 'Requested; the window opens in a few seconds…');
     let result = null;
     for (let i = 0; i < 10 && !result; i++) { // the plugin checks the file every 2 seconds
@@ -1401,13 +1412,11 @@ for (const [key, label] of RESET_DEVICES) {
     if (!confirm(`Reset the ${label}'s USB connection?\n\nUse this when it stops responding. It drops off USB ` +
                  'for a moment and comes back; its lighting may flicker.')) return;
     const at = Date.now();
-    const cfg = JSON.parse(JSON.stringify(config));
-    cfg.usb_reset = { device: key, at };
     resetButtons.forEach(x => { x.disabled = true; });
     resetNote.style.color = '';
     resetNote.textContent = `Resetting the ${label}…`;
     try {
-      await saveConfig(cfg);
+      await sendRequest('usb_reset', { device: key, at });
       let result = null;
       for (let i = 0; i < 10 && !result; i++) { // the plugin checks the file every 2 seconds
         await new Promise(r => setTimeout(r, 1500));
@@ -1475,10 +1484,7 @@ async function fetchLog() {
   logNote.style.color = '';
   logNote.textContent = 'Asking the plugin…';
   try {
-    const cfg = JSON.parse(JSON.stringify(config));
-    delete cfg.log_result;
-    cfg.log_request = at;
-    await saveConfig(cfg);
+    await sendRequest('log_request', at, ['log_result']);
     let result = null;
     for (let i = 0; i < 10 && !result; i++) { // the plugin checks the file every 2 seconds
       await new Promise(r => setTimeout(r, 1000));
