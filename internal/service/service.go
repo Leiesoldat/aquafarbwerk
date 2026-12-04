@@ -612,13 +612,15 @@ func (s *Server) Lighting(ctx context.Context, req *dsv1.LightingRequest) (*dsv1
 	if key := outputKey(req.GetDeviceId(), req.GetChannelId()); key != "" {
 		s.noteCCLighting(key, req)
 		if s.isPageOwned(key) {
-			log.Printf("lighting: %s is set on the aquapx settings page; ignoring CoolerControl's %s", key, req.GetSetting().GetMode())
+			log.Printf("lighting: %s is set in the settings window; ignoring CoolerControl's %s",
+				outputLabel(key), modeLabel(key, req.GetSetting().GetMode()))
 			return &dsv1.LightingResponse{}, nil
 		}
 	}
 	resp, err := s.lighting(ctx, req)
 	if err != nil {
-		log.Printf("lighting: device=%s channel=%s mode=%s failed: %v", req.GetDeviceId(), req.GetChannelId(), req.GetSetting().GetMode(), err)
+		log.Printf("lighting: %s: %s from CoolerControl failed: %v", channelLabel(req.GetDeviceId(), req.GetChannelId()),
+			channelModeLabel(req.GetDeviceId(), req.GetChannelId(), req.GetSetting().GetMode()), err)
 	}
 	return resp, err
 }
@@ -632,7 +634,8 @@ func (s *Server) lighting(_ context.Context, req *dsv1.LightingRequest) (*dsv1.L
 	if cs := st.GetColors(); len(cs) > 0 {
 		r, g, b = byte(cs[0].GetR()), byte(cs[0].GetG()), byte(cs[0].GetB())
 	}
-	log.Printf("lighting: device=%s channel=%s mode=%s colors=%d", req.GetDeviceId(), req.GetChannelId(), st.GetMode(), len(st.GetColors()))
+	log.Printf("lighting: %s: %s%s", channelLabel(req.GetDeviceId(), req.GetChannelId()),
+		channelModeLabel(req.GetDeviceId(), req.GetChannelId(), st.GetMode()), colorsNote(st.GetColors()))
 	// Farbwerk outputs are independent of the other devices and of the status loop.
 	if req.GetDeviceId() == fwID {
 		f := s.getFW()

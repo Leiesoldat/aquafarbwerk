@@ -24,7 +24,7 @@ import (
 func main() {
 	// Keep the recent log for the plugin page's "Plugin log" section too (journald still gets it).
 	log.SetOutput(io.MultiWriter(os.Stderr, service.PluginLog))
-	log.Printf("aquapx-plugin starting, build %s", buildID())
+	log.Printf("plugin: starting, build %s", buildID())
 	sock := os.Getenv("AQUAPX_SOCK")
 	if sock == "" {
 		sock = "/run/aquapx.sock"
@@ -58,26 +58,26 @@ func main() {
 	// once it's set, and the pump goroutine below is what unblocks ListDevices.
 	if f, err := aqua.OpenHighFlowNext(); err == nil {
 		svc.SetHFN(f)
-		log.Println("High Flow Next opened; lighting channel published")
+		log.Println("High Flow Next: opened; lighting channel published")
 	} else {
-		log.Printf("High Flow Next not available: %v (continuing without it)", err)
+		log.Printf("High Flow Next: not connected (%v); continuing without it", err)
 	}
 
 	// LEAKSHIELD: best-effort like the High Flow Next.
 	if l, err := aqua.OpenLeakshield(); err == nil {
 		svc.SetLeakshield(l)
-		log.Println("LEAKSHIELD opened; lighting channel published")
+		log.Println("LEAKSHIELD: opened; lighting channel published")
 	} else {
-		log.Printf("LEAKSHIELD not available: %v (continuing without it)", err)
+		log.Printf("LEAKSHIELD: not connected (%v); continuing without it", err)
 	}
 
 	// Farbwerk: best-effort like the High Flow Next. Opening it also starts the software
 	// sensor feed (CPU/GPU temperature) its temperature modes follow.
 	if f, err := aqua.OpenFarbwerk(); err == nil {
 		svc.SetFarbwerk(f)
-		log.Println("Farbwerk opened; output channels published, software sensors fed")
+		log.Println("Farbwerk: opened; output channels published, software sensors fed")
 	} else {
-		log.Printf("Farbwerk not available: %v (continuing without it)", err)
+		log.Printf("Farbwerk: not connected (%v); continuing without it", err)
 	}
 
 	go func() {
@@ -85,7 +85,7 @@ func main() {
 			d, err := aqua.OpenD5Next()
 			if err == nil {
 				svc.SetDevice(d)
-				log.Println("D5 Next opened; lighting channel published")
+				log.Println("D5 Next: opened; lighting channel published")
 				return
 			}
 			log.Printf("open D5 Next attempt %d failed: %v; retrying in 3s", attempt, err)
@@ -109,7 +109,7 @@ func main() {
 		}
 	}()
 
-	log.Printf("aquapx device-service listening on %s", sock)
+	log.Printf("plugin: device service listening on %s", sock)
 	if err := srv.Serve(lis); err != nil {
 		log.Fatalf("serve: %v", err)
 	}

@@ -141,3 +141,58 @@ func (s *Server) applyPageLighting(key string, l aqua.OutputLighting) error {
 	}
 	return nil
 }
+
+// outputLabel is an output's name for the log ("D5 Next pump ring"), or its key.
+func outputLabel(key string) string {
+	for _, o := range aqua.Outputs() {
+		if o.Key == key {
+			return o.Label
+		}
+	}
+	return key
+}
+
+// modeLabel is a mode's name for the log ("System Load"), or its ID.
+func modeLabel(key, mode string) string {
+	for _, o := range aqua.Outputs() {
+		if o.Key != key {
+			continue
+		}
+		for _, m := range append(o.Modes, o.Unavailable...) {
+			if m.Name == mode {
+				return m.Label
+			}
+		}
+	}
+	return mode
+}
+
+// channelLabel names a CoolerControl lighting channel for the log: the output's name, or
+// "<device> <channel>" for channels that aren't an output (e.g. the Farbwerk's "All").
+func channelLabel(device, channel string) string {
+	if key := outputKey(device, channel); key != "" {
+		return outputLabel(key)
+	}
+	names := map[string]string{fwID: "Farbwerk", deviceID: "D5 Next", lsID: "LEAKSHIELD", hfnID: "High Flow Next"}
+	if n, ok := names[device]; ok {
+		return n + " " + channel
+	}
+	return device + " " + channel
+}
+
+// channelModeLabel is the mode's name on that channel, or its ID.
+func channelModeLabel(device, channel, mode string) string {
+	if key := outputKey(device, channel); key != "" {
+		return modeLabel(key, mode)
+	}
+	return mode
+}
+
+// colorsNote lists a lighting request's colors for the log (" #ff0000 #0000ff"), or "".
+func colorsNote(cs []*dsv1.RGB) string {
+	var b strings.Builder
+	for _, c := range cs {
+		fmt.Fprintf(&b, " #%02x%02x%02x", c.GetR(), c.GetG(), c.GetB())
+	}
+	return b.String()
+}

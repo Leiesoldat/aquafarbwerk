@@ -102,6 +102,7 @@
   .log .t { color: rgb(var(--muted)); }
   .log .s { color: rgb(var(--accent)); font-weight: 600; }
   .log .ln.bad .m { color: rgb(var(--err)); }
+  .log .ln.dim .m { color: rgb(var(--muted)); }
   #reset-note { color: rgb(var(--muted)); font-size: .85rem; margin-top: .35rem; }
   details { color: rgb(var(--muted)); margin-top: .5rem; }
   details table td, details table th { padding: .15rem .75rem .15rem 0; }
@@ -1440,10 +1441,11 @@ const logNote = document.getElementById('log-note');
 const logRefresh = document.getElementById('log-refresh');
 // Subject names as the page shows them ("farbwerk: ..." -> [Farbwerk]).
 const LOG_SUBJECTS = {farbwerk: 'Farbwerk', d5next: 'D5 Next', leakshield: 'LEAKSHIELD', hfn: 'High Flow Next',
-  'usb reset': 'USB reset'};
+  'usb reset': 'USB reset', plugin: 'plugin'};
 // renderLog shows each log line as "time [subject] message": Go's "2026/12/03 20:00:00 " prefix
 // becomes the time (the date on hover), and a leading "subject: " of one or two words becomes
-// the bracketed tag. Lines that report a failure are shown in red.
+// the bracketed tag (up to three words: "High Flow Next: ..."). Lines that report a failure
+// are shown in red, devices that aren't connected in gray.
 function renderLog(lines) {
   logText.replaceChildren(...lines.map(raw => {
     const row = document.createElement('div');
@@ -1454,14 +1456,16 @@ function renderLog(lines) {
       row.append(Object.assign(document.createElement('span'), {className: 't', textContent: tm[2] + ' ', title: tm[1]}));
       rest = rest.slice(tm[0].length);
     }
-    const sm = rest.match(/^([A-Za-z][\w-]*(?: [\w-]+)?): /);
+    const sm = rest.match(/^([A-Za-z][\w-]*(?: [\w-]+){0,2}): /);
     if (sm) {
       const name = LOG_SUBJECTS[sm[1].toLowerCase()] || sm[1];
       row.append(Object.assign(document.createElement('span'), {className: 's', textContent: `[${name}] `}));
       rest = rest.slice(sm[0].length);
     }
     row.append(Object.assign(document.createElement('span'), {className: 'm', textContent: rest}));
-    if (/\b(fail(ed|s)?|error|not available|can't|couldn't)\b/i.test(rest)) row.classList.add('bad');
+    // Failures in red; a device that isn't connected is normal on many systems, so gray.
+    if (/^not connected\b/i.test(rest)) row.classList.add('dim');
+    else if (/\b(fail(ed|s)?|error|not available|can't|couldn't)\b/i.test(rest)) row.classList.add('bad');
     return row;
   }));
 }
