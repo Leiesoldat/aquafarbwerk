@@ -31,16 +31,24 @@ Download from the [releases](https://github.com/Leiesoldat/aquafarbwerk/releases
 - **`aquapx-<version>-linux-x86_64.tar.gz`**: the CoolerControl plugin and the `aquapx` CLI.
   Unpack it and, from the unpacked folder, run `sudo bash install.sh` as your normal user
   (not from a root shell: the script installs the CLI and the settings socket for you).
-- **`aquapx-settings-<version>-x86_64.AppImage`**: the settings window. Put it in
-  `~/AppImages` (or let [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) manage
-  it there; it can keep it updated from the releases) or `~/Applications`, and make it
-  executable. The plugin page's **Open Settings Window** button finds it there.
+- **The settings window**, as one of two AppImages (pick one):
+  - **`aquapx-settings-wayland-<version>-x86_64.AppImage`**: for Wayland desktops (KDE
+    Plasma, GNOME, ...). A newer Qt (6.8) running natively on Wayland: sharp at fractional
+    scaling (125 %, 150 %) and comes to the front when the plugin page opens it. Falls back
+    to X11 where there's no Wayland.
+  - **`aquapx-settings-x11-<version>-x86_64.AppImage`**: for X11 desktops and older systems
+    (Qt 6.2; on a Wayland desktop it runs through XWayland).
+
+  Put it in `~/AppImages` (or let [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever)
+  manage it there; it keeps each one updated from the releases on its own track) or
+  `~/Applications`, and make it executable. Keep just one: the plugin page's **Open Settings
+  Window** button finds it there. `QT_QPA_PLATFORM=xcb` makes the Wayland one use X11.
 
 Built on Ubuntu 22.04, so they run on current Debian, Fedora (including Atomic desktops such
-as Bazzite) and Arch; every release's AppImage is started on Debian 12, Fedora and Arch before
-it's published. The AppImage doesn't need libfuse2. Like all AppImages it uses the system's
-OpenGL (libglvnd) and text libraries (harfbuzz, fontconfig), which every desktop has. It runs
-through X11 (XWayland on Wayland desktops).
+as Bazzite) and Arch; every release's AppImages are started on Debian 12, Fedora and Arch
+before they're published (the Wayland one on a Wayland compositor too). They don't need
+libfuse2. Like all AppImages they use the system's OpenGL (libglvnd), Wayland and text
+libraries (harfbuzz, fontconfig), which every desktop has.
 
 ### From source
 
@@ -118,7 +126,7 @@ login`; on Bazzite, `brew install gh`). Artifacts are kept for a limited time.
 mkdir -p ~/AppImages && cd ~/AppImages
 run=$(gh run list -R Leiesoldat/aquafarbwerk -b test/qt-farbwerk -w Release -s success -L 1 \
       --json databaseId -q '.[0].databaseId')
-gh run download "$run" -R Leiesoldat/aquafarbwerk -n appimage
+gh run download "$run" -R Leiesoldat/aquafarbwerk -n appimage-wayland   # or appimage-x11
 chmod +x aquapx-settings-*.AppImage
 ./aquapx-settings-*.AppImage
 ```
