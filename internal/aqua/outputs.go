@@ -74,7 +74,9 @@ func (p EffectParams) ProblemFor(mode string) string {
 
 // ProblemForOn is ProblemFor for an output whose effects can follow srcs.
 func (p EffectParams) ProblemForOn(mode string, srcs []DataSource) string {
-	if _, ok := SourceByName(srcs, p.Source); !ok {
+	src, ok := SourceByName(srcs, p.Source)
+	lo, hi := SourceBounds(src.Name)
+	if !ok {
 		return fmt.Sprintf("source %q", p.Source)
 	}
 	def := EffectDefs[mode]
@@ -106,8 +108,8 @@ func (p EffectParams) ProblemForOn(mode string, srcs []DataSource) string {
 			return fmt.Sprintf("%d limits for %d colors (one fewer than the colors)", len(p.Limits), len(p.ColorList))
 		}
 		for i, v := range p.Limits {
-			if v < 0 || v > 65535 || (i > 0 && v < p.Limits[i-1]) {
-				return fmt.Sprintf("limits %v (ascending, 0-65535)", p.Limits)
+			if v < lo || v > hi || (i > 0 && v < p.Limits[i-1]) {
+				return fmt.Sprintf("limits %v (ascending, %d-%d)", p.Limits, lo, hi)
 			}
 		}
 	}
@@ -115,7 +117,7 @@ func (p EffectParams) ProblemForOn(mode string, srcs []DataSource) string {
 		if def.Limits == nil {
 			return fmt.Sprintf("%q has no limits", mode)
 		}
-		if r[0] < 0 || r[1] > 65535 || r[1] <= r[0] {
+		if r[0] < lo || r[1] > hi || r[1] <= r[0] {
 			return fmt.Sprintf("limit range %v", *r)
 		}
 		for _, v := range p.Limits {
@@ -157,7 +159,7 @@ func (p EffectParams) ProblemForOn(mode string, srcs []DataSource) string {
 		name string
 		r    *[2]int
 	}{{"control1_by", p.Control1By}, {"control2_by", p.Control2By}} {
-		if r.r != nil && (r.r[0] < 0 || r.r[1] > 65535 || r.r[1] <= r.r[0]) {
+		if r.r != nil && (r.r[0] < lo || r.r[1] > hi || r.r[1] <= r.r[0]) {
 			return fmt.Sprintf("%s range %v", r.name, *r.r)
 		}
 	}
@@ -186,14 +188,29 @@ type SourceInfo struct {
 	Unit  string `json:"unit"`
 	From  int    `json:"from"`
 	To    int    `json:"to"`
+	// Min / Max bound its ranges and limits: the device keeps them as 16 bits, signed for a
+	// source that can go negative (Pressure: the LEAKSHIELD holds the loop below ambient).
+	Min int `json:"min"`
+	Max int `json:"max"`
 }
 
 func sourceInfos(srcs []DataSource) []SourceInfo {
 	out := make([]SourceInfo, len(srcs))
 	for i, s := range srcs {
-		out[i] = SourceInfo{s.Name, s.Label, s.Unit, int(s.From), int(s.To)}
+		lo, hi := SourceBounds(s.Name)
+		out[i] = SourceInfo{s.Name, s.Label, s.Unit, int(s.From), int(s.To), lo, hi}
 	}
 	return out
+}
+
+// SourceBounds is the range of values a source's ranges and limits can take on the device:
+// signed 16 bits for Pressure (it reads below zero; written as two's complement), else
+// unsigned.
+func SourceBounds(name string) (lo, hi int) {
+	if name == "pressure" {
+		return -32768, 32767
+	}
+	return 0, 65535
 }
 
 // OutputMode is a LightingMode plus what kind of range it uses and which reading it follows,

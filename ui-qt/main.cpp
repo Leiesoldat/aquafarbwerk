@@ -289,7 +289,8 @@ private:
                 const QJsonObject so = sv.toObject();
                 sources.push_back({so.value(QStringLiteral("name")).toString(), so.value(QStringLiteral("label")).toString(),
                                    so.value(QStringLiteral("unit")).toString(), so.value(QStringLiteral("from")).toInt(),
-                                   so.value(QStringLiteral("to")).toInt()});
+                                   so.value(QStringLiteral("to")).toInt(), so.value(QStringLiteral("min")).toInt(0),
+                                   so.value(QStringLiteral("max")).toInt(65535)});
             }
             for (LightingPanel *p : panels_)
                 if (p->key() == key) {

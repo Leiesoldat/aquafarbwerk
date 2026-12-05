@@ -95,6 +95,7 @@ struct RangeState {
 struct SourceInfo {
     QString name, label, unit;
     int from = 0, to = 0;
+    int min = 0, max = 65535; // what its ranges and limits can be (Pressure goes negative)
 };
 
 // A "Control ... by data source" setting: its switch, range and bar.
@@ -843,7 +844,7 @@ private:
             b.from = new QSpinBox;
             b.to = new QSpinBox;
             for (QSpinBox *sb : {b.from, b.to}) {
-                sb->setRange(0, 10000);
+                sb->setRange(-32768, 32767); // narrowed to the source's (fitSourceRanges)
                 sb->setKeyboardTracking(false);
             }
             b.bar = new RangeBar;
@@ -914,6 +915,7 @@ private:
                     b->to->setValue(src->to);
                 }
             }
+            fitSourceRanges();
             effectEdited();
         });
         // The effect's colors and sliders, rebuilt for each effect (buildFxSettings).
@@ -958,10 +960,11 @@ private:
         auto *bh = new QHBoxLayout(bar);
         bh->setContentsMargins(0, 0, 0, 0);
         auto *lo = new QSpinBox, *hi = new QSpinBox;
-        lo->setRange(0, range[1] - 1);
+        const int srcMin = src ? src->min : 0, srcMax = src ? std::min(src->max, 32767) : 10000;
+        lo->setRange(srcMin, range[1] - 1); // negative for Pressure
         lo->setValue(range[0]);
         lo->setToolTip(QStringLiteral("Bar start"));
-        hi->setRange(range[0] + 1, 10000);
+        hi->setRange(range[0] + 1, std::max(srcMax, range[0] + 1));
         hi->setValue(range[1]);
         hi->setToolTip(QStringLiteral("Bar end"));
         auto ends = [this, lo, hi] {
@@ -1462,6 +1465,21 @@ private:
         const QSignalBlocker b(fxSource_);
         const int i = fxSource_->findData(fxSourceName_);
         fxSource_->setCurrentIndex(i >= 0 ? i : 0);
+        fitSourceRanges();
+    }
+
+    // fitSourceRanges bounds the data-source range boxes to what the source allows (negative
+    // for Pressure).
+    void fitSourceRanges()
+    {
+        const SourceInfo *src = fxSource();
+        const int lo = src ? src->min : 0, hi = src ? std::min(src->max, 32767) : 10000;
+        for (BySource *b : {&speedBy_, &brightBy_})
+            for (QSpinBox *sb : {b->from, b->to})
+                if (sb) {
+                    const QSignalBlocker bl(sb);
+                    sb->setRange(lo, hi);
+                }
     }
 
     const SourceInfo *fxSource() const

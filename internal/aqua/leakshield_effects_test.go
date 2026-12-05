@@ -191,3 +191,29 @@ func TestLeakshieldColorGradientParams(t *testing.T) {
 		t.Errorf("color 4 sat %d val %d, want white", blk[43+4*5+2], blk[43+4*5+3])
 	}
 }
+
+// Pressure reads below zero (the LEAKSHIELD holds the loop below ambient), so its ranges and
+// limits can be negative: written as signed 16 bits. Pump Speed's can't.
+func TestLeakshieldNegativePressure(t *testing.T) {
+	p := EffectParams{Source: "pressure", ColorList: []string{"#ff0000", "#00ff00"}, Limits: []int{-20},
+		LimitRange: &[2]int{-50, 10}, Control1By: &[2]int{-50, 10}}
+	if pr := p.ProblemForOn("colorgradient", LeakshieldEffectSources); pr != "" {
+		t.Fatal(pr)
+	}
+	blk, _ := hex.DecodeString(lsEffectBlocks["colorgradient"])
+	src, _ := SourceByName(LeakshieldEffectSources, "pressure")
+	d5ApplyParams(blk, EffectDefs["colorgradient"], p, src)
+	if got := int16(get16(blk, 27)); got != -20 {
+		t.Errorf("limit %d, want -20", got)
+	}
+	if got := int16(get16(blk, 19)); got != -50 {
+		t.Errorf("bar start %d, want -50", got)
+	}
+	if got := int16(get16(blk, 7)); got != -50 {
+		t.Errorf("rotation by data source from %d, want -50", got)
+	}
+	p.Source = "pumpspeed"
+	if pr := p.ProblemForOn("colorgradient", LeakshieldEffectSources); pr == "" {
+		t.Error("negative limits accepted for Pump Speed")
+	}
+}
