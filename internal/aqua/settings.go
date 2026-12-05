@@ -46,11 +46,11 @@ type Settings struct {
 	// the RGBpx header on its fallback color), the effects and colors kept. Set in the
 	// settings window, under the RGBpx LED tab with the brightness.
 	D5StripsOff bool `json:"d5_strips_off,omitempty"`
-	// LSStripsOff and LSBrightness are the LEAKSHIELD's Strips switch (off) and brightness
-	// (0-100 %), set in the settings window under the LEAKSHIELD tab; left unset, the plugin
-	// doesn't touch them.
-	LSStripsOff  bool `json:"ls_strips_off,omitempty"`
-	LSBrightness *int `json:"ls_brightness,omitempty"`
+	// LSStrips and LSBrightness are the LEAKSHIELD's Strips switch (true = on) and brightness
+	// (0-100 %), set in the settings window under the LEAKSHIELD tab; left unset (nil), the
+	// plugin doesn't touch them and the window shows the LEAKSHIELD's own values.
+	LSStrips     *bool `json:"ls_strips,omitempty"`
+	LSBrightness *int  `json:"ls_brightness,omitempty"`
 	// OpenWindow is set (to the time, in ms since 1970) by the plugin page's "Open settings
 	// window" button: the plugin then opens the Qt settings window in the desktop session and
 	// clears it. Only a fixed program is started; this field can't choose what runs.

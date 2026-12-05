@@ -368,3 +368,14 @@ func (l *Leakshield) SetMasterBrightness(pct int) error {
 	cfg[lsOffMaster] = want
 	return l.writeConfig(cfg)
 }
+
+// Leds returns the LEAKSHIELD's Strips switch (on) and brightness (0-100 %) as set on it.
+func (l *Leakshield) Leds() (on bool, pct int, err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cfg, err := l.readConfig()
+	if err != nil {
+		return false, 0, err
+	}
+	return cfg[lsOffStrips]&lsStripsOn != 0, (int(cfg[lsOffMaster])*100 + 127) / 255, nil
+}

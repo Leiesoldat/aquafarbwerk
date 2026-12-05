@@ -585,14 +585,17 @@ func (s *Server) setBrightness(pct int) error {
 }
 
 // setStrips sets the D5 Next's Strips switch (aquasuite's LEDs on/off).
-// setLeakshieldLeds sets the LEAKSHIELD's Strips switch and, if bright >= 0, its brightness.
-func (s *Server) setLeakshieldLeds(on bool, bright int) error {
+// setLeakshieldLeds sets the LEAKSHIELD's Strips switch (if strips is set) and brightness
+// (if bright >= 0).
+func (s *Server) setLeakshieldLeds(strips *bool, bright int) error {
 	ls := s.getLS()
 	if ls == nil {
 		return fmt.Errorf("LEAKSHIELD not connected")
 	}
-	if err := ls.SetStrips(on); err != nil {
-		return err
+	if strips != nil {
+		if err := ls.SetStrips(*strips); err != nil {
+			return err
+		}
 	}
 	if bright >= 0 {
 		return ls.SetMasterBrightness(bright)

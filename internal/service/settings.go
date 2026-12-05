@@ -148,8 +148,9 @@ type settingsDeps struct {
 	brightness *brightnessTarget
 	// strips sets the D5 Next's Strips switch (aquasuite's; on = LEDs on); nil in tests.
 	strips func(on bool) error
-	// lsLeds sets the LEAKSHIELD's Strips switch and, if bright >= 0, its brightness; nil in tests.
-	lsLeds func(on bool, bright int) error
+	// lsLeds sets the LEAKSHIELD's Strips switch (if strips is set) and brightness (if
+	// bright >= 0); nil in tests.
+	lsLeds func(strips *bool, bright int) error
 	// usbReset resets a device (an aqua.USBDevices key); nil in tests that don't use it.
 	usbReset func(device string) error
 }
@@ -608,8 +609,8 @@ func applyStrips(cur aqua.Settings, last *string, retryAt map[string]time.Time, 
 }
 
 // applyLeakshieldLeds writes the LEAKSHIELD's Strips switch and brightness from the settings
-// when they change. Left at their defaults (on, brightness unset) at start, nothing is written.
-func applyLeakshieldLeds(cur aqua.Settings, last *string, retryAt map[string]time.Time, set func(on bool, bright int) error) {
+// when they change. Unset (nil), they aren't written: the LEAKSHIELD keeps its own.
+func applyLeakshieldLeds(cur aqua.Settings, last *string, retryAt map[string]time.Time, set func(strips *bool, bright int) error) {
 	if set == nil {
 		return
 	}
@@ -617,15 +618,19 @@ func applyLeakshieldLeds(cur aqua.Settings, last *string, retryAt map[string]tim
 	if cur.LSBrightness != nil {
 		bright = *cur.LSBrightness
 	}
-	want := fmt.Sprintf("strips %v, brightness %d", !cur.LSStripsOff, bright)
-	if *last == "" && !cur.LSStripsOff && bright < 0 {
-		*last = want // defaults: not forced at start
+	strips := "unset"
+	if cur.LSStrips != nil {
+		strips = fmt.Sprint(*cur.LSStrips)
+	}
+	want := fmt.Sprintf("strips %s, brightness %d", strips, bright)
+	if *last == "" && cur.LSStrips == nil && bright < 0 {
+		*last = want // nothing set here: left alone
 		return
 	}
 	if *last == want || time.Now().Before(retryAt["ls-leds"]) {
 		return
 	}
-	if err := set(!cur.LSStripsOff, bright); err != nil {
+	if err := set(cur.LSStrips, bright); err != nil {
 		log.Printf("settings: LEAKSHIELD %s: %v (retrying in a minute)", want, err)
 		retryAt["ls-leds"] = time.Now().Add(time.Minute)
 		return

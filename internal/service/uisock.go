@@ -72,6 +72,10 @@ type uiResponse struct {
 	// D5BrightnessNow is the D5 Next's master brightness as the plugin knows it (absent if
 	// unknown), for the settings window's brightness slider.
 	D5BrightnessNow *int `json:"d5_brightness_now,omitempty"`
+	// LSStripsNow / LSBrightnessNow are the LEAKSHIELD's Strips switch and brightness as set
+	// on it (absent if it isn't connected), shown while the window doesn't set them.
+	LSStripsNow     *bool `json:"ls_strips_now,omitempty"`
+	LSBrightnessNow *int  `json:"ls_brightness_now,omitempty"`
 	// Devices are the devices that can be reset, and whether each is connected.
 	Devices []uiDevice `json:"devices,omitempty"`
 	// CoolerControl is CoolerControl's last lighting per output (aqua.Outputs keys), which an
@@ -152,6 +156,11 @@ func (s *Server) handleUI(req uiRequest, settingsPath string) uiResponse {
 			Devices: uiDevices(), CoolerControl: s.ccLightingSettings()}
 		if b := s.cachedBrightness(); b >= 0 {
 			resp.D5BrightnessNow = &b
+		}
+		if ls := s.getLS(); ls != nil {
+			if on, pct, err := ls.Leds(); err == nil {
+				resp.LSStripsNow, resp.LSBrightnessNow = &on, &pct
+			}
 		}
 		return resp
 	case "usb_reset":

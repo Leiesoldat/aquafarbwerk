@@ -134,7 +134,7 @@ public:
         // The Strips switch and brightness under the effect: the D5 Next's (shared by its two
         // tabs) or the LEAKSHIELD's own (decoded 2026-12-04).
         strips_ = aq_;
-        stripsKey_ = d5_ ? QStringLiteral("d5_strips_off") : QStringLiteral("ls_strips_off");
+        stripsKey_ = d5_ ? QStringLiteral("d5_strips_off") : QStringLiteral("ls_strips"); // ls: true = on, unset = left alone
         brightKey_ = d5_ ? QStringLiteral("d5_brightness") : QStringLiteral("ls_brightness");
 
         own_ = new ToggleSwitch(QStringLiteral("Set mode and colors here (CoolerControl's lighting setting for "
@@ -482,6 +482,21 @@ public:
         fitCount();
     }
 
+    // setLeakshieldNow shows the LEAKSHIELD's Strips switch and brightness as set on it, for
+    // whichever of them isn't set here (e.g. changed in aquasuite).
+    void setLeakshieldNow(int strips, int pct)
+    {
+        if (!strips_ || d5_)
+            return;
+        if (!stripsOwned_ && strips >= 0) {
+            const QSignalBlocker b(stripsOn_);
+            stripsOn_->setChecked(strips == 1);
+            refresh();
+        }
+        if (!brightOwned_ && pct >= 0)
+            setBrightnessShown(pct);
+    }
+
     void setBrightnessNow(int pct)
     {
         if (strips_ && d5_ && !brightOwned_ && pct >= 0) // the D5 Next's; the LEAKSHIELD's isn't read back
@@ -529,7 +544,16 @@ public:
             if (stripsOn_) {
                 // The D5 Next's Strips switch (all its LEDs), not this output's own setting.
                 const QSignalBlocker b3(stripsOn_);
-                stripsOn_->setChecked(!settings.value(stripsKey_).toBool());
+                if (d5_) {
+                    stripsOn_->setChecked(!settings.value(stripsKey_).toBool());
+                } else {
+                    // The LEAKSHIELD's: set here, or else shown as it is on the LEAKSHIELD
+                    // (setLeakshieldNow).
+                    const QJsonValue v = settings.value(stripsKey_);
+                    stripsOwned_ = v.isBool();
+                    if (stripsOwned_)
+                        stripsOn_->setChecked(v.toBool());
+                }
             }
         }
         if (strips_) {
@@ -642,7 +666,12 @@ public:
         }
 
         if (strips_) {
-            if (stripsOn_ && !stripsOn_->isChecked())
+            if (!d5_) {
+                if (stripsOwned_)
+                    out.insert(stripsKey_, stripsOn_->isChecked());
+                else
+                    out.remove(stripsKey_);
+            } else if (stripsOn_ && !stripsOn_->isChecked())
                 out.insert(stripsKey_, true);
             else
                 out.remove(stripsKey_);
@@ -1591,7 +1620,11 @@ private:
         g->addWidget(note, 2, 0, 1, 4);
         g->setColumnStretch(2, 1);
 
-        connect(stripsOn_, &QAbstractButton::toggled, this, [this] { refresh(); stripBarChanged(); });
+        connect(stripsOn_, &QAbstractButton::toggled, this, [this] {
+            stripsOwned_ = true; // set here from now on (the LEAKSHIELD's; the D5 Next's always is)
+            refresh();
+            stripBarChanged();
+        });
         connect(brightSlider_, &QSlider::valueChanged, this, [this](int v) {
             brightValue_->setText(QStringLiteral("%1 %").arg(v));
             if (!loadingBright_) {
@@ -2072,7 +2105,8 @@ private:
 
     // aquasuite-style (RGBpx LED) parts
     bool d5_ = false;
-    QString stripsKey_, brightKey_; // the settings keys of the Strips bar (d5_* or ls_*)     // a D5 Next output (pump ring or RGBpx LED)
+    QString stripsKey_, brightKey_; // the settings keys of the Strips bar (d5_* or ls_*)
+    bool stripsOwned_ = false;      // the LEAKSHIELD's Strips switch is set here (not just shown)     // a D5 Next output (pump ring or RGBpx LED)
     bool aq_ = false;     // aquasuite's RGBpx-page layout (the D5 Next's pump ring and RGBpx LED)
     bool strips_ = false; // with the Strips switch and overall brightness below (RGBpx LED)
     QLabel *title_ = nullptr, *sourceName_ = nullptr, *brightValue_ = nullptr;

@@ -312,12 +312,16 @@ private:
         const QJsonObject readings = resp->value(QStringLiteral("readings")).toObject();
         setOutputs(resp->value(QStringLiteral("outputs")).toArray());
         const int bright = resp->value(QStringLiteral("d5_brightness_now")).toInt(-1);
+        const QJsonValue lsOn = resp->value(QStringLiteral("ls_strips_now"));
+        const int lsStrips = lsOn.isBool() ? int(lsOn.toBool()) : -1;
+        const int lsBright = resp->value(QStringLiteral("ls_brightness_now")).toInt(-1);
         const QJsonObject cc = resp->value(QStringLiteral("coolercontrol")).toObject();
         for (LightingPanel *p : panels_) {
             p->setReadings(readings);
             p->load(settings_);
             p->setCoolerControl(cc);
             p->setBrightnessNow(bright);
+            p->setLeakshieldNow(lsStrips, lsBright);
         }
         status(QStringLiteral("Loaded."));
     }
@@ -367,11 +371,15 @@ private:
             return; // the next change or Reload reports it
         const QJsonObject readings = resp->value(QStringLiteral("readings")).toObject();
         const int bright = resp->value(QStringLiteral("d5_brightness_now")).toInt(-1);
+        const QJsonValue lsOn = resp->value(QStringLiteral("ls_strips_now"));
+        const int lsStrips = lsOn.isBool() ? int(lsOn.toBool()) : -1;
+        const int lsBright = resp->value(QStringLiteral("ls_brightness_now")).toInt(-1);
         const QJsonObject cc = resp->value(QStringLiteral("coolercontrol")).toObject();
         for (LightingPanel *p : panels_) {
             p->setReadings(readings);
             p->setCoolerControl(cc);
             p->setBrightnessNow(bright);
+            p->setLeakshieldNow(lsStrips, lsBright);
         }
     }
 
