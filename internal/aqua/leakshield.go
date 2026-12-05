@@ -45,10 +45,10 @@ const (
 	lsOffMaster  = 571
 	lsOffStrips  = 573
 	lsStripsOffB = 0x02
-	lsOffHue    = 620 // hue uint16 big-endian, scale 1536/360deg (red 0x0000, green 0x01ff, blue 0x03ff)
-	lsOffSat    = 622 // saturation 0..255 (0xff full color, 0x7f pastel)
-	lsOffBright = 623 // brightness/value 0..255
-	lsOffCRC    = 748 // CRC-16/USB over [1:748], big-endian
+	lsOffHue     = 620 // hue uint16 big-endian, scale 1536/360deg (red 0x0000, green 0x01ff, blue 0x03ff)
+	lsOffSat     = 622 // saturation 0..255 (0xff full color, 0x7f pastel)
+	lsOffBright  = 623 // brightness/value 0..255
+	lsOffCRC     = 748 // CRC-16/USB over [1:748], big-endian
 
 	// lsProbeLen is the buffer used by Probe: larger than lsLen so a longer-than-expected
 	// report is visible (n > lsLen) instead of being silently truncated.
