@@ -17,6 +17,7 @@ package aqua
 // no software sensor feed in any capture, so only their own sensors are offered.
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -223,10 +224,13 @@ func dsRead(blk []byte, srcs []DataSource) DataSourceState {
 	return st
 }
 
+// ErrNoSensor: the output's effect doesn't follow a data source, so it has no sensor range.
+var ErrNoSensor = errors.New("this output doesn't follow a sensor; pick a sensor mode first")
+
 // dsRangeOn sets the range of the block at blk if it follows a source.
 func dsRangeOn(blk []byte, from, to float64) error {
 	if get16(blk, dsOffSource) == dsNoSource {
-		return fmt.Errorf("this output doesn't follow a sensor; pick a sensor mode first")
+		return ErrNoSensor
 	}
 	// The device stores whole units: round first, then check, so e.g. 20.2-20.8 is refused
 	// rather than written as the empty range 20-20.

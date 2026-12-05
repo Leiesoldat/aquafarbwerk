@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -332,6 +333,12 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 				// The page validates; a bad hand edit is ignored rather than written.
 			case want != have:
 				if err := t.set(want[0], want[1]); err != nil {
+					if errors.Is(err, aqua.ErrNoSensor) {
+						// A range saved for an old sensor mode (the D5 Next and LEAKSHIELD no
+						// longer have them): nothing to apply it to; kept, checked again quietly.
+						retryAt[t.key] = time.Now().Add(time.Minute)
+						continue
+					}
 					log.Printf("settings: setting %s to %g-%g: %v (retrying in a minute)", t.key, want[0], want[1], err)
 					retryAt[t.key] = time.Now().Add(time.Minute)
 					continue

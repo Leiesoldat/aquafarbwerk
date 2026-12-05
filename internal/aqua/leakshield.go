@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"math"
 	"sync"
+	"time"
 
 	ghid "github.com/sstallion/go-hid"
 )
@@ -157,10 +158,21 @@ func (l *Leakshield) Probe(rid byte) (*ProbeResult, error) {
 
 // readConfig returns the live 750-byte config report, after verifying its length and CRC
 // self-check (which also confirms the capture-derived offsets line up with the live read).
+//
+// Right after a write and save the LEAKSHIELD stalls the next read for a moment ("Broken pipe",
+// seen 2026-12-04 when an effect's settings followed its mode), so a failed read is retried a
+// few times, about 1.5 s in all.
 func (l *Leakshield) readConfig() ([]byte, error) {
 	buf := make([]byte, lsLen)
-	buf[0] = lsReport
-	n, err := l.dev.GetFeatureReport(buf)
+	var n int
+	var err error
+	for try := 0; ; try++ {
+		buf[0] = lsReport
+		if n, err = l.dev.GetFeatureReport(buf); err == nil || try == 4 {
+			break
+		}
+		time.Sleep(time.Duration(100*(try+1)) * time.Millisecond)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("get report 0x03: %w", err)
 	}
