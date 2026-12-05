@@ -39,11 +39,12 @@ const (
 
 	// Field offsets within the 750-byte report 0x03 (see re/PROTOCOL.md).
 	// aquasuite's Strips switch and brightness under the LEAKSHIELD's effect (capture
-	// 2026-12-04): Strips is bit 0x02 of 573 (set = on; 0x06 -> 0x04 turning it off), the
-	// brightness 571, 0..255 (0xff = 100 %).
-	lsOffMaster = 571
-	lsOffStrips = 573
-	lsStripsOn  = 0x02
+	// 2026-12-04): Strips is bit 0x02 of 573, set = off, as on the D5 Next (byte 239); confirmed
+	// on hardware (the capture's 0x06 -> 0x04 was turning it on). The brightness is 571,
+	// 0..255 (0xff = 100 %).
+	lsOffMaster  = 571
+	lsOffStrips  = 573
+	lsStripsOffB = 0x02
 	lsOffHue    = 620 // hue uint16 big-endian, scale 1536/360deg (red 0x0000, green 0x01ff, blue 0x03ff)
 	lsOffSat    = 622 // saturation 0..255 (0xff full color, 0x7f pastel)
 	lsOffBright = 623 // brightness/value 0..255
@@ -350,9 +351,9 @@ func (l *Leakshield) SetStrips(on bool) error {
 	if err != nil {
 		return err
 	}
-	want := cfg[lsOffStrips] &^ lsStripsOn
-	if on {
-		want |= lsStripsOn
+	want := cfg[lsOffStrips] &^ lsStripsOffB
+	if !on {
+		want |= lsStripsOffB
 	}
 	if cfg[lsOffStrips] == want {
 		return nil
@@ -389,5 +390,5 @@ func (l *Leakshield) Leds() (on bool, pct int, err error) {
 	if err != nil {
 		return false, 0, err
 	}
-	return cfg[lsOffStrips]&lsStripsOn != 0, (int(cfg[lsOffMaster])*100 + 127) / 255, nil
+	return cfg[lsOffStrips]&lsStripsOffB == 0, (int(cfg[lsOffMaster])*100 + 127) / 255, nil
 }
