@@ -35,6 +35,8 @@
 #include <QWidget>
 
 #include <algorithm>
+#include "themes.h"
+
 #include <cmath>
 #include <optional>
 #include <vector>
@@ -94,6 +96,13 @@ static std::optional<QJsonObject> call(const QJsonObject &req, QString *err)
 
 // ---------------------------------------------------------------------------------------------
 // Window
+
+// themes is the window's ThemeManager (made once the application exists).
+inline ThemeManager &themes()
+{
+    static ThemeManager m;
+    return m;
+}
 
 class Window : public QWidget
 {
@@ -177,8 +186,20 @@ public:
             "QToolButton:hover { background: #cc4339; }"
             "QToolButton:disabled { background: #6b4a47; color: #d8c8c6; }"
             "QToolButton::menu-indicator { image: none; }"));
+        // Color theme: the system's look, or one of a few popular palettes (kept between runs).
+        auto *theme = new QComboBox;
+        theme->addItem(QStringLiteral("System"), QStringLiteral("system"));
+        for (const ColorTheme &t : colorThemes())
+            theme->addItem(t.name, t.id);
+        theme->setCurrentIndex(std::max(0, theme->findData(ThemeManager::saved())));
+        theme->setToolTip(QStringLiteral("Color theme of this window"));
+        connect(theme, &QComboBox::currentIndexChanged, this,
+                [theme] { themes().apply(theme->currentData().toString()); });
         auto *bar = new QHBoxLayout;
         bar->addWidget(status_, 1);
+        bar->addWidget(new QLabel(QStringLiteral("Theme")));
+        bar->addWidget(theme);
+        bar->addSpacing(8);
         bar->addWidget(resetUSB_);
         bar->addSpacing(8);
         bar->addWidget(reload);
@@ -440,6 +461,7 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("aquapx-settings-qt"));
     QApplication::setDesktopFileName(QStringLiteral("aquapx-settings-qt"));
+    themes().apply(ThemeManager::saved()); // before the window, so it opens in its theme
     Window w;
     w.show();
     return app.exec();
