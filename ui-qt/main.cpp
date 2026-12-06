@@ -37,6 +37,8 @@
 #include <algorithm>
 #include "themes.h"
 
+#include <QIcon>
+
 #include <cmath>
 #include <optional>
 #include <vector>
@@ -462,6 +464,12 @@ int main(int argc, char **argv)
     QApplication::setApplicationName(QStringLiteral("aquapx-settings-qt"));
     QApplication::setDesktopFileName(QStringLiteral("aquapx-settings-qt"));
     themes().apply(ThemeManager::saved()); // before the window, so it opens in its theme
+    // The icon (an LED ring around a drop): built in, for X11 and the window itself; on
+    // Wayland the taskbar takes it from the .desktop file of the same name.
+    QIcon icon;
+    for (int s : {16, 22, 24, 32, 48, 64, 128, 256})
+        icon.addFile(QStringLiteral(":/icons/aquapx-settings-%1.png").arg(s), QSize(s, s));
+    QApplication::setWindowIcon(icon);
     Window w;
     w.show();
     return app.exec();

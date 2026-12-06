@@ -1,16 +1,32 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- aquapx settings icon: a pump's RGB LED ring (16 LEDs in rainbow order) around a
+       coolant drop in a soft, cool pastel blend (pink, lavender, sky, mint). -->
   <defs>
-    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2f80ed"/>
-      <stop offset="0.5" stop-color="#9b51e0"/>
-      <stop offset="1" stop-color="#eb5757"/>
+    <linearGradient id="drop" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffc2e0"/>
+      <stop offset="0.33" stop-color="#d9c2ff"/>
+      <stop offset="0.67" stop-color="#a9d4ff"/>
+      <stop offset="1" stop-color="#a8eed6"/>
     </linearGradient>
-    <radialGradient id="drop" cx="0.4" cy="0.35" r="0.7">
-      <stop offset="0" stop-color="#7cc4ff"/>
-      <stop offset="1" stop-color="#1a5fb4"/>
-    </radialGradient>
   </defs>
   <rect x="8" y="8" width="240" height="240" rx="52" fill="#1e2228"/>
-  <circle cx="128" cy="128" r="82" fill="none" stroke="url(#ring)" stroke-width="22"/>
-  <path d="M128 72 C 152 106 166 126 166 146 a38 38 0 0 1 -76 0 C 90 126 104 106 128 72 Z" fill="url(#drop)"/>
+  <circle cx="128" cy="128" r="88" fill="none" stroke="#2c323b" stroke-width="30"/>
+  <circle cx="128.0" cy="40.0" r="13" fill="#ff2929"/>
+  <circle cx="161.7" cy="46.7" r="13" fill="#ff7929"/>
+  <circle cx="190.2" cy="65.8" r="13" fill="#ffc929"/>
+  <circle cx="209.3" cy="94.3" r="13" fill="#e4ff29"/>
+  <circle cx="216.0" cy="128.0" r="13" fill="#94ff29"/>
+  <circle cx="209.3" cy="161.7" r="13" fill="#44ff29"/>
+  <circle cx="190.2" cy="190.2" r="13" fill="#29ff5e"/>
+  <circle cx="161.7" cy="209.3" r="13" fill="#29ffaf"/>
+  <circle cx="128.0" cy="216.0" r="13" fill="#29ffff"/>
+  <circle cx="94.3" cy="209.3" r="13" fill="#29afff"/>
+  <circle cx="65.8" cy="190.2" r="13" fill="#295eff"/>
+  <circle cx="46.7" cy="161.7" r="13" fill="#4429ff"/>
+  <circle cx="40.0" cy="128.0" r="13" fill="#9429ff"/>
+  <circle cx="46.7" cy="94.3" r="13" fill="#e429ff"/>
+  <circle cx="65.8" cy="65.8" r="13" fill="#ff29c9"/>
+  <circle cx="94.3" cy="46.7" r="13" fill="#ff2979"/>
+  <path d="M128 76 C 150 106 163 125 163 144 a35 35 0 0 1 -70 0 C 93 125 106 106 128 76 Z" fill="url(#drop)"/>
+  <path d="M114 128 q-7 16 3 30" stroke="#ffffff" stroke-opacity="0.7" stroke-width="7" fill="none" stroke-linecap="round"/>
 </svg>

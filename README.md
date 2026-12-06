@@ -145,7 +145,7 @@ cd ui-qt
 cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 distrobox-export --bin "$(pwd)/build/aquapx-settings-qt" --export-path ~/.local/bin
-cp aquapx-settings-qt.desktop ~/.local/share/applications/
+cmake --install build --component desktop --prefix ~/.local   # menu entry and icon
 exit
 ```
 

@@ -82,7 +82,7 @@ Export it from the distrobox so it runs with the container's Qt:
 ```
 # inside the distrobox, in this directory:
 distrobox-export --bin "$(pwd)/build/aquapx-settings-qt" --export-path ~/.local/bin
-cp aquapx-settings-qt.desktop ~/.local/share/applications/
+cmake --install build --component desktop --prefix ~/.local   # menu entry and icon
 ```
 
 The plugin must be installed with `sudo bash install.sh` from your user account: that records
