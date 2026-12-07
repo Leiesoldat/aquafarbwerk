@@ -38,6 +38,9 @@
 #include "themes.h"
 
 #include <QIcon>
+#include <QFileInfo>
+#include <QDir>
+#include <QStandardPaths>
 
 #include <cmath>
 #include <optional>
@@ -98,6 +101,40 @@ static std::optional<QJsonObject> call(const QJsonObject &req, QString *err)
 
 // ---------------------------------------------------------------------------------------------
 // Window
+
+// registerAppImageDesktopEntry gives an AppImage the desktop entry KWin looks up for a Wayland
+// window: it finds the title bar icon through the .desktop file named after the app ID
+// (aquapx-settings-qt), and Gear Lever names its entry differently, so the title bar had no
+// icon (the taskbar matches by StartupWMClass and had one). The entry is hidden from menus
+// (NoDisplay; Gear Lever's is the visible one) and points at this AppImage; rewritten only
+// when it changes. Local builds install theirs with CMake.
+inline void registerAppImageDesktopEntry()
+{
+    const QString appImage = qEnvironmentVariable("APPIMAGE");
+    if (appImage.isEmpty())
+        return;
+    const QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    const QString iconPath = data + QStringLiteral("/icons/hicolor/256x256/apps/aquapx-settings-qt-appimage.png");
+    QDir().mkpath(QFileInfo(iconPath).path());
+    if (!QFileInfo::exists(iconPath))
+        QFile::copy(QStringLiteral(":/icons/aquapx-settings-256.png"), iconPath);
+    const QString entry = QStringLiteral("[Desktop Entry]\nType=Application\nName=Aquapx Settings\n"
+                                         "Exec=\"%1\"\nIcon=%2\nStartupWMClass=aquapx-settings-qt\nNoDisplay=true\n"
+                                         "Terminal=false\n")
+                              .arg(appImage, iconPath);
+    const QString path = data + QStringLiteral("/applications/aquapx-settings-qt.desktop");
+    QFile f(path);
+    if (f.open(QIODevice::ReadOnly)) {
+        const QByteArray cur = f.readAll();
+        f.close();
+        // A local build's own entry (from cmake --install) is left alone.
+        if (cur == entry.toUtf8() || !cur.contains("NoDisplay=true"))
+            return;
+    }
+    QDir().mkpath(QFileInfo(path).path());
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        f.write(entry.toUtf8());
+}
 
 // themes is the window's ThemeManager (made once the application exists).
 inline ThemeManager &themes()
@@ -471,6 +508,7 @@ int main(int argc, char **argv)
     for (int s : {16, 22, 24, 32, 48, 64, 128, 256})
         icon.addFile(QStringLiteral(":/icons/aquapx-settings-%1.png").arg(s), QSize(s, s));
     QApplication::setWindowIcon(icon);
+    registerAppImageDesktopEntry();
     Window w;
     w.show();
     return app.exec();
