@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"aquapx/internal/aqua"
 )
@@ -113,6 +114,10 @@ func main() {
 		return
 	}
 	cmd := args[1]
+	if cmd == "softsensor" {
+		runD5SoftSensors(args[2:]) // the pump's vendor interface, not its HID one
+		return
+	}
 
 	d, err := aqua.OpenD5Next()
 	if err != nil {
@@ -386,6 +391,79 @@ func hexdump(b []byte) {
 		end := min(i+16, len(b))
 		fmt.Printf("%04x  % x\n", i, b[i:end])
 	}
+}
+
+// runD5SoftSensors handles "aquapx d5 softsensor <n> <°C> [<n> <°C> ...] [--repeat <s>]" and
+// "aquapx d5 softsensor clear": sends the D5 Next's software sensors (the ones not named are
+// unset), then shows what the kernel driver reads back (hwmon "Virtual sensor 1..8").
+func runD5SoftSensors(args []string) {
+	usage := fmt.Errorf("usage: aquapx d5 softsensor <1-8> <°C> [<1-8> <°C> ...] [--repeat <seconds>] | clear")
+	var temps [aqua.D5SoftSensors]float64
+	for i := range temps {
+		temps[i] = math.NaN()
+	}
+	repeat := 0
+	if len(args) == 1 && args[0] == "clear" {
+		args = nil
+	} else {
+		if n := len(args); n >= 2 && args[n-2] == "--repeat" {
+			r, err := strconv.Atoi(args[n-1])
+			if err != nil || r < 0 || r > 3600 {
+				fatal(usage)
+			}
+			repeat, args = r, args[:n-2]
+		}
+		if len(args) == 0 || len(args)%2 != 0 {
+			fatal(usage)
+		}
+	}
+	for i := 0; i < len(args); i += 2 {
+		n, err1 := strconv.Atoi(args[i])
+		t, err2 := strconv.ParseFloat(args[i+1], 64)
+		if err1 != nil || err2 != nil || n < 1 || n > aqua.D5SoftSensors || math.IsNaN(t) {
+			fatal(usage)
+		}
+		temps[n-1] = t
+	}
+	send := func() {
+		if err := aqua.D5SetSoftwareSensors(temps); err != nil {
+			fatal(err)
+		}
+	}
+	send()
+	for i := 0; i < repeat; i++ {
+		time.Sleep(time.Second)
+		send()
+	}
+	time.Sleep(1500 * time.Millisecond) // the driver's readings refresh about once a second
+	for i, t := range temps {
+		set := "unset"
+		if !math.IsNaN(t) {
+			set = fmt.Sprintf("%.2f °C", t)
+		}
+		fmt.Printf("software sensor %d: sent %s, driver reads %s\n", i+1, set, d5VirtualSensor(i+1))
+	}
+}
+
+// d5VirtualSensor reads the kernel driver's "Virtual sensor n" (hwmon temp<n+1>_input).
+func d5VirtualSensor(n int) string {
+	dirs, _ := filepath.Glob("/sys/class/hwmon/hwmon*")
+	for _, d := range dirs {
+		name, err := os.ReadFile(filepath.Join(d, "name"))
+		if err != nil || strings.TrimSpace(string(name)) != "d5next" {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(d, fmt.Sprintf("temp%d_input", n+1)))
+		if err != nil {
+			return "no value"
+		}
+		v, err := strconv.Atoi(strings.TrimSpace(string(b)))
+		if err != nil {
+			return "no value"
+		}
+		return fmt.Sprintf("%.2f °C", float64(v)/1000)
+	}
+	return "nothing (no d5next hwmon device)"
 }
 
 // runStrip handles "aquapx d5 rgbpx ..." (alias "strip"): the D5 Next's RGBpx LED output,
@@ -730,6 +808,10 @@ usage:
                                        and sensor modes (e.g. water-bright, water-bar)
   aquapx d5  sensor                    show the sensor + range of the pump and RGBpx LED
   aquapx d5  range pump|rgbpx <f> <t>  sensor range in the sensor's units (water temp: °C)
+  aquapx d5  softsensor <n> <°C> [...] [--repeat <s>]
+                                       feed software sensors 1-8 (others unset); --repeat
+                                       resends once a second for <s> seconds
+  aquapx d5  softsensor clear          unset all eight
   aquapx d5  rgbpx color <RRGGBB|name> RGBpx LED output: solid color
   aquapx d5  rgbpx effect <name> [col] RGBpx LED output: onboard effect
   aquapx d5  rgbpx off                 RGBpx LED output: color at brightness 0

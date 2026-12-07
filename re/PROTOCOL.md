@@ -605,6 +605,11 @@ Core") 22–23 °C; sensors 3–8 were unset. The Farbwerk's report `0x04` is th
 sensors (flags first). With this, aquapx can feed the D5 Next's software sensors 1–8, and they
 can become selectable data sources (todo: Selectable software sensors).
 
+This is the vendor interface (IF0), not the HID one, so aquapx sends it through usbfs: claim
+interface 0, one bulk transfer to EP 0x02, release (`aqua.D5SetSoftwareSensors`, CLI
+`aquapx d5 softsensor`). The kernel's `aquacomputer_d5next` driver shows the sensors back,
+read-only, as hwmon `temp2`..`temp9` ("Virtual sensor 1..8"); unset ones have no reading.
+
 ### Farbwerk solid colors (2026-12-01)
 
 aquapx's "static" and "off" for a Farbwerk output now use aquasuite's Color preset mode (0x08)

@@ -281,6 +281,7 @@ names in `overrides.toml`); the IDs don't change, so names and settings survive 
 | | `aquapx d5 off` | Pump ring off |
 | | `aquapx d5 dump` | Show the pump ring's current settings |
 | | `aquapx d5 brightness [0-100]` | Show or set brightness (pump ring and RGBpx LEDs) |
+| | `aquapx d5 softsensor <1-8> <°C> [...] [--repeat <s>]` | Feed software sensors 1–8 (the others unset; `clear` unsets all), then show what the kernel driver reads back. Needs `sudo` |
 | | `aquapx d5 rgbpx color <color>` | RGBpx LED: solid color (`strip` also works for `rgbpx`) |
 | | `aquapx d5 rgbpx effect <name> [color]` | RGBpx LED: effect or sensor mode |
 | | `aquapx d5 rgbpx off` | RGBpx LED off |
