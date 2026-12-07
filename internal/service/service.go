@@ -559,7 +559,7 @@ func (s *Server) FixedDuty(_ context.Context, req *dsv1.FixedDutyRequest) (*dsv1
 	owned := s.brightOwned
 	s.brightMu.Unlock()
 	if owned {
-		log.Printf("fixed duty: D5 Next brightness is set in the aquapx settings window; ignoring CoolerControl's %d%%", req.GetDuty())
+		log.Printf("fixed duty: D5 Next brightness is set in the Aquapx Settings window; ignoring CoolerControl's %d%%", req.GetDuty())
 		return &dsv1.FixedDutyResponse{}, nil
 	}
 	if err := s.setBrightness(int(req.GetDuty())); err != nil {

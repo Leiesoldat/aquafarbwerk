@@ -111,7 +111,7 @@ class Window : public QWidget
 public:
     Window()
     {
-        setWindowTitle(QStringLiteral("aquapx settings"));
+        setWindowTitle(QStringLiteral("Aquapx Settings"));
         resize(1060, 760);
 
         struct Spec {
@@ -441,7 +441,7 @@ private:
         if (saveTimer_ && saveTimer_->isActive()) {
             saveTimer_->stop();
             if (!saveSettings() &&
-                QMessageBox::question(this, QStringLiteral("aquapx settings"),
+                QMessageBox::question(this, QStringLiteral("Aquapx Settings"),
                                       QStringLiteral("The last change wasn't saved:\n%1\n\nClose anyway?").arg(status_->text()),
                                       QMessageBox::Close | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Close) {
                 e->ignore();
@@ -463,6 +463,7 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("aquapx-settings-qt"));
     QApplication::setDesktopFileName(QStringLiteral("aquapx-settings-qt"));
+    QApplication::setApplicationDisplayName(QStringLiteral("Aquapx Settings"));
     themes().apply(ThemeManager::saved()); // before the window, so it opens in its theme
     // The icon (an LED ring around a drop): built in, for X11 and the window itself; on
     // Wayland the taskbar takes it from the .desktop file of the same name.

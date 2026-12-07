@@ -1,4 +1,4 @@
-# aquapx settings (Qt6 window)
+# Aquapx Settings (Qt6 window)
 
 A standalone Qt6 window for all of aquapx's settings, with a tab per device: **D5 Next** (Pump ring, RGBpx LED), **LEAKSHIELD** and **Farbwerk** (RGB
 Output 1-4). Every output has the same panel:

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <!-- aquapx settings icon: a pump's RGB LED ring (16 LEDs in rainbow order) around a
+  <!-- Aquapx Settings icon: a pump's RGB LED ring (16 LEDs in rainbow order) around a
        coolant drop in a soft, cool pastel blend (pink, lavender, sky, mint). -->
   <defs>
     <linearGradient id="drop" x1="0" y1="0" x2="1" y2="1">

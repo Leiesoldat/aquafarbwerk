@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=aquapx settings
+Name=Aquapx Settings
+GenericName=Lighting settings
 Comment=Lighting, ranges and options for aquapx (Aquacomputer RGB in CoolerControl)
 Exec=aquapx-settings-qt
 Icon=aquapx-settings
