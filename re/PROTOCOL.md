@@ -609,6 +609,9 @@ This is the vendor interface (IF0), not the HID one, so aquapx sends it through 
 interface 0, one bulk transfer to EP 0x02, release (`aqua.D5SetSoftwareSensors`, CLI
 `aquapx d5 softsensor`). The kernel's `aquacomputer_d5next` driver shows the sensors back,
 read-only, as hwmon `temp2`..`temp9` ("Virtual sensor 1..8"); unset ones have no reading.
+Checked on hardware 2026-12-07: a value sent once reads back through the driver and is kept
+for about 15 seconds, then the sensor goes back to unset, so it has to be resent (aquasuite
+sends once a second).
 
 ### Farbwerk solid colors (2026-12-01)
 
