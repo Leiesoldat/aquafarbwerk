@@ -14,10 +14,14 @@ Link hub, aquapx drives the Aquacomputer RGB that `liquidctl` and OpenRGB don't.
 
 | Device | USB ID | Lighting |
 |---|---|---|
-| **D5 Next** pump | `0c70:f00e` | Pump ring + RGBpx LED output: all onboard effects, brightness, sensor-driven modes |
-| **High Flow Next** | `0c70:f012` | Flow indicator color |
-| **LEAKSHIELD** | `0c70:f014` | Color, all onboard effects, sensor-driven modes |
-| **Farbwerk** (original, 4 outputs) | `0c70:f00a` | Per-output modes incl. CPU/GPU temperature, All on/off |
+| **D5 Next** pump | `0c70:f00e` | Pump ring + RGBpx LED output: aquasuite's effects with their settings and data sources, Strips switch, brightness |
+| **LEAKSHIELD** | `0c70:f014` | aquasuite's effects (incl. Color Gradient) with their settings and data sources, Strips switch, brightness |
+| **Farbwerk** (original, 4 outputs) | `0c70:f00a` | Per-output modes incl. CPU/GPU temperature, fading and output options, All on/off |
+| **High Flow Next** | `0c70:f012` | Flow indicator color (untested: no High Flow Next to test with yet) |
+
+1.0 brings aquasuite's lighting to Linux: set an output from CoolerControl (its curves and
+profiles can drive it), or in the **settings window**, which lays each device out like
+aquasuite.
 
 Sensors (temperatures, pump speed, pressure) keep coming from the kernel
 `aquacomputer_d5next` driver; aquapx only adds lighting.
@@ -77,44 +81,9 @@ To check which build is running:
 journalctl -u cc-plugin-aquapx.service -b | grep "starting, build" | tail -1
 ```
 
-### Pre-release: v0.2.0-rc1
-
-The first pre-release, [v0.2.0-rc1](https://github.com/Leiesoldat/aquafarbwerk/releases/tag/v0.2.0-rc1),
-is built from `test/qt-farbwerk` (commit e388301) for testing. It has:
-
-- **`aquapx-settings-0.2.0-rc1-x86_64.AppImage`**: the Qt settings window: tabs for the D5
-  Next (pump ring and RGBpx LED in aquasuite's layout, with every effect's settings, the
-  Strips switch and the brightness), the LEAKSHIELD and the Farbwerk outputs (with their
-  options), plus Reset USB. Started on Debian 12, Fedora and Arch before it was published.
-- **`aquapx-0.2.0-rc1-linux-x86_64.tar.gz`**: the matching plugin, CLI and plugin page.
-- A `.sha256` for each, and the AppImage's `.zsync` (for updaters).
-
-To install the window, download the AppImage into `~/AppImages` and make it executable:
-
-```
-mkdir -p ~/AppImages && cd ~/AppImages
-curl -LO https://github.com/Leiesoldat/aquafarbwerk/releases/download/v0.2.0-rc1/aquapx-settings-0.2.0-rc1-x86_64.AppImage
-chmod +x aquapx-settings-0.2.0-rc1-x86_64.AppImage
-```
-
-Install the plugin from the tarball as described above (unpack, then `sudo bash install.sh`
-from your account), so the window can reach the plugin's settings socket. Start the window
-from a terminal, or with the plugin page's **Open Settings Window** button.
-
-Notes for this pre-release:
-
-- It's marked as a pre-release, so Gear Lever won't offer it as an update; download it as above.
-- If Gear Lever manages it, it renames the file `aquapx_settings.appimage`. The rc1 plugin
-  only looks for `aquapx-settings…`, so its button doesn't find that name; the plugin on
-  `test/qt-farbwerk` from 5996d2e does. With the rc1 plugin, add a link:
-  `ln -s aquapx_settings.appimage ~/AppImages/aquapx-settings.AppImage`.
-- Keep one copy of the window: two windows open at once (or an older build) save over each
-  other's settings.
-- It runs through X11 (XWayland on Wayland desktops).
-
 ### Settings window from a test build or from source
 
-For builds newer than the pre-release, get the settings window one of two ways. Either way,
+For builds newer than the latest release, get the settings window one of two ways. Either way,
 install the plugin first (above) with `sudo bash install.sh` from your own account, so the
 window can use the plugin's settings socket.
 
@@ -151,7 +120,8 @@ exit
 
 Then run `aquapx-settings-qt` from the host (it starts inside the distrobox with its Qt), or use
 the plugin page's button. Rebuild after `git pull` with the two `cmake` lines; the exported
-command picks up the new build. More in [ui-qt/README.md](ui-qt/README.md).
+command picks up the new build. A local build and the AppImage can be installed side by side:
+each has its own menu entry and icon. More in [ui-qt/README.md](ui-qt/README.md).
 
 ### Device access
 
@@ -174,110 +144,123 @@ to a device while CoolerControl is changing it.
 
 ## Using it in CoolerControl
 
+Each output is a lighting channel in CoolerControl: pick a mode and its color there, or use
+CoolerControl's profiles and functions to drive it. For an effect's own settings (speed,
+direction, extra colors, data source and range, ...) use the [settings window](#settings-window).
+
 ### D5 Next
 
 Two lighting channels, **Pump** (the pump's LED ring) and **RGBpx LED** (the RGBpx output
 header), plus a **D5 Next Brightness** channel.
 
-- **Effects**: Rotating Rainbow, Swiping Rainbow, Single Color, Breathing, Color Shift,
-  Color Change, Blinking, Color Sequence, Sequence, Scanner, Laser, Wave, Flame, Rain,
-  Snowfall, Stardust, Color Switch and Bar Graph, in aquasuite's order. Effects that take a
-  color show a color picker. The Pump channel also has System Load (see below).
+- **Modes**: aquasuite's effects in its order: Rotating Rainbow, Swiping Rainbow, Single Color,
+  Breathing, Color Shift, Color Change, Blinking, Color Sequence, Sequence, Scanner, Laser,
+  Wave, Flame, Rain, Snowfall, Stardust, Color Switch and Bar Graph, plus Off and
+  [System Load](#system-load).
 - **D5 Next Brightness**: CoolerControl's lighting settings have no brightness, so it's a
   0–100% channel that appears like a fan; set a fixed value. It dims both the pump ring and the
-  RGBpx LEDs.
-- **Sensor modes** (on the device itself), following the D5 Next's own Water Temp, Flow,
-  Pump Speed, Pump Power, Fan Speed or Fan Power (the fan header): Brightness and Saturation
-  (your color gets brighter / more saturated as the value rises), and on the RGBpx LED Bar
-  Graph. Set the range on the [ranges page](#ranges-page), in the source's units; switching to
-  another source starts from aquasuite's default for it (water 20–70 °C, flow 0–300 l/h,
-  speeds 0–2500 rpm, power 0–100 %).
-- **Blend modes**: see below.
-- CLI only: Sound Bars, Sound Flash, Sound Slider, Sound Shift and AMBIENTpx. aquasuite
-  animates these with audio or screen data from the PC, which aquapx doesn't send.
+  RGBpx LEDs. The settings window has the same slider, and the **Strips** switch that turns
+  both off.
+- Effects that follow a sensor (Color Switch, Bar Graph, and the data-source switches of the
+  others) use the D5 Next's own readings: Water Temp, Flow, Pump Speed / Power, Fan Speed /
+  Power, with aquasuite's default ranges. Choose the source and range in the settings window.
+- CLI only: Sound Bars, Sound Flash, Sound Slider, Sound Shift and AMBIENTpx (aquasuite drives
+  these with audio or screen data from the PC, which aquapx doesn't send), and the older
+  [sensor and Blend modes](#sensor-and-blend-modes-cli).
 
 ### LEAKSHIELD
 
 One lighting channel.
 
-- **Effects**: the same list as the D5 Next minus Rain, Snowfall and Stardust, plus Color
-  Gradient.
-- **Sensor modes** (on the device itself), following Pump Speed or Pressure: Brightness,
-  Saturation, Color Gradient (2–4 colors, spread around the ring), Color Switch and Bar
-  Graph (aquasuite's palettes). Set the range on the [ranges page](#ranges-page), in whole rpm,
-  or mbar for pressure. aquasuite's default pressure range is 0–1000 mbar, but a LEAKSHIELD normally
-  reads around 10 mbar, so set a narrow range (e.g. 0–20) to see it change.
-- **Blend modes**: see below.
+- **Modes**: the D5 Next's list without Rain, Snowfall and Stardust, plus **Color Gradient**
+  (up to 4 colors spread over a range of the data source, with rotation), Off and System Load.
+- Effects follow the LEAKSHIELD's Pressure or the pump speed; pressure ranges can go below
+  zero. Choose them in the settings window, which also has the LEAKSHIELD's Strips switch and
+  brightness.
 
 ### Farbwerk
 
 Channels **RGB Output 1**–**RGB Output 4** and **All**.
 
 - **Modes**: Off, Single Color, Color Preset, Rotating Color Change, Rotating Color Change
-  Within Sector, CPU Temperature, GPU Temperature, Temperature Sensor 1–4. Temperature modes
-  take two colors: the cold and the hot end. Color Preset is aquasuite's own single-color
-  mode (the fading effect pulses it); Within Sector rotates through the hues from color 1 to
-  color 2.
+  Within Sector, CPU Temperature, GPU Temperature, System Load, Temperature Sensor 1–4.
+  Temperature modes take two colors: the cold and the hot end. Color Preset is aquasuite's own
+  single-color mode (the fading effect pulses it); Within Sector rotates through the hues from
+  color 1 to color 2.
 - **CPU / GPU Temperature** use the Farbwerk's software sensors, which aquasuite feeds on
   Windows. The plugin feeds them instead, once a second: sensor 1 = CPU (hwmon `k10temp`,
   `zenpower` or `coretemp`), 2 = GPU (`nvidia-smi`, else `amdgpu`).
-- **Temperature range**: set on the [ranges page](#ranges-page), in °C. An empty range (Rotating Color Change leaves
-  0–0) gets 30–80 °C for CPU/GPU or 20–50 °C for hardware sensors.
-- **Strip type** (color channel order): `aquapx fw strip <1-4> [grb|brg]`.
-- **Refresh speed, low-pass filter, optimized colors, fading speed and curve**: on the plugin
-  page, in the settings window, or `aquapx fw options <1-4> [refresh=1-20] [filter=0-255]
-  [optimized=on|off] [fadespeed=1-20] [curve=p1,...,p6]` (the curve's six middle points in %;
-  its ends stay at 0 %).
+- **Temperature range**: set in the settings window or on the [ranges page](#ranges-page), in
+  °C. An empty range (Rotating Color Change leaves 0–0) gets 30–80 °C for CPU/GPU or 20–50 °C
+  for hardware sensors.
+- **Strip type, refresh speed, low-pass filter, optimized colors, fading speed and curve**: in
+  the settings window, on the plugin page, or with `aquapx fw strip` / `aquapx fw options`
+  (see [CLI](#cli)).
 - **All**: Off sets every output's brightness to 0, keeping modes and colors; On restores
   them (saved in `farbwerk-levels.json` in the plugin directory, so it survives a restart).
 
-### Blend modes (D5 Next pump ring, RGBpx LED, LEAKSHIELD)
+### Settings window
 
-"Blend: CPU Temp / GPU Temp / Water Temp / Pump Speed / Pressure" take 2–4 colors spread
-evenly across a range, low end first, and show the mix for the current reading. Example: a
-1500–5000 rpm blue/green/orange/red blend puts green at 2667 and orange at 3833, so 2900 rpm
-shows 80% green + 20% orange.
+**Aquapx Settings** has a tab per output, laid out like aquasuite's: D5 Next (Pump ring,
+RGBpx LED), LEAKSHIELD and Farbwerk. Start it from the menu, or with the **Open Settings
+Window** button on aquapx's plugin page in CoolerControl.
 
-- The plugin reads the sensor once a second and writes the color as a Single Color
-  **without saving it to the device**, only when it visibly changes. It runs only while the
-  plugin does.
-- Water temperature and pump speed come from the D5 Next's driver (the LEAKSHIELD's driver
-  doesn't expose pump speed); pressure (mbar) from the LEAKSHIELD's.
-- Set each output's range on the [ranges page](#ranges-page) (picked up live).
-  `aquapx blend sources` shows each reading and its default range.
+- **Select LED mode**: aquasuite's list with each mode's description and an animated preview;
+  the gear next to the mode name opens it.
+- **Effect settings** as in aquasuite: speed, direction and other switches, colors and color
+  lists, data source and range, Attenuation, limits and bar ends.
+- **Set here**: while on, the window sets the output and CoolerControl's lighting setting for
+  it is ignored (the tab shows what CoolerControl has). Turn it off to hand the output back.
+- **Copy settings from** another output, **Reset USB** for a device that stops answering, and
+  color themes (Nord, Catppuccin, Atom One, Material, Monokai, Solarized).
+- Changes apply on their own, about 2 seconds after the last edit.
 
-### Settings page: lighting
+### Sensor and Blend modes (CLI)
 
-The same page (the plugins list → aquapx) can also set an output's mode and colors: tick **Set
-here** for the output, pick the mode and its colors, and save. While it's ticked, the plugin
-ignores CoolerControl's lighting setting for that output, so CoolerControl's own lighting panel
-keeps showing its old setting. Untick it to hand the output back to CoolerControl (the output
-keeps the page's colors until you change it there). The modes are the same as in CoolerControl;
-the list is filled into the page by `install.sh` (`aquapx ui-page`).
+The D5 Next's and LEAKSHIELD's effects follow a sensor through their own settings, as in
+aquasuite, so CoolerControl and the settings window don't offer these separately any more. The
+CLI keeps them (`aquapx d5 effects`, `aquapx ls effects`):
+
+- **Sensor modes** (Brightness, Saturation, ... following a device reading), with ranges set by
+  `aquapx d5 range` / `aquapx ls range`.
+- **Blend modes** ("Blend: CPU Temp / GPU Temp / Water Temp / Pump Speed / Pressure") take 2–4
+  colors spread across a range and show the mix for the current reading, written live once a
+  second by the plugin (not saved to the device). `aquapx blend sources` shows each reading
+  and its default range; `aquapx blend range` sets one.
+
+### Plugin page
+
+aquapx's page in CoolerControl (the plugins list → aquapx) has:
+
+- the **Open Settings Window** button, and a **Device not responding?** box that resets a
+  device's USB connection;
+- **lighting**: tick **Set here** for an output, pick the mode and its colors, and save (the
+  same as the window's Set here). Save writes only what you changed on the page, so changes
+  made in the window meanwhile are kept;
+- the **ranges** (below) and the Farbwerk options, under **All Settings**;
+- the **Plugin log**.
 
 ### Ranges page
 
-CoolerControl's lighting settings send a mode and colors but no range, so the ranges live on
-aquapx's plugin page in CoolerControl (the plugins list → aquapx):
+CoolerControl's lighting settings send a mode and colors but no range, so ranges are set in the
+settings window or under **All Settings** on the plugin page:
 
-- **Blend modes**: per output, in the unit of the Blend's sensor; empty = the sensor's default.
-- **Sensor modes**: the D5 Next's and LEAKSHIELD's on-device ranges (whole numbers).
 - **Farbwerk temperature modes**: each output's range in °C.
+- **Blend and sensor modes** (CLI): per output, in the sensor's unit; empty = the default.
 
 Saving writes `config.json` in the plugin directory; the plugin applies it within a few
-seconds, writing a device only when its range changed. The page shows the devices' current
-ranges: the plugin adds them to `config.json` about 15 seconds after it starts. The CLI's
-`range` commands update the same file (they need `sudo` for that; otherwise the plugin restores
-the page's range at its next start).
+seconds, writing a device only when its range changed. The CLI's `range` commands update the
+same file (they need `sudo` for that; otherwise the plugin restores the saved range at its
+next start).
 
 ### System Load
 
-On the D5 Next pump ring, High Flow Next and LEAKSHIELD: **white when idle, orange when the
-GPU averages 20% load or more**, matching coolerlink's iCUE fan effect. The load comes from an
-AMD GPU (`gpu_busy_percent` of the amdgpu card with the most VRAM, so a discrete card wins over
-an integrated one), else NVIDIA GPU 0 (`nvidia-smi`). Without either it stays white. Each device is in it independently: one loop
-drives every device set to System Load, and choosing another mode on one device leaves the
-others in it. It writes only on an idle↔busy change, without saving to the device.
+On every output (D5 Next pump ring and RGBpx LED, LEAKSHIELD, Farbwerk, High Flow Next):
+**white when idle, orange when the GPU averages 20% load or more**, matching coolerlink's iCUE
+fan effect. The load comes from an AMD GPU (`gpu_busy_percent` of the amdgpu card with the most
+VRAM, so a discrete card wins over an integrated one), else NVIDIA GPU 0 (`nvidia-smi`).
+Without either it stays white. It isn't an aquasuite mode, but helps to see at a glance that
+the plugin is running. The plugin log shows each busy / idle change.
 
 ### Channel names
 
@@ -375,14 +358,27 @@ see [`re/PROTOCOL.md`](re/PROTOCOL.md). Tests replay the captured writes byte fo
 - **After an update the old behavior is still there**: check the build line above, and that
   your checkout is on the branch you expect (`git status -sb`).
 
-## Not supported yet
+## Roadmap
 
-- Effect speed, color range and direction for effects other than Rotating rainbow, and the
-  extra palette colors of multi-color effects (they stay at aquasuite's defaults).
-- CPU/GPU temperature as an *on-device* source on the D5 Next and LEAKSHIELD: aquasuite sends
-  them no software sensor values over USB. Use the Blend modes instead.
-- Farbwerk: the External controller source, Sound controlled and AMBIENTpx modes (`fw dump`
-  names them).
+**1.0** (this release): the D5 Next, LEAKSHIELD and Farbwerk as above, tested on hardware; the
+settings window as two AppImages (X11 and Wayland).
+
+**1.1** (planned):
+- D5 Next: software sensors fed by the plugin (Soft. Sensor 1–8 as data sources), from sensors
+  you choose (CPU or GPU temperature, a cooling delta, any hwmon or CoolerControl sensor); the
+  same choice for the Farbwerk's software sensors, which adds its Software Sensor 3 and 4
+  modes.
+- System Load options: its colors, the load source (CPU, GPU or both), threshold and
+  smoothing.
+- High Flow Next: choosing the effect (only the color can be set today) and a settings window
+  tab, once there's one to test with.
+- Plugin: applying window changes as soon as they're saved, and coordination between the CLI
+  and the plugin when both write to a device.
+- A decision on keeping both AppImages, from their download counts.
+
+**Not planned**: Sound effects and AMBIENTpx need audio or screen data from aquasuite on
+Windows (through a display device), so they stay CLI-only. A later 2.0 may rename the plugin
+and go beyond lighting.
 
 ## Safety
 
