@@ -4,10 +4,12 @@
 package main
 
 import (
+	"io"
 	"log"
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"syscall"
 	"time"
@@ -20,7 +22,9 @@ import (
 )
 
 func main() {
-	log.Printf("aquapx-plugin starting, build %s", buildID())
+	// Keep the recent log for the plugin page's "Plugin log" section too (journald still gets it).
+	log.SetOutput(io.MultiWriter(os.Stderr, service.PluginLog))
+	log.Printf("plugin: starting, build %s", buildID())
 	sock := os.Getenv("AQUAPX_SOCK")
 	if sock == "" {
 		sock = "/run/aquapx.sock"
@@ -30,6 +34,8 @@ func main() {
 	// Listen + serve immediately; open the pump in the background so coolercontrold's launch
 	// window can't kill us before the device is ready (matches coolerlink's listen-first).
 	svc := service.New()
+	// Outputs set in the settings window ignore CoolerControl from the first request on.
+	svc.LoadPageOwned(aqua.SettingsPath())
 	lis, err := net.Listen("unix", sock)
 	if err != nil {
 		log.Fatalf("listen on %s: %v", sock, err)
@@ -52,26 +58,26 @@ func main() {
 	// once it's set, and the pump goroutine below is what unblocks ListDevices.
 	if f, err := aqua.OpenHighFlowNext(); err == nil {
 		svc.SetHFN(f)
-		log.Println("High Flow Next opened; lighting channel published")
+		log.Println("High Flow Next: opened; lighting channel published")
 	} else {
-		log.Printf("High Flow Next not available: %v (continuing without it)", err)
+		log.Printf("High Flow Next: not connected (%v); continuing without it", err)
 	}
 
 	// LEAKSHIELD: best-effort like the High Flow Next.
 	if l, err := aqua.OpenLeakshield(); err == nil {
 		svc.SetLeakshield(l)
-		log.Println("LEAKSHIELD opened; lighting channel published")
+		log.Println("LEAKSHIELD: opened; lighting channel published")
 	} else {
-		log.Printf("LEAKSHIELD not available: %v (continuing without it)", err)
+		log.Printf("LEAKSHIELD: not connected (%v); continuing without it", err)
 	}
 
 	// Farbwerk: best-effort like the High Flow Next. Opening it also starts the software
 	// sensor feed (CPU/GPU temperature) its temperature modes follow.
 	if f, err := aqua.OpenFarbwerk(); err == nil {
 		svc.SetFarbwerk(f)
-		log.Println("Farbwerk opened; output channels published, software sensors fed")
+		log.Println("Farbwerk: opened; output channels published, software sensors fed")
 	} else {
-		log.Printf("Farbwerk not available: %v (continuing without it)", err)
+		log.Printf("Farbwerk: not connected (%v); continuing without it", err)
 	}
 
 	go func() {
@@ -79,7 +85,7 @@ func main() {
 			d, err := aqua.OpenD5Next()
 			if err == nil {
 				svc.SetDevice(d)
-				log.Println("D5 Next opened; lighting channel published")
+				log.Println("D5 Next: opened; lighting channel published")
 				return
 			}
 			log.Printf("open D5 Next attempt %d failed: %v; retrying in 3s", attempt, err)
@@ -95,7 +101,15 @@ func main() {
 		svc.RunSettings(nil, aqua.SettingsPath())
 	}()
 
-	log.Printf("aquapx device-service listening on %s", sock)
+	// The settings socket for aquapx's own settings windows (see service.ServeUI).
+	go func() {
+		dir := filepath.Dir(aqua.SettingsPath())
+		if err := svc.ServeUI(service.UISocketPath, aqua.SettingsPath(), service.UIOwner(dir)); err != nil {
+			log.Printf("settings socket: %v (settings windows won't connect)", err)
+		}
+	}()
+
+	log.Printf("plugin: device service listening on %s", sock)
 	if err := srv.Serve(lis); err != nil {
 		log.Fatalf("serve: %v", err)
 	}

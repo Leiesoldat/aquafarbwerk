@@ -38,9 +38,9 @@ func TestLeakshieldCapturedCRC(t *testing.T) {
 	}
 }
 
-// Patching only the colour record of the red capture with another capture's values, then
+// Patching only the color record of the red capture with another capture's values, then
 // recomputing the CRC the way writeConfig does, must reproduce that capture byte-for-byte —
-// i.e. the colour lives entirely in [620:624] and nothing else needs to change.
+// i.e. the color lives entirely in [620:624] and nothing else needs to change.
 func TestLeakshieldPatchReproducesCaptures(t *testing.T) {
 	base := loadLS(t, "red")
 	for _, n := range []string{"blue", "green_dim", "pastel_green"} {
@@ -55,7 +55,7 @@ func TestLeakshieldPatchReproducesCaptures(t *testing.T) {
 	}
 }
 
-// lsApplyColor must only touch the colour record, and land on the captured values (within the
+// lsApplyColor must only touch the color record, and land on the captured values (within the
 // 1-step rounding difference between the 1536 scale and aquasuite's 0x01ff/0x03ff).
 func TestLeakshieldApplyColor(t *testing.T) {
 	base := loadLS(t, "red")
@@ -80,7 +80,7 @@ func TestLeakshieldApplyColor(t *testing.T) {
 		}
 		for i := range cfg {
 			if (i < lsOffHue || i > lsOffBright) && cfg[i] != base[i] {
-				t.Errorf("#%02x%02x%02x: byte %d changed outside the colour record", c.r, c.g, c.b, i)
+				t.Errorf("#%02x%02x%02x: byte %d changed outside the color record", c.r, c.g, c.b, i)
 			}
 		}
 	}

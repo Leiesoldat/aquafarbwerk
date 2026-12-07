@@ -5,18 +5,22 @@ package aqua
 // (testdata/datasource_writes.txt, re/PROTOCOL.md). All three effect blocks share one layout;
 // offsets below are relative to the block start (pump 663, RGBpx 243, LEAKSHIELD 577):
 //
-//	+1      control flags: 0x40 = brightness (Bar graph: rotation) follows the source,
-//	        0x80 = saturation follows the source
+//	+1      control flags: 0x40 = the first control follows the source (Single color:
+//	        brightness; Bar graph: rotation; Rotating rainbow: speed), 0x80 = the second
+//	        (Single color: saturation; Rotating rainbow: brightness)
 //	+3..4   data source ID, u16 BE (0xffff = none)
-//	+7..10  range from / to, u16 BE, in the source's own units (°C, rpm, ...)
-//	+13..16 second copy of the range (aquasuite always writes both)
+//	+7..10  the first control's range from / to, u16 BE, in the source's own units (°C, rpm)
+//	+13..16 the second control's range (a capture of Rotating rainbow, 2026-11-30, showed
+//	        the two are separate; aquapx writes the same range to both)
 //
-// aquasuite sets the source's default range whenever a source is chosen. These devices get
+// aquasuite sets the source's default range in both whenever a source is chosen. These devices get
 // no software sensor feed in any capture, so only their own sensors are offered.
 
 import (
+	"errors"
 	"fmt"
 	"math"
+	"strings"
 )
 
 const (
@@ -39,17 +43,69 @@ type DataSource struct {
 	ID       uint16 // block +3..4
 	From, To uint16 // aquasuite's default range, in Unit
 	Unit     string
+	// Read is the live reading, for the settings window and page (nil: one of BlendSources
+	// has it under the same name).
+	Read func() float64
 }
 
-// D5NextSources are the D5 Next's own sensors usable as a data source (pump ring and RGBpx).
+// D5NextSources are the D5 Next's own sensors usable as a data source (pump ring and RGBpx),
+// with the IDs and default ranges an aquasuite capture choosing each in turn showed
+// (2026-11-30). IDs 0x0002-0x0009 are software sensors 1-8, which aquasuite fills from the PC
+// (not offered until aquapx can feed them); Fan reads the D5 Next's fan header.
 var D5NextSources = []DataSource{
-	{"water", "Water Temp", 0x0000, 20, 70, "°C"},
+	{"water", "Water Temp", 0x0000, 20, 70, "°C", nil},
+	{"flow", "Flow", 0x0001, 0, 300, "l/h", func() float64 { return hwmonLabeled("d5next", "fan", "flow", 10) }},
+	{"fanspeed", "Fan Speed", 0x000a, 0, 2500, "rpm", func() float64 { return hwmonLabeled("d5next", "fan", "fan", 1) }},
+	{"fanduty", "Fan Power", 0x000b, 0, 100, "%", func() float64 { return hwmonPercent("d5next", "pwm2") }},
+	{"pumpspeed", "Pump Speed", 0x000c, 0, 2500, "rpm", nil},
+	{"pumpduty", "Pump Power", 0x000d, 0, 100, "%", func() float64 { return hwmonPercent("d5next", "pwm1") }},
+}
+
+// D5SourceByName finds one of D5NextSources ("" is Water Temp, the first).
+func D5SourceByName(name string) (DataSource, bool) {
+	if name == "" {
+		return D5NextSources[0], true
+	}
+	for _, s := range D5NextSources {
+		if s.Name == name {
+			return s, true
+		}
+	}
+	return DataSource{}, false
+}
+
+// LeakshieldEffectSources are LeakshieldSources in aquasuite's order for an effect's data
+// source: Pressure first (the default it picks), then Pump Speed.
+var LeakshieldEffectSources = []DataSource{LeakshieldSources[1], LeakshieldSources[0]}
+
+// SourceByName finds name in srcs ("" is the first).
+func SourceByName(srcs []DataSource, name string) (DataSource, bool) {
+	if name == "" && len(srcs) > 0 {
+		return srcs[0], true
+	}
+	for _, s := range srcs {
+		if s.Name == name {
+			return s, true
+		}
+	}
+	return DataSource{}, false
+}
+
+// DataSourceOfMode returns the source a sensor mode ("<source>-<kind>") of one of srcs
+// follows ("" if mode isn't one).
+func DataSourceOfMode(mode string, srcs []DataSource) string {
+	for _, s := range srcs {
+		if strings.HasPrefix(mode, s.Name+"-") {
+			return s.Name
+		}
+	}
+	return ""
 }
 
 // LeakshieldSources are the LEAKSHIELD's own sensors usable as a data source.
 var LeakshieldSources = []DataSource{
-	{"pumpspeed", "Pump Speed", 0x0004, 0, 2500, "rpm"},
-	{"pressure", "Pressure", 0x0000, 0, 1000, "mbar"},
+	{"pumpspeed", "Pump Speed", 0x0004, 0, 2500, "rpm", nil},
+	{"pressure", "Pressure", 0x0000, 0, 1000, "mbar", nil},
 }
 
 // dsKind is how a data-source mode uses its source.
@@ -57,16 +113,16 @@ type dsKind struct {
 	suffix, label string
 	effect        string // captured effect block it starts from
 	flags         byte   // +1
-	colour        bool   // takes the CoolerControl colour (Single colour slot 0)
-	gradient      bool   // takes 2-4 colours into the gradient slots (dsGradientColours)
+	color         bool   // takes the CoolerControl color (Single color slot 0)
+	gradient      bool   // takes 2-4 colors into the gradient slots (dsGradientColors)
 }
 
 var (
 	dsBright = dsKind{"bright", "Brightness", "static", dsBrightness, true, false}
 	dsSat    = dsKind{"sat", "Saturation", "static", dsSaturation, true, false}
 	dsBar    = dsKind{"bar", "Bar Graph", "bargraph", 0, false, false}
-	dsSwitch = dsKind{"switch", "Colour Switch", "colorswitch", 0, false, false}
-	dsGrad   = dsKind{"gradient", "Colour Gradient", "colorgradient", 0, false, true}
+	dsSwitch = dsKind{"switch", "Color Switch", "colorswitch", 0, false, false}
+	dsGrad   = dsKind{"gradient", "Color Gradient", "colorgradient", 0, false, true}
 )
 
 // dsMode is one CoolerControl mode: a source and a way of using it.
@@ -91,10 +147,10 @@ func dsLightingModes(srcs []DataSource, kinds ...dsKind) []LightingMode {
 		for _, k := range kinds {
 			var lo, hi uint32
 			switch {
-			case k.colour:
+			case k.color:
 				lo, hi = 1, 1
 			case k.gradient:
-				lo, hi = 2, dsGradMaxColours
+				lo, hi = 2, dsGradMaxColors
 			}
 			ms = append(ms, LightingMode{s.Name + "-" + k.suffix, s.Label + ": " + k.label, lo, hi})
 		}
@@ -102,7 +158,7 @@ func dsLightingModes(srcs []DataSource, kinds ...dsKind) []LightingMode {
 	return ms
 }
 
-// Which data-source modes each output offers. The D5 Next pump only has Single colour with a
+// Which data-source modes each output offers. The D5 Next pump only has Single color with a
 // source in aquasuite; the RGBpx LED adds Bar graph; the LEAKSHIELD has all of them.
 var (
 	d5PumpDSModes  = dsModes(D5NextSources, dsBright, dsSat)
@@ -168,10 +224,13 @@ func dsRead(blk []byte, srcs []DataSource) DataSourceState {
 	return st
 }
 
+// ErrNoSensor: the output's effect doesn't follow a data source, so it has no sensor range.
+var ErrNoSensor = errors.New("this output doesn't follow a sensor; pick a sensor mode first")
+
 // dsRangeOn sets the range of the block at blk if it follows a source.
 func dsRangeOn(blk []byte, from, to float64) error {
 	if get16(blk, dsOffSource) == dsNoSource {
-		return fmt.Errorf("this output doesn't follow a sensor; pick a sensor mode first")
+		return ErrNoSensor
 	}
 	// The device stores whole units: round first, then check, so e.g. 20.2-20.8 is refused
 	// rather than written as the empty range 20-20.
@@ -183,26 +242,26 @@ func dsRangeOn(blk []byte, from, to float64) error {
 	return nil
 }
 
-// Colour gradient palette (LEAKSHIELD capture 2026-11-28): +26 holds the number of limits L
+// Color gradient palette (LEAKSHIELD capture 2026-11-28): +26 holds the number of limits L
 // (aquasuite default 3, thresholds on a 0-1000 scale of the range from +28), and the gradient
-// has L+1 colours in the regular colour slots from slot 2 (+51), [hue16][sat][val] each.
+// has L+1 colors in the regular color slots from slot 2 (+51), [hue16][sat][val] each.
 const (
-	dsOffGradLimits  = 26
-	dsGradFirstSlot  = 2
-	dsGradMaxColours = 4 // slots 2-5 end at the block's last byte
-	dsSlotBase       = 43
+	dsOffGradLimits = 26
+	dsGradFirstSlot = 2
+	dsGradMaxColors = 4 // slots 2-5 end at the block's last byte
+	dsSlotBase      = 43
 )
 
-// dsGradientColours writes cs (cold end first) into the gradient's L+1 colour slots of blk,
-// spreading fewer colours evenly: with 2 colours and 4 slots, the lower half gets the first
+// dsGradientColors writes cs (cold end first) into the gradient's L+1 color slots of blk,
+// spreading fewer colors evenly: with 2 colors and 4 slots, the lower half gets the first
 // and the upper half the second.
-func dsGradientColours(blk []byte, cs [][3]byte) {
+func dsGradientColors(blk []byte, cs [][3]byte) {
 	if len(cs) == 0 {
 		return
 	}
 	slots := int(blk[dsOffGradLimits]) + 1
-	if slots < 2 || slots > dsGradMaxColours {
-		slots = dsGradMaxColours
+	if slots < 2 || slots > dsGradMaxColors {
+		slots = dsGradMaxColors
 	}
 	for j := 0; j < slots; j++ {
 		i := 0

@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"math"
 	"sync"
+	"time"
 
 	ghid "github.com/sstallion/go-hid"
 )
@@ -37,24 +38,31 @@ const (
 	lsLen    = 750 // report id + 749-byte body (wLength 0x02ee in the captures)
 
 	// Field offsets within the 750-byte report 0x03 (see re/PROTOCOL.md).
-	lsOffHue    = 620 // hue uint16 big-endian, scale 1536/360deg (red 0x0000, green 0x01ff, blue 0x03ff)
-	lsOffSat    = 622 // saturation 0..255 (0xff full colour, 0x7f pastel)
-	lsOffBright = 623 // brightness/value 0..255
-	lsOffCRC    = 748 // CRC-16/USB over [1:748], big-endian
+	// aquasuite's Strips switch and brightness under the LEAKSHIELD's effect (capture
+	// 2026-12-04): Strips is bit 0x02 of 573, set = off, as on the D5 Next (byte 239); confirmed
+	// on hardware (the capture's 0x06 -> 0x04 was turning it on). The brightness is 571,
+	// 0..255 (0xff = 100 %).
+	lsOffMaster  = 571
+	lsOffStrips  = 573
+	lsStripsOffB = 0x02
+	lsOffHue     = 620 // hue uint16 big-endian, scale 1536/360deg (red 0x0000, green 0x01ff, blue 0x03ff)
+	lsOffSat     = 622 // saturation 0..255 (0xff full color, 0x7f pastel)
+	lsOffBright  = 623 // brightness/value 0..255
+	lsOffCRC     = 748 // CRC-16/USB over [1:748], big-endian
 
 	// lsProbeLen is the buffer used by Probe: larger than lsLen so a longer-than-expected
 	// report is visible (n > lsLen) instead of being silently truncated.
 	lsProbeLen = 1024
 )
 
-// Leakshield is an open connection to the LEAKSHIELD's config HID interface. Live colours go
+// Leakshield is an open connection to the LEAKSHIELD's config HID interface. Live colors go
 // through SetColorLive (no save report) — see D5Next.
 type Leakshield struct {
 	dev *ghid.Device
 	// Path and Interface identify the opened hidraw node (for probe diagnostics).
 	Path      string
 	Interface int
-	// mu serialises read-modify-write cycles — see D5Next.mu (concurrent feature reports on
+	// mu serializes read-modify-write cycles — see D5Next.mu (concurrent feature reports on
 	// one hidapi handle EPIPE and wedge the device).
 	mu sync.Mutex
 }
@@ -151,10 +159,21 @@ func (l *Leakshield) Probe(rid byte) (*ProbeResult, error) {
 
 // readConfig returns the live 750-byte config report, after verifying its length and CRC
 // self-check (which also confirms the capture-derived offsets line up with the live read).
+//
+// Right after a write and save the LEAKSHIELD stalls the next read for a moment ("Broken pipe",
+// seen 2026-12-04 when an effect's settings followed its mode), so a failed read is retried a
+// few times, about 1.5 s in all.
 func (l *Leakshield) readConfig() ([]byte, error) {
 	buf := make([]byte, lsLen)
-	buf[0] = lsReport
-	n, err := l.dev.GetFeatureReport(buf)
+	var n int
+	var err error
+	for try := 0; ; try++ {
+		buf[0] = lsReport
+		if n, err = l.dev.GetFeatureReport(buf); err == nil || try == 4 {
+			break
+		}
+		time.Sleep(time.Duration(100*(try+1)) * time.Millisecond)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("get report 0x03: %w", err)
 	}
@@ -193,7 +212,7 @@ func (l *Leakshield) writeConfigSave(cfg []byte, save bool) error {
 	return nil
 }
 
-// SetColor sets a single static colour from 8-bit RGB (hue, saturation and brightness). It
+// SetColor sets a single static color from 8-bit RGB (hue, saturation and brightness). It
 // also selects the static effect, so it overrides any running onboard effect.
 func (l *Leakshield) SetColor(r, g, b byte) error {
 	l.mu.Lock()
@@ -256,7 +275,7 @@ func (l *Leakshield) Read() (*LeakshieldState, []byte, error) {
 	return s, cfg, nil
 }
 
-// ApplyLightingColors applies a CoolerControl selection with all of its colours: gradient
+// ApplyLightingColors applies a CoolerControl selection with all of its colors: gradient
 // modes take 2-4, everything else uses the first.
 func (l *Leakshield) ApplyLightingColors(mode string, cs [][3]byte) error {
 	m, ok := lsDSModes[mode]
@@ -276,11 +295,11 @@ func (l *Leakshield) ApplyLightingColors(mode string, cs [][3]byte) error {
 	if err := lsApplyEffect(cfg, mode, false, 0, 0, 0); err != nil {
 		return err
 	}
-	dsGradientColours(cfg[lsOffEffect:lsOffBlockEnd], cs)
+	dsGradientColors(cfg[lsOffEffect:lsOffBlockEnd], cs)
 	return l.writeConfig(cfg)
 }
 
-// ApplyLighting applies a CoolerControl lighting selection (mode + base colour) to the
+// ApplyLighting applies a CoolerControl lighting selection (mode + base color) to the
 // LEAKSHIELD: "off", "static", or any onboard effect or sensor mode (see
 // LeakshieldLightingModes).
 func (l *Leakshield) ApplyLighting(mode string, r, g, b byte) error {
@@ -293,13 +312,13 @@ func (l *Leakshield) ApplyLighting(mode string, r, g, b byte) error {
 	return l.SetEffect(mode, r, g, b)
 }
 
-// lsApplyColor writes hue/sat/brightness for an RGB colour into the LEAKSHIELD's first colour
-// slot (the static colour record at 620).
+// lsApplyColor writes hue/sat/brightness for an RGB color into the LEAKSHIELD's first color
+// slot (the static color record at 620).
 func lsApplyColor(cfg []byte, r, g, b byte) {
 	lsApplyColorAt(cfg, lsOffHue, r, g, b)
 }
 
-// lsApplyColorAt writes an RGB colour as a 4-byte HSV record [hue16 BE][sat][val] at off.
+// lsApplyColorAt writes an RGB color as a 4-byte HSV record [hue16 BE][sat][val] at off.
 func lsApplyColorAt(cfg []byte, off int, r, g, b byte) {
 	h, s, v := rgbToHSV(r, g, b)
 	hue := uint16(math.Round(h/360*hueFull)) % hueFull
@@ -309,7 +328,7 @@ func lsApplyColorAt(cfg []byte, off int, r, g, b byte) {
 	cfg[off+3] = byte(math.Round(v * 255))
 }
 
-// SetColorLive sets a solid colour without saving it to the device (blend modes).
+// SetColorLive sets a solid color without saving it to the device (blend modes).
 func (l *Leakshield) SetColorLive(r, g, b byte) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -321,4 +340,55 @@ func (l *Leakshield) SetColorLive(r, g, b byte) error {
 		return err
 	}
 	return l.writeConfigSave(cfg, false)
+}
+
+// SetStrips sets the LEAKSHIELD's Strips switch (aquasuite's: off = its LEDs off, the effect
+// and colors kept).
+func (l *Leakshield) SetStrips(on bool) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cfg, err := l.readConfig()
+	if err != nil {
+		return err
+	}
+	want := cfg[lsOffStrips] &^ lsStripsOffB
+	if !on {
+		want |= lsStripsOffB
+	}
+	if cfg[lsOffStrips] == want {
+		return nil
+	}
+	cfg[lsOffStrips] = want
+	return l.writeConfig(cfg)
+}
+
+// SetMasterBrightness sets the LEAKSHIELD's brightness under its effect (aquasuite's slider
+// beside Strips), 0..100 %.
+func (l *Leakshield) SetMasterBrightness(pct int) error {
+	if pct < 0 || pct > 100 {
+		return fmt.Errorf("brightness %d %% out of range", pct)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cfg, err := l.readConfig()
+	if err != nil {
+		return err
+	}
+	want := byte((pct*255 + 50) / 100)
+	if cfg[lsOffMaster] == want {
+		return nil
+	}
+	cfg[lsOffMaster] = want
+	return l.writeConfig(cfg)
+}
+
+// Leds returns the LEAKSHIELD's Strips switch (on) and brightness (0-100 %) as set on it.
+func (l *Leakshield) Leds() (on bool, pct int, err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cfg, err := l.readConfig()
+	if err != nil {
+		return false, 0, err
+	}
+	return cfg[lsOffStrips]&lsStripsOffB == 0, (int(cfg[lsOffMaster])*100 + 127) / 255, nil
 }

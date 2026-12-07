@@ -1,31 +1,31 @@
 package aqua
 
-// LightingMode describes a lighting mode for CoolerControl's UI: how many base colours it
-// takes (0 for self-coloured effects like rainbow, 1 for a fixed/base colour).
+// LightingMode describes a lighting mode for CoolerControl's UI: how many base colors it
+// takes (0 for self-colored effects like rainbow, 1 for a fixed/base color).
 type LightingMode struct {
-	Name      string
-	Label     string
-	MinColors uint32
-	MaxColors uint32
+	Name      string `json:"name"`
+	Label     string `json:"label"`
+	MinColors uint32 `json:"min"`
+	MaxColors uint32 `json:"max"`
 }
 
-// LightingModes is the D5 Next's CoolerControl mode catalogue, in aquasuite's order. Effects
-// that take a base colour show a colour picker; self-coloured ones (rainbows, flame, the
-// sensor-driven Colour Switch / Bar Graph) use aquasuite's captured palette. The sound effects
+// LightingModes is the D5 Next's CoolerControl mode catalog, in aquasuite's order. Effects
+// that take a base color show a color picker; self-colored ones (rainbows, flame, the
+// sensor-driven Color Switch / Bar Graph) use aquasuite's captured palette. The sound effects
 // and AMBIENTpx need audio/screen data streamed from the PC, so they're CLI-only (see
 // d5HostDriven).
 func LightingModes() []LightingMode {
 	return []LightingMode{
-		{"status", "System Status (match fans)", 0, 0}, // GPU-load driven: white idle / theme-orange busy
+		{"status", "System Load", 0, 0}, // GPU-load driven: white idle / theme-orange busy
 		{"off", "Off", 0, 0},
 		{"rainbow", "Rotating Rainbow", 0, 0},
 		{"swipingrainbow", "Swiping Rainbow", 0, 0},
-		{"static", "Single Colour", 1, 1},
+		{"static", "Single Color", 1, 1},
 		{"breathing", "Breathing", 1, 1},
-		{"colorshift", "Colour Shift", 1, 1},
-		{"colorchange", "Colour Change", 1, 1},
+		{"colorshift", "Color Shift", 1, 1},
+		{"colorchange", "Color Change", 1, 1},
 		{"blinking", "Blinking", 1, 1},
-		{"colorsequence", "Colour Sequence", 1, 1},
+		{"colorsequence", "Color Sequence", 1, 1},
 		{"sequence", "Sequence", 1, 1},
 		{"scanner", "Scanner", 1, 1},
 		{"laser", "Laser", 1, 1},
@@ -34,18 +34,29 @@ func LightingModes() []LightingMode {
 		{"rain", "Rain", 1, 1},
 		{"snowfall", "Snowfall", 1, 1},
 		{"stardust", "Stardust", 1, 1},
-		{"colorswitch", "Colour Switch", 0, 0},
+		{"colorswitch", "Color Switch", 0, 0},
 		{"bargraph", "Bar Graph", 0, 0},
 	}
 }
 
-// PumpLightingModes is the pump ring's full CoolerControl list: effects plus sensor modes
-// (datasource.go).
+// PumpLightingModes is the pump ring's CoolerControl list: aquasuite's effects. An effect
+// follows a sensor through its own data-source settings (the settings window), as in
+// aquasuite, so the separate sensor modes (datasource.go) and Blend modes aren't offered on
+// the D5 Next any more (decided 2026-12-01; the CLI still has them).
 func PumpLightingModes() []LightingMode {
-	return append(append(LightingModes(), D5PumpSensorModes()...), BlendLightingModes()...)
+	return LightingModes()
 }
 
-// ApplyLighting applies a CoolerControl lighting selection (mode + base colour) to the pump.
+// D5RetiredMode reports whether mode is a sensor or Blend mode the D5 Next's outputs no
+// longer offer (settings saved with one are dropped, so the output follows CoolerControl).
+func D5RetiredMode(mode string) bool {
+	if _, ok := BlendModeSource(mode); ok {
+		return true
+	}
+	return DataSourceOfMode(mode, D5NextSources) != ""
+}
+
+// ApplyLighting applies a CoolerControl lighting selection (mode + base color) to the pump.
 func (d *D5Next) ApplyLighting(mode string, r, g, b byte) error {
 	switch mode {
 	case "off":
@@ -57,16 +68,10 @@ func (d *D5Next) ApplyLighting(mode string, r, g, b byte) error {
 	}
 }
 
-// StripLightingModes is the CoolerControl mode catalogue for the D5 Next's RGB output strip:
-// the pump's list without System Status, which only drives the devices' main LEDs.
+// StripLightingModes is the CoolerControl mode catalog for the D5 Next's RGB output strip:
+// the same list as the pump ring's, System Load included (2026-12-02).
 func StripLightingModes() []LightingMode {
-	var ms []LightingMode
-	for _, m := range LightingModes() {
-		if m.Name != "status" {
-			ms = append(ms, m)
-		}
-	}
-	return append(append(ms, D5RGBpxSensorModes()...), BlendLightingModes()...)
+	return LightingModes()
 }
 
 // StripApplyLighting applies a CoolerControl lighting selection to the RGB output strip.

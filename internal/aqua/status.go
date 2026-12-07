@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// Status colours, matched to coolerlink's iCUE fan status effect so the whole loop reads as
+// Status colors, matched to coolerlink's iCUE fan status effect so the whole loop reads as
 // one system: calm white at idle, orange under GPU load.
 var (
 	StatusIdle = [3]byte{255, 255, 255}
@@ -20,11 +20,11 @@ var (
 	StatusBusy = [3]byte{255, 90, 0}
 )
 
-// StatusGPUThreshold is the (EMA-smoothed) GPU utilisation (%) above which the loop counts as
+// StatusGPUThreshold is the (EMA-smoothed) GPU utilization (%) above which the loop counts as
 // "busy". Matches the onset of coolerlink's load-proportional status rain.
 const StatusGPUThreshold = 20
 
-// gpuUtil returns the GPU's utilisation (%), or -1 if unavailable: an AMD GPU's
+// gpuUtil returns the GPU's utilization (%), or -1 if unavailable: an AMD GPU's
 // gpu_busy_percent (the card with the most VRAM, so a discrete card wins over an integrated
 // one that the desktop keeps busy), else NVIDIA GPU 0 from nvidia-smi (if it answers within
 // nvidiaSMITimeout). It's the same signal coolerlink's status rain keys off.
@@ -105,7 +105,7 @@ func smoothUtil(ema float64, u int) float64 {
 	return 0.7*ema + 0.3*float64(u)
 }
 
-// StatusSetter sets one device (or output) to a solid colour without saving it to the device,
+// StatusSetter sets one device (or output) to a solid color without saving it to the device,
 // e.g. Leakshield.SetColorLive.
 type StatusSetter func(r, g, b byte) error
 
@@ -130,7 +130,7 @@ func RunStatusUntil(stop <-chan struct{}, interval time.Duration, outs ...Status
 					return
 				}
 				if err := set(c[0], c[1], c[2]); err != nil {
-					log.Printf("status: set colour failed: %v", err)
+					log.Printf("status: set color failed: %v", err)
 				}
 			}
 			log.Printf("status: %s (gpu %d%%) -> #%02x%02x%02x", state, u, c[0], c[1], c[2])

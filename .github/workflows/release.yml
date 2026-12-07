@@ -1,0 +1,260 @@
+# Builds aquapx for release, so nobody has to compile it:
+#   - aquapx-<version>-linux-x86_64.tar.gz: the CoolerControl plugin, the CLI, the plugin page
+#     and install.sh (unpack, then: sudo bash install.sh)
+#   - the settings window as two AppImages (an A/B trial, 2026-12-05):
+#       aquapx-settings-x11-<version>-x86_64.AppImage: Qt 6.2 from Ubuntu 22.04, X11 (XWayland
+#         on a Wayland desktop); runs on older systems too
+#       aquapx-settings-wayland-<version>-x86_64.AppImage: a newer Qt (6.8 LTS) with its
+#         Wayland support (sharp fractional scaling, window activation, ...), falling back to
+#         X11 where there's no Wayland
+#     Each name only changes in the version, and each AppImage carries its own update
+#     information (with a .zsync file), so Gear Lever and other updaters keep it on its track.
+#
+# A tag v* (e.g. v0.2.0) builds both and publishes them as a GitHub release. Pushes to test/*
+# branches (and manual runs) only build, and keep the files as workflow artifacts.
+#
+# Builds run on Ubuntu 22.04: its older glibc means the binaries also run on newer Debian,
+# Fedora and Arch.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+    branches: ["test/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >>"$GITHUB_OUTPUT"
+          else
+            echo "version=0.0.0-${GITHUB_SHA::7}" >>"$GITHUB_OUTPUT"
+          fi
+
+  plugin:
+    needs: version
+    runs-on: ubuntu-22.04
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build dependencies
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev
+      - name: Test
+        run: go test ./internal/...
+      - name: Build
+        run: |
+          ld="-s -w -X aquapx/internal/service.pluginVersion=${VERSION}"
+          go build -trimpath -ldflags "$ld" -o bin/aquapx-plugin ./cmd/aquapx-plugin
+          go build -trimpath -ldflags "-s -w" -o bin/aquapx ./cmd/aquapx
+      - name: Package
+        run: |
+          d="aquapx-${VERSION}"
+          mkdir -p "$d/bin" "$d/ui"
+          cp bin/aquapx-plugin bin/aquapx "$d/bin/"
+          cp ui/index.html "$d/ui/"
+          cp install.sh README.md LICENSE "$d/"
+          sed "s/^version = .*/version = \"${VERSION}\"/" manifest.toml >"$d/manifest.toml"
+          tar czf "${d}-linux-x86_64.tar.gz" "$d"
+          sha256sum "${d}-linux-x86_64.tar.gz" >"${d}-linux-x86_64.tar.gz.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin
+          path: aquapx-*-linux-x86_64.tar.gz*
+
+  appimage:
+    needs: version
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [x11, wayland]
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      FLAVOR: ${{ matrix.flavor }}
+      APPIMAGE_EXTRACT_AND_RUN: "1" # run the build tools without FUSE on the runner
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 file
+          if [ "$FLAVOR" = x11 ]; then
+            sudo apt-get install -y qt6-base-dev qt6-base-dev-tools qmake6
+            echo "QMAKE=/usr/lib/qt6/bin/qmake" >>"$GITHUB_ENV"
+          else
+            # The Qt installer's 6.8 build runs on Ubuntu 22.04's libraries; its Wayland client
+            # plugins come with it.
+            sudo apt-get install -y libwayland-dev libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 \
+              libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
+          fi
+      - name: Qt 6.8 (Wayland AppImage)
+        if: matrix.flavor == 'wayland'
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.*"
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+      - name: Qt paths (Wayland AppImage)
+        if: matrix.flavor == 'wayland'
+        run: |
+          echo "QMAKE=$QT_ROOT_DIR/bin/qmake" >>"$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$QT_ROOT_DIR/lib:${LD_LIBRARY_PATH}" >>"$GITHUB_ENV"
+          ls "$QT_ROOT_DIR/plugins/platforms" "$QT_ROOT_DIR/plugins" | head -50
+      - name: Build
+        run: |
+          cmake -S ui-qt -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build -j"$(nproc)"
+          DESTDIR="$PWD/AppDir" cmake --install build
+      - name: Tools
+        run: |
+          base=https://github.com
+          curl -fsSLo linuxdeploy $base/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          curl -fsSLo linuxdeploy-plugin-qt $base/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          curl -fsSLo appimagetool $base/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x linuxdeploy linuxdeploy-plugin-qt appimagetool
+      - name: AppDir
+        run: |
+          # linuxdeploy gathers the Qt libraries and plugins into the AppDir; appimagetool then
+          # packs it with the static runtime (no libfuse2 needed on the user's system).
+          if [ "$FLAVOR" = wayland ]; then
+            # Qt's Wayland platform plugins too (linuxdeploy-plugin-qt then adds the shell,
+            # decoration and graphics integration plugins they use).
+            export EXTRA_PLATFORM_PLUGINS="libqwayland-egl.so;libqwayland-generic.so"
+          fi
+          # The AppImage's app ID is aquapx-settings-appimage (a local build's is
+          # aquapx-settings-qt), so its entry (which Gear Lever copies) matches that window.
+          mkdir -p appimage-desktop
+          sed 's/^StartupWMClass=.*/StartupWMClass=aquapx-settings-appimage/' ui-qt/aquapx-settings-qt.desktop \
+            >appimage-desktop/aquapx-settings-qt.desktop
+          PATH="$PWD:$PATH" ./linuxdeploy --appdir AppDir \
+            -d appimage-desktop/aquapx-settings-qt.desktop -i ui-qt/aquapx-settings.svg \
+            -e AppDir/usr/bin/aquapx-settings-qt --plugin qt
+          if [ "$FLAVOR" = wayland ]; then
+            # The system's Wayland client and EGL libraries must match its graphics driver: use
+            # them, not copies. Wayland first, X11 where there's none (unless the user chose).
+            rm -fv AppDir/usr/lib/libwayland-* AppDir/usr/lib/libEGL* AppDir/usr/lib/libGL.so* AppDir/usr/lib/libGLX* AppDir/usr/lib/libGLdispatch*
+            mkdir -p AppDir/apprun-hooks
+            printf '%s\n' '# Native Wayland where the desktop runs it, else X11 (QT_QPA_PLATFORM=xcb forces X11).' \
+              '[ -n "$QT_QPA_PLATFORM" ] || export QT_QPA_PLATFORM="wayland;xcb"' >AppDir/apprun-hooks/aquapx-wayland.sh
+          fi
+          find AppDir -path '*plugins/*' -name '*.so' | sort
+      - name: AppImage
+        run: |
+          out="aquapx-settings-${FLAVOR}-${VERSION}-x86_64.AppImage"
+          ARCH=x86_64 ./appimagetool \
+            -u "gh-releases-zsync|${GITHUB_REPOSITORY_OWNER}|${GITHUB_REPOSITORY#*/}|latest|aquapx-settings-${FLAVOR}-*x86_64.AppImage.zsync" \
+            AppDir "$out"
+          sha256sum "$out" >"$out.sha256"
+          ls -l aquapx-settings-*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage-${{ matrix.flavor }}
+          path: aquapx-settings-*
+
+  # Start the AppImage on a virtual display in a container of each major distribution: it must
+  # still be running after 10 s (no missing libraries, no crash at start). It shows "can't
+  # reach the aquapx plugin" there, which is expected. The containers get what any desktop
+  # has and AppImages leave to the system: X/xcb, OpenGL (libglvnd), fontconfig, harfbuzz.
+  smoke:
+    needs: appimage
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [x11, wayland]
+        distro: [debian, fedora, arch]
+        include:
+          - distro: debian
+            image: debian:12
+            install: apt-get update && apt-get install -y xvfb libgl1 libegl1 libfontconfig1 libxkbcommon-x11-0 libxcb-cursor0 libdbus-1-3 libopengl0 libharfbuzz0b
+          - distro: fedora
+            image: fedora:latest
+            install: dnf install -y xorg-x11-server-Xvfb mesa-libGL mesa-libEGL fontconfig libxkbcommon-x11 xcb-util-cursor dbus-libs libglvnd-opengl harfbuzz
+          - distro: arch
+            image: archlinux:latest
+            install: pacman -Syu --noconfirm xorg-server-xvfb mesa fontconfig libxkbcommon-x11 xcb-util-cursor libglvnd harfbuzz
+    container: ${{ matrix.image }}
+    env:
+      APPIMAGE_EXTRACT_AND_RUN: "1" # containers have no FUSE
+    steps:
+      - name: Desktop libraries
+        run: ${{ matrix.install }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: appimage-${{ matrix.flavor }}
+      - name: Start the settings window
+        run: |
+          # On X (no Wayland here) the Wayland AppImage must fall back to X11.
+          app=$(ls aquapx-settings-*-x86_64.AppImage)
+          chmod +x "$app"
+          Xvfb :99 -screen 0 1280x800x24 &
+          sleep 2
+          set +e
+          DISPLAY=:99 timeout 10 "./$app" >run.log 2>&1
+          rc=$?
+          set -e
+          cat run.log
+          if [ "$rc" -ne 124 ]; then
+            echo "::error::the settings window exited with $rc on ${{ matrix.distro }} (expected to keep running)"
+            exit 1
+          fi
+          echo "still running after 10 s on ${{ matrix.distro }}"
+      - name: Start it on Wayland (Wayland AppImage, Fedora)
+        if: matrix.flavor == 'wayland' && matrix.distro == 'fedora'
+        run: |
+          dnf install -y weston
+          export XDG_RUNTIME_DIR=/tmp/xdg && mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+          weston --backend=headless --socket=wayland-aq --idle-time=0 >weston.log 2>&1 &
+          sleep 3
+          app=$(ls aquapx-settings-*-x86_64.AppImage)
+          set +e
+          WAYLAND_DISPLAY=wayland-aq QT_QPA_PLATFORM=wayland timeout 10 "./$app" >wl.log 2>&1
+          rc=$?
+          set -e
+          cat wl.log
+          if [ "$rc" -ne 124 ]; then
+            cat weston.log
+            echo "::error::the Wayland AppImage exited with $rc on a Wayland compositor (expected to keep running)"
+            exit 1
+          fi
+          echo "still running after 10 s on Wayland (weston)"
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [version, plugin, appimage, smoke]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l dist
+          # A release made on GitHub's website (which also creates the tag) gets the files
+          # added; otherwise the release is created here.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+              --title "aquapx ${{ needs.version.outputs.version }}" --generate-notes
+          fi

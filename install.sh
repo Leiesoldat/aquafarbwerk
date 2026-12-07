@@ -31,9 +31,17 @@ fi
 install -d -m 0755 "$dest"
 install -m 0755 "$src/bin/aquapx-plugin" "$dest/aquapx-plugin"
 install -m 0644 "$src/manifest.toml" "$dest/manifest.toml"
+# The user allowed to use the settings socket (/run/aquapx-ui.sock) that aquapx's own
+# settings windows talk to: the user who ran sudo.
+if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+	id -u "$SUDO_USER" >"$dest/ui-owner"
+fi
+
 # The settings page CoolerControl shows for the plugin (Blend, sensor and Farbwerk ranges).
 install -d -m 0755 "$dest/ui"
-install -m 0644 "$src/ui/index.html" "$dest/ui/index.html"
+# The page gets the outputs and their lighting modes (from the code) filled in by the CLI.
+"$src/bin/aquapx" ui-page "$src/ui/index.html" >"$dest/ui/index.html"
+chmod 0644 "$dest/ui/index.html"
 if [ "$cli_user" = root ]; then
 	install -d -m 0755 "$cli_dest"
 	install -m 0755 "$src/bin/aquapx" "$cli_dest/aquapx"
@@ -58,7 +66,7 @@ if command -v selinuxenabled >/dev/null 2>&1 && selinuxenabled; then
 	else
 		# No semanage (policycoreutils-python-utils): label the file directly. A relabel of
 		# /var/lib would undo this; install semanage to make it permanent.
-		echo "semanage not found; labelling the plugin with chcon (not permanent)" >&2
+		echo "semanage not found; labeling the plugin with chcon (not permanent)" >&2
 		chcon -t bin_t "$dest/aquapx-plugin"
 	fi
 fi
