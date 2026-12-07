@@ -882,7 +882,12 @@ func fwSetOptions(cfg []byte, n int, opts FarbwerkOutputOptions) error {
 		cfg[o+fwOffRefresh], cfg[o+fwOffRefresh2] = r[0], r[1]
 	}
 	if opts.Filter != nil {
-		cfg[o+fwOffFilter] = byte(*opts.Filter)
+		// Problem() checks this too; checked here as well so the byte conversion is bounded.
+		f := *opts.Filter
+		if f < 0 || f > 255 {
+			return fmt.Errorf("Farbwerk output %d: low-pass filter %d is outside 0-255", n, f)
+		}
+		cfg[o+fwOffFilter] = byte(f)
 	}
 	if opts.Optimized != nil {
 		v := uint16(fwOptimOff)
