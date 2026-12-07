@@ -136,8 +136,13 @@ jobs:
             # decoration and graphics integration plugins they use).
             export EXTRA_PLATFORM_PLUGINS="libqwayland-egl.so;libqwayland-generic.so"
           fi
+          # The AppImage's app ID is aquapx-settings-appimage (a local build's is
+          # aquapx-settings-qt), so its entry (which Gear Lever copies) matches that window.
+          mkdir -p appimage-desktop
+          sed 's/^StartupWMClass=.*/StartupWMClass=aquapx-settings-appimage/' ui-qt/aquapx-settings-qt.desktop \
+            >appimage-desktop/aquapx-settings-qt.desktop
           PATH="$PWD:$PATH" ./linuxdeploy --appdir AppDir \
-            -d ui-qt/aquapx-settings-qt.desktop -i ui-qt/aquapx-settings.svg \
+            -d appimage-desktop/aquapx-settings-qt.desktop -i ui-qt/aquapx-settings.svg \
             -e AppDir/usr/bin/aquapx-settings-qt --plugin qt
           if [ "$FLAVOR" = wayland ]; then
             # The system's Wayland client and EGL libraries must match its graphics driver: use

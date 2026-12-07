@@ -27,7 +27,6 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
-#include <QRegularExpression>
 #include <QScrollArea>
 #include <QTime>
 #include <QTimer>
@@ -103,49 +102,65 @@ static std::optional<QJsonObject> call(const QJsonObject &req, QString *err)
 // ---------------------------------------------------------------------------------------------
 // Window
 
-// registerAppImageDesktopEntry gives an AppImage the desktop entry KWin looks up for a Wayland
-// window: it finds the title bar icon through the .desktop file named after the app ID
-// (aquapx-settings-qt), and Gear Lever names its entry differently, so the title bar had no
-// icon (the taskbar matches by StartupWMClass and had one). The entry is hidden from menus
-// (NoDisplay; Gear Lever's is the visible one) and points at this AppImage; rewritten only
-// when it changes. Local builds install theirs with CMake; that entry is kept while its program
-// can still be found, and a leftover one is replaced.
+// App IDs: a local build is aquapx-settings-qt (its .desktop entry and icon installed with
+// cmake --install … --component desktop); an AppImage is aquapx-settings-appimage. KDE takes a
+// Wayland window's title bar icon from the .desktop file named after its app ID, so with
+// separate IDs a local build and an AppImage never share (or overwrite) an entry, and switching
+// between them needs no cleanup.
+inline const QString kLocalAppId = QStringLiteral("aquapx-settings-qt");
+inline const QString kAppImageAppId = QStringLiteral("aquapx-settings-appimage");
+
+// writeIfChanged writes data to path (making its folder) unless the file already holds it.
+inline void writeIfChanged(const QString &path, const QByteArray &data)
+{
+    QFile f(path);
+    if (f.open(QIODevice::ReadOnly)) {
+        const bool same = f.readAll() == data;
+        f.close();
+        if (same)
+            return;
+    }
+    QDir().mkpath(QFileInfo(path).path());
+    f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadGroup |
+                     QFileDevice::ReadOther);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        f.write(data);
+}
+
+// registerAppImageDesktopEntry gives an AppImage the desktop entry for its app ID
+// (aquapx-settings-appimage.desktop): Gear Lever names its own entry differently, so without
+// this the title bar had no icon. The entry is hidden from menus (NoDisplay; Gear Lever's is
+// the visible one) and points at this AppImage; rewritten only when it changes. It also
+// removes the hidden aquapx-settings-qt entry an earlier AppImage (before the separate IDs)
+// wrote, which would otherwise give a local build the AppImage's entry.
 inline void registerAppImageDesktopEntry()
 {
     const QString appImage = qEnvironmentVariable("APPIMAGE");
     if (appImage.isEmpty())
         return;
     const QString data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-    const QString iconPath = data + QStringLiteral("/icons/hicolor/256x256/apps/aquapx-settings-qt-appimage.png");
-    QDir().mkpath(QFileInfo(iconPath).path());
-    if (!QFileInfo::exists(iconPath))
-        QFile::copy(QStringLiteral(":/icons/aquapx-settings-256.png"), iconPath);
-    const QString entry = QStringLiteral("[Desktop Entry]\nType=Application\nName=Aquapx Settings\n"
-                                         "Exec=\"%1\"\nIcon=%2\nStartupWMClass=aquapx-settings-qt\nNoDisplay=true\n"
-                                         "Terminal=false\n")
-                              .arg(appImage, iconPath);
-    const QString path = data + QStringLiteral("/applications/aquapx-settings-qt.desktop");
-    QFile f(path);
-    if (f.open(QIODevice::ReadOnly)) {
-        const QByteArray cur = f.readAll();
-        f.close();
-        if (cur == entry.toUtf8())
-            return;
-        // A local build's own entry (from cmake --install) is left alone while its program is
-        // still there; a leftover one (program gone, so likely its icon too) is replaced.
-        if (!cur.contains("NoDisplay=true")) {
-            const QRegularExpressionMatch m =
-                QRegularExpression(QStringLiteral("^Exec=\"?([^\"\\s]+)"), QRegularExpression::MultilineOption)
-                    .match(QString::fromUtf8(cur));
-            if (m.hasMatch() && !QStandardPaths::findExecutable(m.captured(1)).isEmpty())
-                return;
-            if (m.hasMatch() && QFileInfo(m.captured(1)).isAbsolute() && QFileInfo(m.captured(1)).isExecutable())
-                return;
-        }
+    const QString icons = data + QStringLiteral("/icons/hicolor/256x256/apps/");
+    const QString apps = data + QStringLiteral("/applications/");
+
+    const QString oldEntry = apps + kLocalAppId + QStringLiteral(".desktop");
+    QFile old(oldEntry);
+    if (old.open(QIODevice::ReadOnly)) {
+        const QByteArray cur = old.readAll();
+        old.close();
+        if (cur.contains("NoDisplay=true") && cur.contains("aquapx-settings-qt-appimage.png"))
+            QFile::remove(oldEntry);
     }
-    QDir().mkpath(QFileInfo(path).path());
-    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        f.write(entry.toUtf8());
+    QFile::remove(icons + QStringLiteral("aquapx-settings-qt-appimage.png"));
+
+    const QString iconPath = icons + kAppImageAppId + QStringLiteral(".png");
+    QFile res(QStringLiteral(":/icons/aquapx-settings-256.png"));
+    if (res.open(QIODevice::ReadOnly))
+        writeIfChanged(iconPath, res.readAll());
+    const QString entry = QStringLiteral("[Desktop Entry]\nType=Application\nName=Aquapx Settings\n"
+                                         "Exec=\"%1\"\nIcon=%2\nStartupWMClass=%3\nNoDisplay=true\n"
+                                         "Terminal=false\n")
+                              .arg(appImage, iconPath, kAppImageAppId);
+    writeIfChanged(apps + kAppImageAppId + QStringLiteral(".desktop"), entry.toUtf8());
 }
 
 // themes is the window's ThemeManager (made once the application exists).
@@ -510,8 +525,10 @@ private:
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("aquapx-settings-qt"));
-    QApplication::setDesktopFileName(QStringLiteral("aquapx-settings-qt"));
+    // The app ID (Wayland) and WM_CLASS (X11) both follow the application name.
+    const QString appId = qEnvironmentVariableIsEmpty("APPIMAGE") ? kLocalAppId : kAppImageAppId;
+    QApplication::setApplicationName(appId);
+    QApplication::setDesktopFileName(appId);
     QApplication::setApplicationDisplayName(QStringLiteral("Aquapx Settings"));
     themes().apply(ThemeManager::saved()); // before the window, so it opens in its theme
     // The icon (an LED ring around a drop): built in, for X11 and the window itself; on

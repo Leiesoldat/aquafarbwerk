@@ -85,6 +85,11 @@ distrobox-export --bin "$(pwd)/build/aquapx-settings-qt" --export-path ~/.local/
 cmake --install build --component desktop --prefix ~/.local   # menu entry and icon
 ```
 
+A local build and the AppImage can be used side by side: the local build's app ID is
+`aquapx-settings-qt` and the AppImage's is `aquapx-settings-appimage`, so each has its own
+`.desktop` entry (the AppImage writes a hidden one in `~/.local/share/applications` when it
+starts) and KDE shows the right icon in the title bar for either.
+
 The plugin must be installed with `sudo bash install.sh` from your user account: that records
 your uid in the plugin directory (`ui-owner`), and the plugin makes the socket yours. The
 window finds the socket at `/run/aquapx-ui.sock`, or `/run/host/run/aquapx-ui.sock` inside a
