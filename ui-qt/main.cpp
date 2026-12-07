@@ -27,6 +27,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScrollArea>
 #include <QTime>
 #include <QTimer>
@@ -107,7 +108,8 @@ static std::optional<QJsonObject> call(const QJsonObject &req, QString *err)
 // (aquapx-settings-qt), and Gear Lever names its entry differently, so the title bar had no
 // icon (the taskbar matches by StartupWMClass and had one). The entry is hidden from menus
 // (NoDisplay; Gear Lever's is the visible one) and points at this AppImage; rewritten only
-// when it changes. Local builds install theirs with CMake.
+// when it changes. Local builds install theirs with CMake; that entry is kept while its program
+// can still be found, and a leftover one is replaced.
 inline void registerAppImageDesktopEntry()
 {
     const QString appImage = qEnvironmentVariable("APPIMAGE");
@@ -127,9 +129,19 @@ inline void registerAppImageDesktopEntry()
     if (f.open(QIODevice::ReadOnly)) {
         const QByteArray cur = f.readAll();
         f.close();
-        // A local build's own entry (from cmake --install) is left alone.
-        if (cur == entry.toUtf8() || !cur.contains("NoDisplay=true"))
+        if (cur == entry.toUtf8())
             return;
+        // A local build's own entry (from cmake --install) is left alone while its program is
+        // still there; a leftover one (program gone, so likely its icon too) is replaced.
+        if (!cur.contains("NoDisplay=true")) {
+            const QRegularExpressionMatch m =
+                QRegularExpression(QStringLiteral("^Exec=\"?([^\"\\s]+)"), QRegularExpression::MultilineOption)
+                    .match(QString::fromUtf8(cur));
+            if (m.hasMatch() && !QStandardPaths::findExecutable(m.captured(1)).isEmpty())
+                return;
+            if (m.hasMatch() && QFileInfo(m.captured(1)).isAbsolute() && QFileInfo(m.captured(1)).isExecutable())
+                return;
+        }
     }
     QDir().mkpath(QFileInfo(path).path());
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
