@@ -396,6 +396,10 @@ function renderLighting() {
     const row = document.createElement('div');
     row.className = 'lrow';
     row.dataset.key = out.key;
+    // dirty: edited on the page since it loaded; Save writes only edited outputs' lighting.
+    row.dirty = false;
+    row.addEventListener('input', () => { row.dirty = true; });
+    row.addEventListener('change', () => { row.dirty = true; });
 
     const name = document.createElement('div');
     name.textContent = out.label;
@@ -468,7 +472,7 @@ function renderLighting() {
     check.addEventListener('change', () => { enable(); status('Unsaved changes'); });
     mode.addEventListener('change', () => { draw(); status('Unsaved changes'); });
     // Effect settings for modes that have them (Rotating rainbow on the D5 Next).
-    const fx = effectSettings(cur && cur.effect, () => status('Unsaved changes'), out.sources);
+    const fx = effectSettings(cur && cur.effect, () => { row.dirty = true; status('Unsaved changes'); }, out.sources);
     const fitFx = () => {
       const m = out.modes.find(x => x.name === mode.value);
       fx.el.hidden = !(m && (m.params || m.attenuation));
@@ -503,6 +507,7 @@ function renderLighting() {
       btn.title = 'Select LED mode';
       btn.addEventListener('click', () => openPicker(out, mode.value, name => {
         if (!check.checked) { check.checked = true; enable(); }
+        row.dirty = true;
         mode.value = name;
         mode.dispatchEvent(new Event('change'));
       }));
@@ -1331,16 +1336,76 @@ async function reload() {
   }
 }
 
+// The page's own requests and the plugin's answers: never written by Save.
+const REQUEST_KEYS = ['open_window', 'usb_reset', 'log_request', 'log_result', 'window_result'];
+
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// applyEdits returns fresh (the settings file as it is now) with the values the page changed
+// written in: a value is the page's change where edited (what the page would save) differs
+// from base (what the page loaded). Anything the page didn't change keeps fresh's value, so
+// changes the settings window saved since the page loaded stay.
+function applyEdits(base, edited, fresh) {
+  if (same(base, edited)) return fresh;
+  if (isObj(base) && isObj(edited) && isObj(fresh)) {
+    const out = { ...fresh };
+    for (const k of Object.keys(edited)) {
+      const v = applyEdits(base[k], edited[k], fresh[k]);
+      if (v === undefined) delete out[k];
+      else out[k] = v;
+    }
+    return out;
+  }
+  return JSON.parse(JSON.stringify(edited));
+}
+
+// mergeSave builds what Save writes: the file as it is now plus only what was edited on the
+// page (reported 2026-12-03: saving the page's whole copy could undo the window's changes).
+function mergeSave(base, edited, fresh) {
+  const { lighting: editedLighting = {}, ...editedRest } = edited;
+  const { lighting: baseLighting, ...baseRest } = base;
+  const { lighting: freshLighting, ...freshRest } = fresh;
+  const out = applyEdits(baseRest, editedRest, freshRest);
+  // Blend ranges cleared on the page (back to the sensor's default).
+  for (const k of Object.keys((base.blend) || {})) {
+    if (!(edited.blend && k in edited.blend) && out.blend) delete out.blend[k];
+  }
+  // Lighting: only outputs edited on the page; unticked "Set here" hands the output back to
+  // CoolerControl. Keys the page doesn't show are kept from the file.
+  const lighting = { ...(freshLighting || {}) };
+  document.querySelectorAll('#lighting .lrow').forEach(row => {
+    if (!row.dirty) return;
+    const key = row.dataset.key;
+    const l = editedLighting[key];
+    if (!l) delete lighting[key];
+    else {
+      const prev = lighting[key] || {};
+      const merged = { ...prev, ...l };
+      // An effect left from another mode isn't carried over to a new one.
+      if (!('effect' in l) && prev.mode !== l.mode) delete merged.effect;
+      lighting[key] = merged;
+    }
+  });
+  if (Object.keys(lighting).length) out.lighting = lighting;
+  else delete out.lighting;
+  for (const k of REQUEST_KEYS) delete out[k];
+  return out;
+}
+
 document.getElementById('save').onclick = async () => {
-  const cfg = collect();
-  if (!cfg) {
+  const edited = collect();
+  if (!edited) {
     status('Fix the marked ranges: From must be below To (whole numbers for sensor modes).', 'err');
     return;
   }
   status('Saving…');
   try {
+    // Start from the file as it is now, not the page's copy (like sendRequest).
+    const cfg = mergeSave(config, edited, await loadConfig());
     await saveConfig(cfg);
     config = cfg;
+    render(); // show what was saved, including the window's newer settings
     status('Saved. The plugin applies it within a few seconds.', 'ok');
   } catch (e) {
     status(String(e.message || e), 'err');
