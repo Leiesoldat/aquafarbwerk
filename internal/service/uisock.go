@@ -76,6 +76,13 @@ type uiResponse struct {
 	// on it (absent if it isn't connected), shown while the window doesn't set them.
 	LSStripsNow     *bool `json:"ls_strips_now,omitempty"`
 	LSBrightnessNow *int  `json:"ls_brightness_now,omitempty"`
+	// SoftSources are the sources a software sensor can be fed from, with their readings;
+	// SoftFed is what the plugin last fed each device's software sensors (null = unset);
+	// FarbwerkLoadOn: a Farbwerk output is in System Load, so its software sensor 3 carries
+	// the load instead of its source.
+	SoftSources    []aqua.SoftSource     `json:"soft_sources,omitempty"`
+	SoftFed        map[string][]*float64 `json:"soft_fed,omitempty"`
+	FarbwerkLoadOn bool                  `json:"farbwerk_load_on,omitempty"`
 	// Devices are the devices that can be reset, and whether each is connected.
 	Devices []uiDevice `json:"devices,omitempty"`
 	// CoolerControl is CoolerControl's last lighting per output (aqua.Outputs keys), which an
@@ -153,7 +160,8 @@ func (s *Server) handleUI(req uiRequest, settingsPath string) uiResponse {
 			return uiResponse{Error: err.Error()}
 		}
 		resp := uiResponse{OK: true, Settings: &st, Readings: uiReadings(), Blend: s.activeBlends(), Outputs: aqua.Outputs(),
-			Devices: uiDevices(), CoolerControl: s.ccLightingSettings()}
+			Devices: uiDevices(), CoolerControl: s.ccLightingSettings(), SoftSources: aqua.SoftSensorSources(),
+			SoftFed: uiSoftFed(), FarbwerkLoadOn: aqua.FarbwerkStatusActive()}
 		if b := s.cachedBrightness(); b >= 0 {
 			resp.D5BrightnessNow = &b
 		}
@@ -180,9 +188,11 @@ func (s *Server) handleUI(req uiRequest, settingsPath string) uiResponse {
 			// resets through "usb_reset"), so those and the last reset's result stay as they are.
 			open, reset, result := st.OpenWindow, st.USBReset, st.USBResetResult
 			logReq, logRes, winRes := st.LogRequest, st.LogResult, st.WindowResult
+			avail := st.SoftSourcesAvailable
 			*st = *req.Settings
 			st.OpenWindow, st.USBReset, st.USBResetResult = open, reset, result
 			st.LogRequest, st.LogResult, st.WindowResult = logReq, logRes, winRes
+			st.SoftSourcesAvailable = avail // the plugin's, not the window's
 			return nil
 		})
 		if err != nil {
@@ -222,6 +232,18 @@ func ValidateSettings(st aqua.Settings) error {
 		sort.Strings(bad)
 		return fmt.Errorf("bad ranges: %s", strings.Join(bad, ", "))
 	}
+	for dev, ids := range st.SoftSensors {
+		n, ok := aqua.SoftSensorCount[dev]
+		if !ok || len(ids) > n {
+			bad = append(bad, "soft_sensors/"+dev)
+			continue
+		}
+		for i, id := range ids {
+			if !aqua.ValidSoftSource(id) {
+				bad = append(bad, fmt.Sprintf("soft_sensors/%s/%d %q", dev, i+1, id))
+			}
+		}
+	}
 	if b := st.D5Brightness; b != nil && (*b < 0 || *b > 100) {
 		bad = append(bad, fmt.Sprintf("d5_brightness %d", *b))
 	}
@@ -237,6 +259,25 @@ func ValidateSettings(st aqua.Settings) error {
 		return fmt.Errorf("bad settings: %s", strings.Join(bad, ", "))
 	}
 	return aqua.ValidateLighting(st.Lighting)
+}
+
+func uiSoftFed() map[string][]*float64 {
+	out := map[string][]*float64{}
+	for dev := range aqua.SoftSensorCount {
+		fed := aqua.SoftSensorsFed(dev)
+		if fed == nil {
+			continue
+		}
+		vs := make([]*float64, len(fed))
+		for i, v := range fed {
+			if !math.IsNaN(v) {
+				v = math.Round(v*10) / 10
+				vs[i] = &v
+			}
+		}
+		out[dev] = vs
+	}
+	return out
 }
 
 func uiReadings() map[string]uiReading {
@@ -260,6 +301,23 @@ func uiReadings() map[string]uiReading {
 			r.Value = &v
 		}
 		out[src.Name] = r
+	}
+	// The Farbwerk's software sensors as fed, for its "Software Sensor N" modes.
+	fed := aqua.SoftSensorsFed(aqua.SoftFarbwerk)
+	srcs := aqua.SoftSensorConfig(aqua.SoftFarbwerk)
+	for n := 1; n <= 4; n++ {
+		label := "Software sensor " + strconv.Itoa(n)
+		if n == 3 && aqua.FarbwerkStatusActive() {
+			label += " (System Load)"
+		} else if l := aqua.SoftSourceLabel(srcs[n-1]); l != "" {
+			label += " (" + l + ")"
+		}
+		r := uiReading{Unit: "°C", Label: label, From: 30, To: 80}
+		if n <= len(fed) && !math.IsNaN(fed[n-1]) {
+			v := math.Round(fed[n-1]*10) / 10
+			r.Value = &v
+		}
+		out["fwsoft"+strconv.Itoa(n)] = r
 	}
 	// The Farbwerk's own temperature sensors, for its "Temperature Sensor N" modes.
 	for n := 1; n <= 4; n++ {

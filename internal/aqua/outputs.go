@@ -218,8 +218,8 @@ func SourceBounds(name string) (lo, hi int) {
 //   - "blend": a Blend mode; range in Settings.Blend[output], source a BlendSources name
 //   - "sensor": an on-device sensor mode; range in Settings.Sensor[output], source "water",
 //     "pumpspeed" or "pressure"
-//   - "temp": a Farbwerk temperature mode; range in Settings.Farbwerk["N"], source "cputemp",
-//     "gputemp" or "fwsensor1".."fwsensor4"
+//   - "temp": a Farbwerk temperature mode; range in Settings.Farbwerk["N"], source "fwsoft1"..
+//     "fwsoft4" (software sensors) or "fwsensor1".."fwsensor4" (the Farbwerk's own)
 //
 // Kind and Source are empty for modes without a range.
 type OutputMode struct {
@@ -282,8 +282,8 @@ func outputModes(ms []LightingMode, srcs []DataSource) []OutputMode {
 			}
 		}
 		switch {
-		case m.Name == "cputemp" || m.Name == "gputemp":
-			om.Kind, om.Source = "temp", m.Name
+		case fwSoftModes[m.Name] > 0:
+			om.Kind, om.Source = "temp", "fwsoft"+strconv.Itoa(fwSoftModes[m.Name])
 		case strings.HasPrefix(m.Name, "sensor") && len(m.Name) == 7:
 			om.Kind, om.Source = "temp", "fwsensor"+m.Name[6:]
 		}

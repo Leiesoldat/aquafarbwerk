@@ -444,18 +444,25 @@ func fwEnsureRange(cfg []byte, o int, mode string) {
 		return
 	}
 	r := fwRangeSensor
-	if mode == "cputemp" || mode == "gputemp" {
+	if _, soft := fwSoftModes[mode]; soft {
 		r = fwRangeHost
 	}
 	put16(cfg, o+fwOffFromTemp, uint16(r[0]*100))
 	put16(cfg, o+fwOffToTemp, uint16(r[1]*100))
 }
 
-// fwTempModes maps CoolerControl mode names to Farbwerk temperature modes. Software sensor 1
-// carries the CPU temperature and 2 the GPU temperature (see FarbwerkSensors).
+// fwSoftModes are the Farbwerk modes that follow a software sensor (1-4), by CoolerControl
+// mode name. "cputemp" / "gputemp" are aquasuite's Software Sensor 1 / 2 (the names are kept
+// so saved CoolerControl and aquapx settings still match; by default sensor 1 carries the CPU
+// temperature and 2 the GPU's, see SoftSensorDefaults).
+var fwSoftModes = map[string]int{"cputemp": 1, "gputemp": 2, "soft3": 3, "soft4": 4}
+
+// fwTempModes maps CoolerControl mode names to Farbwerk temperature modes.
 var fwTempModes = map[string]byte{
 	"cputemp": FwModeSoftware1 + 0,
 	"gputemp": FwModeSoftware1 + 1,
+	"soft3":   FwModeSoftware1 + 2,
+	"soft4":   FwModeSoftware1 + 3,
 	"sensor1": FwModeSensor1 + 0,
 	"sensor2": FwModeSensor1 + 1,
 	"sensor3": FwModeSensor1 + 2,
@@ -472,13 +479,15 @@ func FarbwerkLightingModes() []LightingMode {
 		{"preset", "Color Preset", 1, 1},
 		{"rotating", "Rotating Color Change", 0, 0},
 		{"sector", "Rotating Color Change Within Sector", 2, 2},
-		{"cputemp", "CPU Temperature", 2, 2},
-		{"gputemp", "GPU Temperature", 2, 2},
 		{"status", "System Load", 0, 0},
 		{"sensor1", "Temperature Sensor 1", 2, 2},
 		{"sensor2", "Temperature Sensor 2", 2, 2},
 		{"sensor3", "Temperature Sensor 3", 2, 2},
 		{"sensor4", "Temperature Sensor 4", 2, 2},
+		{"cputemp", "Software Sensor 1", 2, 2},
+		{"gputemp", "Software Sensor 2", 2, 2},
+		{"soft3", "Software Sensor 3", 2, 2},
+		{"soft4", "Software Sensor 4", 2, 2},
 	}
 }
 

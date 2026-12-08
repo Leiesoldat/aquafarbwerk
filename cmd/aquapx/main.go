@@ -393,6 +393,13 @@ func hexdump(b []byte) {
 	}
 }
 
+// loadSoftSensorConfig takes the software sensors' sources from the plugin's settings file.
+func loadSoftSensorConfig() {
+	if st, err := aqua.LoadSettings(aqua.SettingsPath()); err == nil {
+		aqua.SetSoftSensorConfig(st.SoftSensors)
+	}
+}
+
 // runD5SoftSensors handles "aquapx d5 softsensor <n> <°C> [<n> <°C> ...] [--repeat <s>]" and
 // "aquapx d5 softsensor clear": sends the D5 Next's software sensors (the ones not named are
 // unset), then shows what the kernel driver reads back (hwmon "Virtual sensor 1..8").
@@ -514,9 +521,19 @@ func runStrip(d *aqua.D5Next, args []string) {
 // runFarbwerk handles "aquapx fw ...": the original Farbwerk's four RGB outputs.
 func runFarbwerk(args []string) {
 	if args[0] == "sensors" { // read-only, no device needed
+		loadSoftSensorConfig()
 		t := aqua.FarbwerkSensors()
-		fmt.Printf("software sensors aquapx feeds the Farbwerk: 1 CPU=%.1f°C  2 GPU=%.1f°C  3 unset  4 solid-color constant=%.1f°C\n",
-			t[0], t[1], t[3])
+		fmt.Println("software sensors aquapx feeds the Farbwerk (sources from the settings):")
+		for i, id := range aqua.SoftSensorConfig(aqua.SoftFarbwerk) {
+			src, val := aqua.SoftSourceLabel(id), "unset"
+			if src == "" {
+				src = "no source"
+			}
+			if !math.IsNaN(t[i]) {
+				val = fmt.Sprintf("%.1f °C", t[i])
+			}
+			fmt.Printf("  %d  %-40s %s\n", i+1, src, val)
+		}
 		return
 	}
 	f, err := aqua.OpenFarbwerk()
@@ -713,6 +730,7 @@ func runFarbwerk(args []string) {
 		fmt.Printf("Farbwerk output %d gradient -> %.1f-%.1f °C (color 1 at %.1f, color 2 at %.1f)\n", n, from, to, from, to)
 		recordRange(aqua.RecordFarbwerkRange(aqua.SettingsPath(), n, from, to))
 	case "feed":
+		loadSoftSensorConfig()
 		fmt.Println("feeding Farbwerk software sensors once a second (Ctrl-C to stop)")
 		aqua.RunFarbwerkSensors(f, make(chan struct{}))
 	default:
@@ -834,7 +852,7 @@ usage:
                                        fadespeed=1-20, curve=p1,...,p6 (fading curve, %)
   aquapx fw  range <1-4> <from> <to>   set an output's gradient range in °C
   aquapx fw  all on|off                all outputs off (brightness 0) / back on
-  aquapx fw  sensors                   show the CPU/GPU temps aquapx feeds the Farbwerk
+  aquapx fw  sensors                   show what aquapx feeds the Farbwerk's software sensors
   aquapx fw  feed                      feed the Farbwerk's software sensors (foreground)
   aquapx ls  probe [rid] [file]        READ-ONLY: GET_FEATURE (default 0x03), save + hexdump`)
 	os.Exit(2)

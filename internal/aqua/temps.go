@@ -113,17 +113,27 @@ func readGPUTemp() float64 {
 	return hwmonTemp("amdgpu", "edge")
 }
 
-// FarbwerkSolidTemp is the constant fed to software sensor 4, which carried solid colors
-// until they moved to Color preset (2026-12-01). It's still fed so an output a device kept
-// in that old mode stays lit until its lighting is next applied; it goes away when the
-// software sensors become selectable.
-const FarbwerkSolidTemp = 25.0
-
-// FarbwerkSensors returns the software sensor values aquapx feeds the Farbwerk: 1 = CPU,
-// 2 = GPU, 3 = System Load (0 idle / 100 busy, while an output is in it; see
-// SetFarbwerkStatus), 4 = constant (the old solid-color mode; see FarbwerkSolidTemp).
+// FarbwerkSensors returns the software sensor values aquapx feeds the Farbwerk: each from its
+// source in the settings (SoftSensorConfig; by default 1 = CPU, 2 = GPU), except that sensor
+// 3 carries System Load (0 idle / 100 busy) while a Farbwerk output is in it (see
+// SetFarbwerkStatus). NaN = unset.
 func FarbwerkSensors() [4]float64 {
-	return [4]float64{CPUTemp(), GPUTemp(), farbwerkLoad(), FarbwerkSolidTemp}
+	var temps [4]float64
+	for i, id := range SoftSensorConfig(SoftFarbwerk) {
+		temps[i] = SoftSourceValue(id)
+	}
+	if load := farbwerkLoad(); !math.IsNaN(load) {
+		temps[2] = load
+	}
+	return temps
+}
+
+// FarbwerkStatusActive reports whether a Farbwerk output is in System Load, so software
+// sensor 3 carries the load instead of its source.
+func FarbwerkStatusActive() bool {
+	fwStatusMu.Lock()
+	defer fwStatusMu.Unlock()
+	return fwStatusOn
 }
 
 var (
@@ -134,7 +144,7 @@ var (
 )
 
 // SetFarbwerkStatus says whether a Farbwerk output is in System Load, so software sensor 3
-// carries the GPU load (it's left unset, and the GPU isn't polled for it, otherwise).
+// carries the GPU load (otherwise it carries its own source, and the GPU isn't polled for it).
 func SetFarbwerkStatus(on bool) {
 	fwStatusMu.Lock()
 	defer fwStatusMu.Unlock()
@@ -165,7 +175,7 @@ func farbwerkLoad() float64 {
 }
 
 // RunFarbwerkSensors feeds the Farbwerk's software sensors (FarbwerkSensors) once a second
-// until stop is closed, like aquasuite does (GPUTemp is cached, so nvidia-smi runs at most
+// until stop is closed (unset ones too: the Farbwerk takes all four in one report), like aquasuite does (GPUTemp is cached, so nvidia-smi runs at most
 // every couple of seconds).
 func RunFarbwerkSensors(f *Farbwerk, stop <-chan struct{}) {
 	t := time.NewTicker(time.Second)
@@ -173,7 +183,11 @@ func RunFarbwerkSensors(f *Farbwerk, stop <-chan struct{}) {
 	failing := false
 	for {
 		temps := FarbwerkSensors()
-		if err := f.SetSoftwareSensors(temps); err != nil {
+		err := f.SetSoftwareSensors(temps)
+		if err == nil {
+			noteSoftFed(SoftFarbwerk, temps[:])
+		}
+		if err != nil {
 			if !failing {
 				log.Printf("farbwerk: software sensors: %v (the Farbwerk may need a USB reset)", err)
 			}

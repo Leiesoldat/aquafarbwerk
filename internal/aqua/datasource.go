@@ -13,13 +13,15 @@ package aqua
 //	+13..16 the second control's range (a capture of Rotating rainbow, 2026-11-30, showed
 //	        the two are separate; aquapx writes the same range to both)
 //
-// aquasuite sets the source's default range in both whenever a source is chosen. These devices get
-// no software sensor feed in any capture, so only their own sensors are offered.
+// aquasuite sets the source's default range in both whenever a source is chosen. The D5 Next
+// also offers its software sensors 1-8 (fed by the plugin, see softsensors.go); the LEAKSHIELD
+// only its own sensors.
 
 import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 )
 
@@ -50,15 +52,29 @@ type DataSource struct {
 
 // D5NextSources are the D5 Next's own sensors usable as a data source (pump ring and RGBpx),
 // with the IDs and default ranges an aquasuite capture choosing each in turn showed
-// (2026-11-30). IDs 0x0002-0x0009 are software sensors 1-8, which aquasuite fills from the PC
-// (not offered until aquapx can feed them); Fan reads the D5 Next's fan header.
-var D5NextSources = []DataSource{
+// (2026-11-30). IDs 0x0002-0x0009 are software sensors 1-8, which the plugin feeds from the
+// sources chosen for them (Settings.SoftSensors; aquasuite fills them from the PC); their
+// readings are the kernel driver's "Virtual sensor N". Fan reads the D5 Next's fan header.
+var D5NextSources = append(append([]DataSource{
 	{"water", "Water Temp", 0x0000, 20, 70, "°C", nil},
 	{"flow", "Flow", 0x0001, 0, 300, "l/h", func() float64 { return hwmonLabeled("d5next", "fan", "flow", 10) }},
+}, d5SoftSources()...), []DataSource{
 	{"fanspeed", "Fan Speed", 0x000a, 0, 2500, "rpm", func() float64 { return hwmonLabeled("d5next", "fan", "fan", 1) }},
 	{"fanduty", "Fan Power", 0x000b, 0, 100, "%", func() float64 { return hwmonPercent("d5next", "pwm2") }},
 	{"pumpspeed", "Pump Speed", 0x000c, 0, 2500, "rpm", nil},
 	{"pumpduty", "Pump Power", 0x000d, 0, 100, "%", func() float64 { return hwmonPercent("d5next", "pwm1") }},
+}...)
+
+// d5SoftSources are the D5 Next's software sensors 1-8 as data sources ("soft1".."soft8").
+// aquasuite keeps a °C range when switching to one; 20-70 °C (Water Temp's) is the default.
+func d5SoftSources() []DataSource {
+	out := make([]DataSource, D5SoftSensors)
+	for i := range out {
+		n := strconv.Itoa(i + 1)
+		out[i] = DataSource{"soft" + n, "Soft. Sensor " + n, uint16(0x0002 + i), 20, 70, "°C",
+			func() float64 { return hwmonLabeled("d5next", "temp", "virtual sensor "+n, 1000) }}
+	}
+	return out
 }
 
 // D5SourceByName finds one of D5NextSources ("" is Water Temp, the first).

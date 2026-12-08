@@ -36,6 +36,12 @@ func main() {
 	svc := service.New()
 	// Outputs set in the settings window ignore CoolerControl from the first request on.
 	svc.LoadPageOwned(aqua.SettingsPath())
+	// The software sensors' sources, so the feeds start with them (the settings loop keeps
+	// them up to date from then on).
+	if st, err := aqua.LoadSettings(aqua.SettingsPath()); err == nil {
+		aqua.SetSoftSensorConfig(st.SoftSensors)
+	}
+	go aqua.RunD5SoftSensors(nil)
 	lis, err := net.Listen("unix", sock)
 	if err != nil {
 		log.Fatalf("listen on %s: %v", sock, err)

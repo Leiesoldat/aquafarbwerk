@@ -305,7 +305,7 @@ names in `overrides.toml`); the IDs don't change, so names and settings survive 
 | | `aquapx fw options <1-4> [k=v ...]` | Show or set refresh speed, low-pass filter, optimized colors, fading speed and curve |
 | | `aquapx fw range <1-4> <from> <to>` | Temperature range, °C |
 | | `aquapx fw all on` / `off` | All outputs on or off |
-| | `aquapx fw sensors` | Show the CPU/GPU temps fed to the software sensors |
+| | `aquapx fw sensors` | Show what the plugin feeds the Farbwerk's software sensors (from their sources in the settings) |
 | | `aquapx fw feed` | Feed the software sensors in the foreground |
 | Blend modes | `aquapx blend sources` | Each sensor reading and its default range |
 | | `aquapx blend range <output> <from> <to>` | Set an output's range: `leakshield`, `d5pump` or `d5rgbpx` (needs `sudo`) |

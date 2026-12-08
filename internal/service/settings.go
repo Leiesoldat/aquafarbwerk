@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -98,6 +99,10 @@ func (s *Server) rangeTargets() []rangeTarget {
 	return ts
 }
 
+// softSourcesPoll is how often the plugin lists the software sensor sources for the plugin
+// page (hwmon sensors can come and go: a device plugged in, a driver loaded).
+const softSourcesPoll = time.Minute
+
 // settingsPoll is how often the settings file is checked for changes from the plugin page.
 const settingsPoll = 2 * time.Second
 
@@ -126,6 +131,7 @@ func (s *Server) RunSettings(stop <-chan struct{}, path string) {
 		setPageOwned:    s.setPageOwned,
 		applyLighting:   s.applyPageLighting,
 		releaseLighting: s.releaseToCC,
+		softSources:     aqua.SoftSourceNames,
 	})
 }
 
@@ -154,6 +160,8 @@ type settingsDeps struct {
 	lsLeds func(strips *bool, bright int) error
 	// usbReset resets a device (an aqua.USBDevices key); nil in tests that don't use it.
 	usbReset func(device string) error
+	// softSources lists the software sensor sources for the plugin page; nil in tests.
+	softSources func() []aqua.SoftSourceName
 }
 
 // brightnessTarget sets the D5 Next's master brightness from the settings.
@@ -212,6 +220,7 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 	var knownOpts map[string]aqua.FarbwerkOutputOptions // the Farbwerk's options, once read
 	var lastMod time.Time
 	var cur aqua.Settings
+	var softListedAt time.Time // when the software sensor sources were last listed for the page
 	for first := true; ; first = false {
 		if !first {
 			select {
@@ -249,6 +258,22 @@ func runSettings(stop <-chan struct{}, path string, poll time.Duration, d settin
 				cur.OpenWindow = 0
 				if fi, err := os.Stat(path); err == nil {
 					lastMod = fi.ModTime() // our own clearing write isn't a change from the page
+				}
+			}
+		}
+		aqua.SetSoftSensorConfig(cur.SoftSensors)
+		if d.softSources != nil && time.Since(softListedAt) >= softSourcesPoll {
+			softListedAt = time.Now()
+			if list := d.softSources(); !reflect.DeepEqual(list, cur.SoftSourcesAvailable) {
+				err := aqua.UpdateSettings(path, func(st *aqua.Settings) error {
+					st.SoftSourcesAvailable = list
+					return nil
+				})
+				if err == nil {
+					cur.SoftSourcesAvailable = list
+					if fi, err := os.Stat(path); err == nil {
+						lastMod = fi.ModTime() // our own write isn't a change from the page
+					}
 				}
 			}
 		}
