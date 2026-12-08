@@ -6,6 +6,7 @@
 // internal/service/uisock.go): one JSON object per line each way.
 
 #include "lighting.h"
+#include "softsensors.h"
 
 #include <QApplication>
 #include <QTabWidget>
@@ -217,12 +218,29 @@ public:
             s->setWidget(w);
             return s;
         };
+        // Software sensors: what the plugin feeds each (aquasuite fills them on Windows).
+        auto *d5Soft = new SoftSensorPanel(
+            QStringLiteral("d5next"), 8, QStringList(8, QString()),
+            QStringLiteral("The plugin sends these to the D5 Next once a second. Effects on the pump ring and the RGBpx LED "
+                           "can follow them as Soft. Sensor 1\u20138 under Select data source. The D5 Next keeps a value "
+                           "about 15 seconds, so a sensor goes back to unset when its source has no reading or the plugin "
+                           "stops."));
+        auto *fwSoft = new SoftSensorPanel(
+            QStringLiteral("farbwerk"), 4,
+            QStringList{QStringLiteral("cputemp"), QStringLiteral("gputemp"), QString(), QString()},
+            QStringLiteral("The plugin sends these to the Farbwerk once a second; its Software Sensor 1\u20134 modes "
+                           "follow them. While an output is in System Load, software sensor 3 carries the load instead."));
+        softPanels_ = {d5Soft, fwSoft};
+        for (SoftSensorPanel *sp : softPanels_)
+            sp->onChanged = [this] { scheduleSave(); };
         auto *d5 = new QTabWidget;
         d5->addTab(scrolled(panels_[0]), QStringLiteral("Pump ring"));
         d5->addTab(scrolled(panels_[1]), QStringLiteral("RGBpx LED"));
+        d5->addTab(scrolled(d5Soft), QStringLiteral("Software sensors"));
         auto *fw = new QTabWidget;
         for (int n = 1; n <= 4; n++)
             fw->addTab(scrolled(panels_[2 + n]), QStringLiteral("RGB Output %1").arg(n));
+        fw->addTab(scrolled(fwSoft), QStringLiteral("Software sensors"));
         auto *tabs = new QTabWidget;
         tabs->addTab(d5, QStringLiteral("D5 Next"));
         tabs->addTab(scrolled(panels_[2]), QStringLiteral("LEAKSHIELD"));
@@ -411,6 +429,14 @@ private:
             p->setBrightnessNow(bright);
             p->setLeakshieldNow(lsStrips, lsBright);
         }
+        const QJsonArray softSources = resp->value(QStringLiteral("soft_sources")).toArray();
+        const QJsonObject softFed = resp->value(QStringLiteral("soft_fed")).toObject();
+        const bool fwLoad = resp->value(QStringLiteral("farbwerk_load_on")).toBool();
+        for (SoftSensorPanel *sp : softPanels_) {
+            sp->setSources(softSources);
+            sp->load(settings_);
+            sp->setFed(softFed, fwLoad);
+        }
         status(QStringLiteral("Loaded."));
     }
 
@@ -469,6 +495,13 @@ private:
             p->setBrightnessNow(bright);
             p->setLeakshieldNow(lsStrips, lsBright);
         }
+        const QJsonArray softSources = resp->value(QStringLiteral("soft_sources")).toArray();
+        const QJsonObject softFed = resp->value(QStringLiteral("soft_fed")).toObject();
+        const bool fwLoad = resp->value(QStringLiteral("farbwerk_load_on")).toBool();
+        for (SoftSensorPanel *sp : softPanels_) {
+            sp->refreshReadings(softSources);
+            sp->setFed(softFed, fwLoad);
+        }
     }
 
     // saveSettings sends every panel's settings to the plugin; false (with the reason shown in
@@ -481,6 +514,8 @@ private:
         QStringList bad;
         for (const LightingPanel *p : panels_)
             p->collect(out, bad);
+        for (const SoftSensorPanel *sp : softPanels_)
+            sp->collect(out);
         if (!bad.isEmpty()) {
             status(QStringLiteral("Not saved: %1").arg(bad.join(QStringLiteral("; "))), true);
             return false;
@@ -516,6 +551,7 @@ private:
     }
 
     std::vector<LightingPanel *> panels_;
+    std::vector<SoftSensorPanel *> softPanels_;
     QJsonObject settings_;
     QTimer *saveTimer_ = nullptr;
     QLabel *status_ = nullptr;

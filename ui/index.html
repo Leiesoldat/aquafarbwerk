@@ -232,7 +232,7 @@ settings here.</p>
 
   <details class="card">
     <summary><h3>Farbwerk outputs</h3></summary>
-    <p class="note">Each output's temperature range (for the CPU, GPU and sensor temperature modes:
+    <p class="note">Each output's temperature range (for the Software Sensor and Temperature Sensor modes:
     the first color at "From", the second at "To"), strip type and fading effect.</p>
     <table>
       <thead><tr><th>Output</th><th>From</th><th>To</th><th>Unit</th><th>Strip type</th><th>Fading</th></tr></thead>
@@ -250,6 +250,21 @@ settings here.</p>
     <table>
       <thead><tr><th>Output</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr></thead>
       <tbody id="farbwerk-curve"></tbody>
+    </table>
+  </details>
+
+  <details class="card">
+    <summary><h3>Software sensors</h3></summary>
+    <p class="note">What the plugin sends the D5 Next's and the Farbwerk's software sensors once a
+    second, as aquasuite does on Windows: the CPU or GPU temperature, or any temperature sensor
+    the system lists. D5 Next effects can follow them as Soft. Sensor 1–8 (choose the data source
+    in the settings window); the Farbwerk's Software Sensor 1–4 modes follow its four. While a
+    Farbwerk output is in System Load, its software sensor 3 carries the load instead.</p>
+    <p class="note" id="soft-none" hidden>The plugin hasn't listed the sources yet (it does
+    within a minute of starting); press Reload in a moment.</p>
+    <table>
+      <thead><tr><th>Device</th><th>Sensor</th><th>Source</th></tr></thead>
+      <tbody id="soft"></tbody>
     </table>
   </details>
 
@@ -1064,8 +1079,56 @@ function openPicker(out, current, pick) {
   document.body.appendChild(overlay);
 }
 
+// Software sensors (settings "soft_sensors"): each device's sensors and their default sources
+// (the plugin's SoftSensorDefaults), and the sources the plugin lists in
+// "soft_sources_available".
+const SOFT_DEVICES = [
+  ['d5next', 'D5 Next', ['', '', '', '', '', '', '', '']],
+  ['farbwerk', 'Farbwerk', ['cputemp', 'gputemp', '', '']],
+];
+
+function softShown(dev, defaults) {
+  const ids = (config.soft_sensors || {})[dev];
+  return defaults.map((d, i) => (ids ? (ids[i] || '') : d));
+}
+
+function renderSoft() {
+  const body = document.getElementById('soft');
+  body.textContent = '';
+  const avail = config.soft_sources_available || [];
+  document.getElementById('soft-none').hidden = avail.length > 0;
+  for (const [dev, label, defaults] of SOFT_DEVICES) {
+    softShown(dev, defaults).forEach((id, i) => {
+      const tr = document.createElement('tr');
+      const d = document.createElement('td');
+      d.textContent = i === 0 ? label : '';
+      const n = document.createElement('td');
+      n.textContent = 'Software sensor ' + (i + 1);
+      const sel = document.createElement('select');
+      sel.dataset.soft = dev;
+      sel.dataset.index = i;
+      const add = (value, text) => {
+        const o = document.createElement('option');
+        o.value = value;
+        o.textContent = text;
+        sel.appendChild(o);
+      };
+      add('', 'None (unset)');
+      for (const a of avail) add(a.id, a.label);
+      if (id && !avail.some(a => a.id === id)) add(id, id + ' (not found)');
+      sel.value = id;
+      sel.onchange = () => status('Unsaved changes');
+      const c = document.createElement('td');
+      c.appendChild(sel);
+      tr.append(d, n, c);
+      body.appendChild(tr);
+    });
+  }
+}
+
 function render() {
   renderLighting();
+  renderSoft();
   document.getElementById('farbwerk-more').textContent = '';
   document.getElementById('farbwerk-curve').textContent = '';
   for (const section of Object.keys(ROWS)) {
@@ -1238,6 +1301,19 @@ function collect() {
   });
   if (Object.keys(lighting).length) out.lighting = lighting;
   else delete out.lighting;
+  // Software sensors: a device's list only once one of its sensors was changed here, so the
+  // defaults aren't written for a device nobody touched.
+  for (const [dev, , defaults] of SOFT_DEVICES) {
+    const shown = softShown(dev, defaults);
+    const now = shown.map((_, i) => {
+      const sel = document.querySelector(`select[data-soft="${dev}"][data-index="${i}"]`);
+      return sel ? sel.value : shown[i];
+    });
+    if (now.some((v, i) => v !== shown[i])) {
+      out.soft_sensors = out.soft_sensors || {};
+      out.soft_sensors[dev] = now;
+    }
+  }
   // Farbwerk strip type and fading: only sent once the plugin has filled them in (so the
   // page never sets them before it has shown the device's own values).
   if (config.farbwerk_options) {

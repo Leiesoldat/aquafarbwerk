@@ -162,8 +162,10 @@ header), plus a **D5 Next Brightness** channel.
   RGBpx LEDs. The settings window has the same slider, and the **Strips** switch that turns
   both off.
 - Effects that follow a sensor (Color Switch, Bar Graph, and the data-source switches of the
-  others) use the D5 Next's own readings: Water Temp, Flow, Pump Speed / Power, Fan Speed /
-  Power, with aquasuite's default ranges. Choose the source and range in the settings window.
+  others) use the D5 Next's readings: Water Temp, Flow, Soft. Sensor 1–8, Pump Speed / Power,
+  Fan Speed / Power, with aquasuite's default ranges. Choose the source and range in the
+  settings window. The software sensors carry what the plugin feeds them (see
+  [software sensors](#software-sensors)).
 - CLI only: Sound Bars, Sound Flash, Sound Slider, Sound Shift and AMBIENTpx (aquasuite drives
   these with audio or screen data from the PC, which aquapx doesn't send), and the older
   [sensor and Blend modes](#sensor-and-blend-modes-cli).
@@ -183,21 +185,37 @@ One lighting channel.
 Channels **RGB Output 1**–**RGB Output 4** and **All**.
 
 - **Modes**: Off, Single Color, Color Preset, Rotating Color Change, Rotating Color Change
-  Within Sector, CPU Temperature, GPU Temperature, System Load, Temperature Sensor 1–4.
+  Within Sector, System Load, Temperature Sensor 1–4, Software Sensor 1–4.
   Temperature modes take two colors: the cold and the hot end. Color Preset is aquasuite's own
   single-color mode (the fading effect pulses it); Within Sector rotates through the hues from
   color 1 to color 2.
-- **CPU / GPU Temperature** use the Farbwerk's software sensors, which aquasuite feeds on
-  Windows. The plugin feeds them instead, once a second: sensor 1 = CPU (hwmon `k10temp`,
-  `zenpower` or `coretemp`), 2 = GPU (`nvidia-smi`, else `amdgpu`).
+- **Software Sensor 1–4** follow the Farbwerk's software sensors, which aquasuite feeds on
+  Windows. The plugin feeds them instead, once a second, from the sources chosen in the
+  [software sensors](#software-sensors) settings; by default sensor 1 = CPU and 2 = GPU
+  temperature. (Software Sensor 1 and 2 were called CPU / GPU Temperature before 1.1; saved
+  settings keep working.)
 - **Temperature range**: set in the settings window or on the [ranges page](#ranges-page), in
-  °C. An empty range (Rotating Color Change leaves 0–0) gets 30–80 °C for CPU/GPU or 20–50 °C
-  for hardware sensors.
+  °C. An empty range (Rotating Color Change leaves 0–0) gets 30–80 °C for software sensors or
+  20–50 °C for hardware sensors.
 - **Strip type, refresh speed, low-pass filter, optimized colors, fading speed and curve**: in
   the settings window, on the plugin page, or with `aquapx fw strip` / `aquapx fw options`
   (see [CLI](#cli)).
 - **All**: Off sets every output's brightness to 0, keeping modes and colors; On restores
   them (saved in `farbwerk-levels.json` in the plugin directory, so it survives a restart).
+
+### Software sensors
+
+aquasuite fills the D5 Next's eight and the Farbwerk's four software sensors from the PC. The
+plugin does instead, once a second, from a source you choose per sensor: the CPU or GPU
+temperature, or any temperature sensor the system lists (hwmon: NVMe drives, the motherboard,
+the D5 Next's coolant temperature, ...). Choose them in the settings window (D5 Next →
+Software sensors, Farbwerk → Software sensors) or on the plugin page under All Settings.
+
+- The D5 Next keeps a value about 15 seconds, so a sensor goes back to unset when its source
+  has no reading or the plugin stops. The kernel driver shows them read-only as "Virtual sensor
+  1–8" of the `d5next` hwmon device, so CoolerControl shows them too.
+- The Farbwerk's sensor 3 carries [System Load](#system-load) while an output is in it.
+- `sudo aquapx d5 softsensor <n> <°C>` sends values by hand, for testing.
 
 ### Settings window
 
