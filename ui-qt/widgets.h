@@ -286,14 +286,16 @@ private:
     }
 
     // The ring from color a's hue to color b's, the short way round, shaded a -> b, with an
-    // arrowhead near b showing the direction.
+    // arrowhead near b showing the direction. Opposite hues (exactly 180° apart, e.g. cyan and
+    // red) go up the hues, as the Farbwerk blends them: cyan -> blue -> purple -> red
+    // (checked on hardware 2026-12-08).
     void segment(QPainter &p, const QPointF &c, double ringR, const QColor &a, const QColor &b) const
     {
         const double h1 = hueOf(a) * 360;
         double span = hueOf(b) * 360 - h1;
         if (span > 180)
             span -= 360;
-        if (span < -180)
+        if (span <= -180)
             span += 360;
         const QRectF ring(c.x() - ringR, c.y() - ringR, 2 * ringR, 2 * ringR);
         const int steps = std::max(8, int(std::abs(span) / 4));
