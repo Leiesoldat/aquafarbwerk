@@ -33,11 +33,11 @@ const (
 var SoftSensorCount = map[string]int{SoftD5Next: D5SoftSensors, SoftFarbwerk: 4}
 
 // SoftSensorDefaults are the sources a device's software sensors get when the settings don't
-// say: the Farbwerk's 1 and 2 carry the CPU and GPU temperature, as before they were
-// selectable (its "Software Sensor 1/2" modes were "CPU / GPU Temperature").
+// say: none, so nothing is fed until a source is chosen (decided 2026-12-08; in 1.0 the
+// Farbwerk's 1 and 2 always carried the CPU and GPU temperature).
 var SoftSensorDefaults = map[string][]string{
 	SoftD5Next:   make([]string, D5SoftSensors),
-	SoftFarbwerk: {"cputemp", "gputemp", "", ""},
+	SoftFarbwerk: make([]string, 4),
 }
 
 // SoftSource is a reading a software sensor can be fed from.

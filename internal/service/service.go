@@ -164,7 +164,7 @@ func (s *Server) SetLeakshield(l *aqua.Leakshield) {
 }
 
 // SetFarbwerk publishes the opened Farbwerk and starts feeding its software sensors (from the
-// sources chosen for them; by default CPU and GPU temperature) once a second.
+// sources chosen for them) once a second.
 func (s *Server) SetFarbwerk(f *aqua.Farbwerk) {
 	s.mu.Lock()
 	s.fw = f

@@ -453,8 +453,8 @@ func fwEnsureRange(cfg []byte, o int, mode string) {
 
 // fwSoftModes are the Farbwerk modes that follow a software sensor (1-4), by CoolerControl
 // mode name. "cputemp" / "gputemp" are aquasuite's Software Sensor 1 / 2 (the names are kept
-// so saved CoolerControl and aquapx settings still match; by default sensor 1 carries the CPU
-// temperature and 2 the GPU's, see SoftSensorDefaults).
+// so saved CoolerControl and aquapx settings still match; in 1.0 sensor 1 always carried the
+// CPU temperature and 2 the GPU's).
 var fwSoftModes = map[string]int{"cputemp": 1, "gputemp": 2, "soft3": 3, "soft4": 4}
 
 // fwTempModes maps CoolerControl mode names to Farbwerk temperature modes.

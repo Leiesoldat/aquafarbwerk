@@ -114,7 +114,7 @@ func readGPUTemp() float64 {
 }
 
 // FarbwerkSensors returns the software sensor values aquapx feeds the Farbwerk: each from its
-// source in the settings (SoftSensorConfig; by default 1 = CPU, 2 = GPU), except that sensor
+// source in the settings (SoftSensorConfig; none by default), except that sensor
 // 3 carries System Load (0 idle / 100 busy) while a Farbwerk output is in it (see
 // SetFarbwerkStatus). NaN = unset.
 func FarbwerkSensors() [4]float64 {

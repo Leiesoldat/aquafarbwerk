@@ -191,9 +191,9 @@ Channels **RGB Output 1**–**RGB Output 4** and **All**.
   color 1 to color 2.
 - **Software Sensor 1–4** follow the Farbwerk's software sensors, which aquasuite feeds on
   Windows. The plugin feeds them instead, once a second, from the sources chosen in the
-  [software sensors](#software-sensors) settings; by default sensor 1 = CPU and 2 = GPU
-  temperature. (Software Sensor 1 and 2 were called CPU / GPU Temperature before 1.1; saved
-  settings keep working.)
+  [software sensors](#software-sensors) settings (none by default). Software Sensor 1 and 2
+  were called CPU / GPU Temperature in 1.0, which always fed them the CPU and GPU
+  temperature: after updating, choose those as the sources for sensors 1 and 2 to keep that.
 - **Temperature range**: set in the settings window or on the [ranges page](#ranges-page), in
   °C. An empty range (Rotating Color Change leaves 0–0) gets 30–80 °C for software sensors or
   20–50 °C for hardware sensors.

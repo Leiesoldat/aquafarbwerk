@@ -227,7 +227,7 @@ public:
                            "stops."));
         auto *fwSoft = new SoftSensorPanel(
             QStringLiteral("farbwerk"), 4,
-            QStringList{QStringLiteral("cputemp"), QStringLiteral("gputemp"), QString(), QString()},
+            QStringList(4, QString()),
             QStringLiteral("The plugin sends these to the Farbwerk once a second; its Software Sensor 1\u20134 modes "
                            "follow them. While an output is in System Load, software sensor 3 carries the load instead."));
         softPanels_ = {d5Soft, fwSoft};
