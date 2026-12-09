@@ -214,6 +214,9 @@ Software sensors, Farbwerk → Software sensors) or on the plugin page under All
 - The D5 Next keeps a value about 15 seconds, so a sensor goes back to unset when its source
   has no reading or the plugin stops. The kernel driver shows them read-only as "Virtual sensor
   1–8" of the `d5next` hwmon device, so CoolerControl shows them too.
+- An effect that follows an unset software sensor shows its top color (Color Switch: the last
+  range): the D5 Next reads "unset" as above every range. So if a sensor's feed stops, its
+  effects go to their top color.
 - The Farbwerk's sensor 3 carries [System Load](#system-load) while an output is in it.
 - `sudo aquapx d5 softsensor <n> <°C>` sends values by hand, for testing.
 
