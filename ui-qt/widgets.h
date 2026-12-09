@@ -312,9 +312,12 @@ private:
         const int steps = std::max(8, int(std::abs(span) / 4));
         for (int i = 0; i < steps; i++) {
             const double t = (i + 0.5) / steps;
-            const QColor col = QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * t,
-                                                a.greenF() + (b.greenF() - a.greenF()) * t,
-                                                a.blueF() + (b.blueF() - a.blueF()) * t);
+            // Each part of the ring in the hue it passes, as the blend shows it (mixing the RGB
+            // values instead would make green -> red olive and brown, whichever way it goes).
+            const double sat = a.hsvSaturationF() + (b.hsvSaturationF() - a.hsvSaturationF()) * t;
+            const double val = a.valueF() + (b.valueF() - a.valueF()) * t;
+            const double hue = std::fmod(h1 + span * t + 720, 360) / 360;
+            const QColor col = QColor::fromHsvF(hue, std::clamp(sat, 0.0, 1.0), std::clamp(val, 0.0, 1.0));
             p.setPen(QPen(col, kRing, Qt::SolidLine, Qt::FlatCap));
             const double from = h1 + span * i / steps, len = span / steps;
             // Qt arcs: 1/16 degree, counter-clockwise from 3 o'clock, like the hues.
