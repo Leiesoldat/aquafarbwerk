@@ -259,7 +259,7 @@ func TestD5DataSources(t *testing.T) {
 		st := dsRead(b, D5NextSources)
 		id := get16(b, dsOffSource)
 		if id >= 0x0002 && id <= 0x0009 {
-			continue // software sensors 1-8
+			continue // software sensors 1-8: aquasuite keeps the previous °C range (see d5SoftSources)
 		}
 		var src *DataSource
 		for k := range D5NextSources {
@@ -279,7 +279,7 @@ func TestD5DataSources(t *testing.T) {
 			t.Errorf("%s: mode doesn't map back to its source", src.Name)
 		}
 	}
-	if len(seen) != len(D5NextSources) {
-		t.Errorf("capture covers %d of %d sources: %v", len(seen), len(D5NextSources), seen)
+	if want := len(D5NextSources) - D5SoftSensors; len(seen) != want {
+		t.Errorf("capture covers %d of %d sources: %v", len(seen), want, seen)
 	}
 }
