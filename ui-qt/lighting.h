@@ -2040,6 +2040,7 @@ private:
         std::vector<QColor> shown;
         for (int i = 0; i < std::max(n, 1); i++)
             shown.push_back(col_[i]);
+        wheel_->setHueUp(fw_ > 0);
         wheel_->setColors(shown, sel_);
         preview_->setStyleSheet(QStringLiteral("background: %1;").arg(n > 0 ? c.name() : QStringLiteral("transparent")));
         refreshSource();

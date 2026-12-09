@@ -186,7 +186,9 @@ Channels **RGB Output 1**–**RGB Output 4** and **All**.
 
 - **Modes**: Off, Single Color, Color Preset, Rotating Color Change, Rotating Color Change
   Within Sector, System Load, Temperature Sensor 1–4, Software Sensor 1–4.
-  Temperature modes take two colors: the cold and the hot end. Color Preset is aquasuite's own
+  Temperature modes take two colors: the cold and the hot end; the Farbwerk blends between them
+  up the hues (red → yellow → green → cyan → blue → purple → red), so green → red passes
+  through blue, as the arc on the settings window's color wheel shows. Color Preset is aquasuite's own
   single-color mode (the fading effect pulses it); Within Sector rotates through the hues from
   color 1 to color 2.
 - **Software Sensor 1–4** follow the Farbwerk's software sensors, which aquasuite feeds on
