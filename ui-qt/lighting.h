@@ -16,6 +16,7 @@
 #include <array>
 
 #include <QColorDialog>
+#include <QHash>
 #include <QMap>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -384,24 +385,26 @@ public:
                 refresh();
         });
         wheel_->onPick = [this](double h, double s) {
-            const double v = col_[sel_].valueF();
+            const double v = pickerColor().valueF();
             setSelected(QColor::fromHsvF(h, s, v > 0 ? v : 1));
         };
         wheel_->onSelect = [this](int i) {
-            sel_ = i;
+            if (!fxLinked())
+                sel_ = i;
             refresh();
         };
         wheel_->onHue = [this](int i, double h) {
-            sel_ = i;
-            const QColor c = col_[i];
+            if (!fxLinked())
+                sel_ = i;
+            const QColor c = pickerColor();
             setSelected(QColor::fromHsvF(h, c.hsvSaturationF() > 0 ? c.hsvSaturationF() : 1, c.valueF() > 0 ? c.valueF() : 1));
         };
         connect(bright_, &QDoubleSpinBox::valueChanged, this, [this](double v) {
-            const QColor c = col_[sel_];
+            const QColor c = pickerColor();
             setSelected(QColor::fromHsvF(hueOf(c), c.hsvSaturationF(), v / 100));
         });
         brightBar_->onPick = [this](double v) {
-            const QColor c = col_[sel_];
+            const QColor c = pickerColor();
             setSelected(QColor::fromHsvF(hueOf(c), c.hsvSaturationF(), v));
         };
         swatches_->onPick = [this](const QColor &c) { setSelected(c); };
@@ -1029,19 +1032,7 @@ private:
             h->setContentsMargins(0, 0, 0, 0);
             auto *b = new QPushButton;
             b->setFixedSize(56, 24);
-            b->setStyleSheet(QStringLiteral("QPushButton { background: %1; border: 1px solid palette(mid); border-radius: 4px; }")
-                                 .arg(list.at(i)));
-            connect(b, &QPushButton::clicked, this, [this, i] {
-                const ModeInfo *cm = currentMode();
-                if (!cm)
-                    return;
-                QStringList l = fxListColors(*cm);
-                const QColor c = QColorDialog::getColor(QColor(l.value(i)), this, QStringLiteral("Range %1").arg(i + 1));
-                if (!c.isValid())
-                    return;
-                l[i] = c.name(QColor::HexRgb);
-                setFxList(l);
-            });
+            addFxSwatch(b, QStringLiteral("list:%1").arg(i), list.at(i), QStringLiteral("Range %1").arg(i + 1));
             h->addWidget(b);
             h->addWidget(new QLabel(points ? QStringLiteral("at") : QStringLiteral("up to")));
             if (li >= 0 && li < lim.size()) {
@@ -1099,6 +1090,8 @@ private:
         if (name == fxBuiltFor_)
             return;
         fxBuiltFor_ = name;
+        fxSwatchBtn_.clear();
+        fitFxTarget(m);
         auto *grid = static_cast<QGridLayout *>(fxSettings_->layout());
         while (QLayoutItem *it = grid->takeAt(0)) {
             if (QWidget *w = it->widget()) { // later: this may run inside one of these widgets' clicks
@@ -1118,21 +1111,7 @@ private:
         auto addColor = [&](const FxColor &c) {
             auto *b = new QPushButton;
             b->setFixedSize(56, 24);
-            const QString key = c.key, label = c.label, def = c.def;
-            auto paint = [b, this, key, def] {
-                b->setStyleSheet(QStringLiteral("QPushButton { background: %1; border: 1px solid palette(mid); border-radius: 4px; }")
-                                     .arg(fxColors_.value(key).toString(def)));
-            };
-            paint();
-            connect(b, &QPushButton::clicked, this, [this, key, label, def, paint] {
-                const QColor c = QColorDialog::getColor(QColor(fxColors_.value(key).toString(def)), this, label);
-                if (!c.isValid())
-                    return;
-                fxColors_.insert(key, c.name(QColor::HexRgb));
-                paint();
-                effectEdited();
-            });
-            b->setToolTip(c.label);
+            addFxSwatch(b, QStringLiteral("key:") + c.key, fxColors_.value(c.key).toString(c.def), c.label);
             if (numbered.match(c.label).hasMatch()) {
                 if (!colorsRow) {
                     auto *w = new QWidget;
@@ -1168,19 +1147,8 @@ private:
             for (int i = 0; i < list.size(); i++) {
                 auto *b = new QPushButton;
                 b->setFixedSize(40, 24);
-                b->setStyleSheet(QStringLiteral("QPushButton { background: %1; border: 1px solid palette(mid); border-radius: 4px; }")
-                                     .arg(list.at(i)));
-                connect(b, &QPushButton::clicked, this, [this, i, label = m->fx.listLabel] {
-                    const ModeInfo *cm = currentMode();
-                    if (!cm)
-                        return;
-                    QStringList l = fxListColors(*cm);
-                    const QColor c = QColorDialog::getColor(QColor(l.value(i)), this, label);
-                    if (!c.isValid())
-                        return;
-                    l[i] = c.name(QColor::HexRgb);
-                    setFxList(l);
-                });
+                addFxSwatch(b, QStringLiteral("list:%1").arg(i), list.at(i),
+                            QStringLiteral("%1 %2").arg(m->fx.listLabel).arg(i + 1));
                 h->addWidget(b);
             }
             auto *add = new QToolButton;
@@ -1492,6 +1460,93 @@ private:
     }
 
     // fxListColors is the color list as set here, or the effect's default.
+    // The color picker (wheel, R / G / B, hex, brightness, swatches) edits one of the effect's
+    // colors while the effect has them: the box clicked under its settings (outlined), the
+    // first of its list by default. fxTarget_ is "list:<i>" or "key:<color key>"; empty = the
+    // output's own color (CoolerControl's, which these effects don't show: theirs come from
+    // their own colors).
+
+    // fitFxTarget picks the edited color for effect m: kept while it still exists in the same
+    // effect, otherwise its list's first color or its first fixed color.
+    void fitFxTarget(const ModeInfo *m)
+    {
+        if (!m || !m->params || (m->fx.listLabel.isEmpty() && m->fx.colors.empty())) {
+            fxTarget_.clear();
+            fxTargetMode_.clear();
+            return;
+        }
+        if (fxTargetMode_ == m->name && !fxTarget_.isEmpty()) {
+            if (fxTarget_.startsWith(QLatin1String("list:")) && fxTarget_.mid(5).toInt() >= fxListColors(*m).size())
+                fxTarget_ = QStringLiteral("list:%1").arg(fxListColors(*m).size() - 1);
+            return;
+        }
+        fxTargetMode_ = m->name;
+        fxTarget_ = !m->fx.listLabel.isEmpty() ? QStringLiteral("list:0") : QStringLiteral("key:") + m->fx.colors.front().key;
+    }
+
+    bool fxLinked() const
+    {
+        const ModeInfo *m = currentMode();
+        return m && m->params && !fxTarget_.isEmpty() && fxTargetMode_ == m->name;
+    }
+
+    QColor fxTargetColor() const
+    {
+        const ModeInfo *m = currentMode();
+        if (fxTarget_.startsWith(QLatin1String("list:")))
+            return QColor(fxListColors(*m).value(fxTarget_.mid(5).toInt()));
+        const QString key = fxTarget_.mid(4);
+        for (const FxColor &c : m->fx.colors)
+            if (c.key == key)
+                return QColor(fxColors_.value(key).toString(c.def));
+        return col_[sel_];
+    }
+
+    // pickerColor is the color the picker shows and edits.
+    QColor pickerColor() const { return fxLinked() ? fxTargetColor() : col_[sel_]; }
+
+    static void paintFxSwatch(QPushButton *b, const QString &hex, bool selected)
+    {
+        b->setProperty("fxhex", hex);
+        b->setStyleSheet(selected ? QStringLiteral("QPushButton { background: %1; border: 3px solid palette(highlight); border-radius: 4px; }").arg(hex)
+                                  : QStringLiteral("QPushButton { background: %1; border: 1px solid palette(mid); border-radius: 4px; }").arg(hex));
+    }
+
+    // addFxSwatch makes b one of the effect's color boxes: clicking it lets the picker edit it.
+    void addFxSwatch(QPushButton *b, const QString &target, const QString &hex, const QString &label)
+    {
+        fxSwatchBtn_[target] = b;
+        fxSwatchLabel_[target] = label;
+        paintFxSwatch(b, hex, target == fxTarget_);
+        b->setToolTip(label + QStringLiteral(": click to edit it with the color picker"));
+        connect(b, &QPushButton::clicked, this, [this, target] {
+            fxTarget_ = target;
+            for (auto &[t, btn] : fxSwatchBtn_)
+                paintFxSwatch(btn, btn->property("fxhex").toString(), t == fxTarget_);
+            refresh();
+        });
+    }
+
+    // setFxTargetColor writes c into the edited effect color.
+    void setFxTargetColor(const QColor &c)
+    {
+        const ModeInfo *m = currentMode();
+        const QString hex = c.name(QColor::HexRgb);
+        if (fxTarget_.startsWith(QLatin1String("list:"))) {
+            QStringList l = fxListColors(*m);
+            const int i = fxTarget_.mid(5).toInt();
+            if (i < 0 || i >= l.size())
+                return;
+            l[i] = hex;
+            fxList_ = l;
+        } else {
+            fxColors_.insert(fxTarget_.mid(4), hex);
+        }
+        if (auto it = fxSwatchBtn_.find(fxTarget_); it != fxSwatchBtn_.end())
+            paintFxSwatch(it->second, hex, true);
+        effectEdited();
+    }
+
     QStringList fxListColors(const ModeInfo &m) const
     {
         QStringList l = fxList_.isEmpty() ? m.fx.listDefault : fxList_;
@@ -1931,6 +1986,11 @@ private:
 
     void setSelected(const QColor &c)
     {
+        if (fxLinked()) {
+            setFxTargetColor(c.toRgb());
+            refresh();
+            return;
+        }
         col_[sel_] = c.toRgb();
         refresh();
         changed();
@@ -2016,18 +2076,24 @@ private:
         const int n = colorCount();
         mode_->setEnabled(own);
         for (QWidget *w : std::initializer_list<QWidget *>{which_, count_, r_, g_, b_, hex_, wheel_, bright_, brightBar_, swatches_})
-            w->setEnabled(own && n > 0);
+            w->setEnabled(own && (n > 0 || fxLinked()));
         count_->setVisible(count_->count() > 1);
+        buildFxSettings(); // so the edited effect color (fxTarget_) belongs to this effect
+        const bool linked = fxLinked();
         {
             const QSignalBlocker b(which_);
             which_->clear();
-            for (int i = 0; i < n; i++)
-                which_->addItem(colorLabel(i, n));
-            which_->setCurrentIndex(sel_);
-            which_->setVisible(n >= 2);
+            if (linked) {
+                which_->addItem(QStringLiteral("Editing: %1").arg(fxSwatchLabel_.value(fxTarget_)));
+            } else {
+                for (int i = 0; i < n; i++)
+                    which_->addItem(colorLabel(i, n));
+                which_->setCurrentIndex(sel_);
+            }
+            which_->setVisible(linked || n >= 2);
         }
         fitFarbwerkOptions();
-        const QColor c = col_[sel_];
+        const QColor c = pickerColor();
         {
             const QSignalBlocker b1(r_), b2(g_), b3(b_), b4(bright_);
             r_->setValue(c.redF() * 100);
@@ -2038,10 +2104,13 @@ private:
         hex_->setText(c.name(QColor::HexRgb).toUpper().mid(1));
         brightBar_->setColor(c);
         std::vector<QColor> shown;
-        for (int i = 0; i < std::max(n, 1); i++)
-            shown.push_back(col_[i]);
+        if (linked)
+            shown.push_back(c);
+        else
+            for (int i = 0; i < std::max(n, 1); i++)
+                shown.push_back(col_[i]);
         wheel_->setHueUp(fw_ > 0);
-        wheel_->setColors(shown, sel_);
+        wheel_->setColors(shown, linked ? 0 : sel_);
         preview_->setStyleSheet(QStringLiteral("background: %1;").arg(n > 0 ? c.name() : QStringLiteral("transparent")));
         refreshSource();
         refreshAquasuite();
@@ -2137,6 +2206,10 @@ private:
     static constexpr int kStripLeds = 30;
     QSlider *brightSlider_ = nullptr;
     QWidget *fxSettings_ = nullptr;       // the current effect's colors and sliders
+    QString fxTarget_;                           // the effect color the picker edits ("list:<i>" / "key:<k>")
+    QString fxTargetMode_;                       // the effect fxTarget_ belongs to
+    std::map<QString, QPushButton *> fxSwatchBtn_; // the effect's color boxes, by target
+    QHash<QString, QString> fxSwatchLabel_;      // their names ("Colors 2", "Background")
     QString fxBuiltFor_;                  // the effect fxSettings_ was built for
     QJsonObject fxValues_, fxColors_;    // slider values and colors as set ("effect" values / colors)
     QJsonObject fxSwitches_;              // on/off settings as set ("effect" switches)
